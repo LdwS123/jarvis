@@ -1449,20 +1449,30 @@ Un écran façon hologramme, dans une fenêtre à part : clique sur son icône d
   parles pendant qu'il répond à un message écrit, il te dit « je finis ce que tu m'as écrit » et enchaîne : ta voix
   ne coupe pas une demande écrite. Ce que vous vous écrivez entre dans la même conversation, la même mémoire et le
   même carnet que ce que vous vous dites.
-- **Vos conversations** (**Tout voir** au-dessus de vos échanges, ou le bouton *Conversations*) : tout votre
+- **STOP** (au centre de l'anneau, sous l'heure) : il se tait et lâche ce qu'il fait, à voix haute comme par
+  écrit, exactement comme un « stop » tapé, sans bulle dans le chat (le fil dit juste « Arrêté. »). Discret quand
+  il ne fait rien, il s'allume en rouge et respire dès qu'il parle, réfléchit ou écrit une réponse. Quand des agents
+  tournent en fond, un lien **et ses agents** apparaît dessous : il arrête aussi tous ses agents (le **×** d'un
+  agent, lui, n'arrête que celui-là ; le STOP simple les laisse finir). Le même bouton est dans le chat en grand,
+  et un petit carré rouge apparaît à côté d'**Envoyer** tant qu'il y a quelque chose à arrêter. Au clavier :
+  **⌘ .** (ou Ctrl .) partout, **Échap** quand tu n'es pas en train d'écrire.
+- **Vos conversations** (**Tout voir** au-dessus de vos échanges, le bouton *Discuter*, ou la touche **/**) : tout votre
   historique dans une grande fenêtre, comme une messagerie, rangé par jour (Aujourd'hui, Hier, jeudi 20 novembre…).
   Tes messages à droite, avec d'où ils venaient (🎙️ à voix haute, ⌨️ chat, 💬 iMessage, 🟢 WhatsApp, message
   vocal) ; ses réponses à gauche, mises en forme, avec **Copier**. Les comptes rendus (ronde, tâches de fond)
   sont repliés. Remonte pour charger les plus anciens (par 40), cherche un mot en haut (sans accents ni
   majuscules : « cafe » trouve « café »), et continue d'écrire en bas : le chat suit dans la fenêtre, les
-  nouveaux échanges (ta voix, ton iPhone) arrivent tout seuls. Échap ferme.
-- **Les boutons** : couper ou rallumer le micro, ouvrir sa mémoire, vos conversations, son briefing, sa ronde,
+  nouveaux échanges (ta voix, ton iPhone) arrivent tout seuls. En haut, son état en direct (« je parle »,
+  « je réfléchis »…) et le STOP ; au-dessus de la saisie, des idées de demandes (un clic écrit la phrase, tu
+  l'envoies ou la changes). Échap ferme.
+- **Les boutons** : couper ou rallumer le micro, ouvrir sa mémoire, discuter (le chat en grand), son briefing, sa ronde,
   son carnet de leçons, son journal.
 
 La page est servie par Steve lui-même sur `http://127.0.0.1:8765` : elle n'existe que sur ce Mac, et tant qu'elle
 n'est pas ouverte elle ne lui coûte rien. Le chat passe par la même porte : rien de ce que tu tapes ne sort du Mac
 avant d'arriver à Claude, comme ce que tu dis. Écrire, lire le chat et répondre Oui / Non demandent le jeton secret
-que seule la page reçoit : un autre site ouvert dans ton navigateur ne peut ni lire ni écrire à ta place. Il en
+que seule la page reçoit (STOP aussi, `POST /stop` et `/stop/tout`) : un autre site ouvert dans ton navigateur ne
+peut ni lire ni écrire à ta place, ni le faire taire. Il en
 va de même pour l'historique (`GET /conversations`), lu dans `espace/conversations.jsonl` sur le Mac. La mise en
 forme est construite élément par élément (jamais de HTML recopié) et un lien n'est cliquable que s'il est en
 http(s) : un texte piégé lu dans un mail ou une page ne peut rien glisser dans le tableau de bord.

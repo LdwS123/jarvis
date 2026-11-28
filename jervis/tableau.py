@@ -490,6 +490,14 @@ class Tableau:
                 return lambda: taches.annuler_depuis_un_fil(int(m.group(1)))
         return None
 
+    def arreter(self, tout: bool = False) -> bool:
+        """Le bouton STOP : il se tait et lâche la réponse en cours ; `tout` annule aussi ses agents de fond.
+        Faux s'il n'y avait personne à arrêter (il démarre, ou le chat n'est pas branché, et aucun agent)."""
+        agents = 0
+        if tout and (taches := getattr(self.etat, "taches", None)) is not None:
+            agents = taches.annuler_tout_depuis_un_fil()
+        return chat.MESSAGERIE.arreter() or agents > 0
+
     def _agents(self) -> list[dict[str, Any]]:
         """Les agents de fond que Steve a lancés : ceux qui tournent, puis les derniers finis."""
         taches = getattr(self.etat, "taches", None)
@@ -637,6 +645,8 @@ class Tableau:
                         self._repondre(503, "Il n'écoute pas encore (il démarre, ou il est en pause).".encode())
                     else:
                         self._repondre(204)
+                elif self.path in {"/stop", "/stop/tout"}:  # le gros bouton rouge : il se tait, tout de suite
+                    self._repondre(204 if tableau.arreter(tout=self.path == "/stop/tout") else 503)
                 elif self.path in {"/reglages", "/reglages/claude"}:
                     self._repondre(*reglages.traiter("POST", self.path, corps))
                 elif m := re.fullmatch(r"/repondre/(\d{1,12})/(oui|non)", self.path):

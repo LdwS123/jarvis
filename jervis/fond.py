@@ -226,6 +226,16 @@ class Taches:
         self._boucle.call_soon_threadsafe(self.annuler, numero)
         return True
 
+    def annuler_tout_depuis_un_fil(self) -> int:
+        """« Tout arrêter » sur le tableau de bord : chaque agent qui tourne est annulé, dans la boucle de Steve.
+        Renvoie combien il y en avait."""
+        if self._boucle is None or self._boucle.is_closed():
+            return 0
+        numeros = list(self._taches)
+        for n in numeros:
+            self._boucle.call_soon_threadsafe(self.annuler, n)
+        return len(numeros)
+
     async def arreter(self) -> None:
         for n in list(self._taches):
             self.annuler(n)

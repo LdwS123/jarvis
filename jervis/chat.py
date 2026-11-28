@@ -134,6 +134,25 @@ class Messagerie:
             return
         arrivees.put_nowait((n, texte))
 
+    def arreter(self) -> bool:
+        """Le bouton STOP de la page : comme un « stop » tapé, sans bulle « toi ». Faux si Steve n'écoute pas."""
+        with self._verrou:
+            boucle = self._boucle
+        if boucle is None:
+            return False
+        boucle.call_soon_threadsafe(self._stop)
+        return True
+
+    def _stop(self) -> None:
+        """Dans la boucle de Steve : il se tait, lâche ce qu'il fait, et le dit dans le fil."""
+        try:
+            if self.urgence is not None:
+                self.urgence("stop")
+        except Exception:
+            self.ajouter("info", "Je n'ai pas réussi à l'arrêter : redis « stop ».")
+            return
+        self.ajouter("info", "Arrêté.")
+
     def repondre(self, n: int, oui: bool) -> bool:
         """Un clic sur Oui ou Non. Faux si la question n'attend plus."""
         with self._verrou:

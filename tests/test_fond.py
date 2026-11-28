@@ -189,6 +189,16 @@ async def main() -> None:
     verifier("charlie est annulée par le fil du serveur", next(t["statut"] for t in taches.etat() if t["titre"] == "Tâche charlie"),
              "annulée")
     verifier("un numéro qui n'existe pas", taches.annuler_depuis_un_fil(999), False)
+    # Le « et ses agents » sous STOP : tous ceux qui tournent sont annulés, depuis le fil du serveur.
+    barrieres["delta"], barrieres["echo"] = asyncio.Event(), asyncio.Event()
+    taches.lancer("Tâche delta", "delta")
+    taches.lancer("Tâche echo", "echo")
+    await asyncio.sleep(0.05)
+    avant = taches.nombre()
+    verifier("STOP et ses agents : il les compte tous", (avant >= 2, await asyncio.to_thread(taches.annuler_tout_depuis_un_fil)),
+             (True, avant))
+    await asyncio.sleep(0.1)
+    verifier("STOP et ses agents : plus aucun ne tourne", taches.nombre(), 0)
     ecran.actions["pause"] = lambda: None
     verifier("les boutons de la barre marchent toujours", callable(ecran.action("pause")), True)
 

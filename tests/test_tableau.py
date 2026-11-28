@@ -5,6 +5,7 @@
 Sans micro ni Claude : un faux état, un journal et des dépenses écrits dans un dossier temporaire.
 """
 
+import asyncio
 import datetime as dt
 import http.client
 import json
@@ -20,7 +21,7 @@ from pathlib import Path
 
 threading.Timer(40, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
-from jervis import compteur, config, tableau  # noqa: E402
+from jervis import chat, compteur, config, tableau  # noqa: E402
 
 echecs: list[str] = []
 total = 0
@@ -291,6 +292,27 @@ verifier("page : les nouveaux panneaux y sont", [m for m in ('id="connecteurs"',
                                                   if m not in page], [])
 verifier("page : plus de prix", [m for m in (" $", " $\"", "argent", ".cout", "peindreCout", "coût") if m in page], [])
 
+verifier("page : STOP, son petit frère dans le chat et celui du chat en grand",
+         [m for m in ('id="b-stop"', 'id="stop-chat"', 'id="stop-salon"', 'id="b-stop-tout"', '"/stop/tout"')
+          if m not in page], [])
+
+
+# --- 5 ter. STOP côté Steve : comme un « stop » tapé, sans bulle « toi » --------------------------------------------
+async def essai_stop(urgence):
+    m = chat.Messagerie()
+    dits: list[str] = []
+    m.urgence = lambda t: dits.append(t) or urgence()
+    avant = m.arreter()                       # pas encore branché : rien à arrêter
+    m.brancher(asyncio.get_running_loop())
+    apres = m.arreter()
+    await asyncio.sleep(0.05)
+    return avant, apres, dits, [(x["qui"], x["texte"]) for x in m.depuis(0)["messages"]]
+
+verifier("STOP : il se tait et le dit dans le fil", asyncio.run(essai_stop(lambda: False)),
+         (False, True, ["stop"], [("info", "Arrêté.")]))
+verifier("STOP : un arrêt qui plante ne prétend pas avoir arrêté", asyncio.run(essai_stop(lambda: 1 / 0))[3],
+         [("info", "Je n'ai pas réussi à l'arrêter : redis « stop ».")])
+
 # --- 5 bis. Toutes vos conversations (conversations.jsonl), pour la fenêtre « Vos conversations » ----------------
 verifier("échange : le canal et les étiquettes séparés de ta demande",
          tableau.lire_echange(3, {"quand": "2026-11-27T09:14", "toi": "(WhatsApp) (message vocal) Il fait beau ?",
@@ -422,6 +444,16 @@ else:
              (200, tableau.HISTOIRE_PAGE))
     outils.JOURNAL = vrai_journal
     verifier("POST d'un bouton inconnu", demander("POST", "/action/eteindre", **{"X-Jeton": ecran.jeton})[0].status, 404)
+    # Le gros bouton STOP : avec le jeton seulement ; « tout » annule aussi ses agents, le simple les laisse finir.
+    jeton = {"X-Jeton": ecran.jeton}
+    verifier("STOP sans jeton", demander("POST", "/stop")[0].status, 403)
+    verifier("STOP quand il n'écoute pas encore (chat débranché, aucun agent)",
+             demander("POST", "/stop", **jeton)[0].status, 503)
+    annules: list[int] = []
+    etat.taches = types.SimpleNamespace(annuler_tout_depuis_un_fil=lambda: annules.append(1) or 2)
+    verifier("STOP tout : ses agents aussi", (demander("POST", "/stop/tout", **jeton)[0].status, annules), (204, [1]))
+    verifier("STOP simple : ses agents continuent", (demander("POST", "/stop", **jeton)[0].status, annules), (503, [1]))
+    del etat.taches
 
 print(f"\n{'✅' if not echecs else '❌'} tableau : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

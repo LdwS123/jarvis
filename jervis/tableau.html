@@ -25,6 +25,14 @@ body {
   background: radial-gradient(ellipse 60% 70% at 50% 46%, #0A2340 0%, var(--nuit) 70%) var(--nuit);
   color: var(--glace); font: 14px/1.45 var(--texte); -webkit-font-smoothing: antialiased;
 }
+/* Le quadrillage d'un écran de contrôle, à peine visible, qui s'efface vers les bords. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(rgba(44, 127, 201, .07) 1px, transparent 1px) 0 0 / 44px 44px,
+              linear-gradient(90deg, rgba(44, 127, 201, .07) 1px, transparent 1px) 0 0 / 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, #000 20%, transparent 75%);
+}
 body[data-etat="ecoute"], body[data-etat="reflechit"] { --etat: var(--cyan); }
 body[data-etat="parle"] { --etat: var(--braise); }
 body[data-etat="pause"], body[data-etat="eteint"] { --etat: var(--brume); }
@@ -34,7 +42,19 @@ h2 {
   display: flex; align-items: center; gap: 12px; margin-bottom: 10px;
   font: 500 12.5px/1 var(--texte); letter-spacing: .03em; color: var(--brume);
 }
+h2::before { content: ""; flex: none; width: 5px; height: 5px; border: 1px solid var(--cyan); transform: rotate(45deg); opacity: .8; }
 h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--filet), transparent); }
+/* Les coins d'un viseur, autour d'un panneau qui compte (le chat). */
+.hud {
+  --coin: rgba(111, 224, 255, .55);
+  background:
+    linear-gradient(var(--coin), var(--coin)) top left / 14px 1px, linear-gradient(var(--coin), var(--coin)) top left / 1px 14px,
+    linear-gradient(var(--coin), var(--coin)) top right / 14px 1px, linear-gradient(var(--coin), var(--coin)) top right / 1px 14px,
+    linear-gradient(var(--coin), var(--coin)) bottom left / 14px 1px, linear-gradient(var(--coin), var(--coin)) bottom left / 1px 14px,
+    linear-gradient(var(--coin), var(--coin)) bottom right / 14px 1px, linear-gradient(var(--coin), var(--coin)) bottom right / 1px 14px,
+    rgba(10, 35, 64, .28);
+  background-repeat: no-repeat;
+}
 .vide { color: var(--brume); font-size: 13px; max-width: 34ch; }
 .chiffre { font-family: var(--chiffres); font-variant-numeric: tabular-nums; }
 
@@ -113,6 +133,24 @@ h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 #etat-phrase { font-weight: 500; color: var(--etat); transition: color .4s; }
 #etat-aide { color: var(--brume); font-size: 12.5px; min-height: 1.45em; max-width: 22ch; }
 
+/* --- STOP : au centre de l'anneau. Discret quand il ne fait rien, rouge et vivant quand il parle ou travaille. --- */
+.arret { pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 12px; }
+.stop {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px 8px 14px; border-radius: 999px; cursor: pointer;
+  background: rgba(255, 107, 122, .06); border: 1px solid rgba(255, 107, 122, .35); color: rgba(255, 107, 122, .75);
+  font: 600 13px/1 var(--texte); letter-spacing: .14em; text-transform: uppercase;
+  opacity: .45; transition: opacity .25s, background .2s, box-shadow .2s, color .2s, border-color .2s;
+}
+.stop svg { width: 15px; height: 15px; fill: currentColor; }
+.stop:hover, .stop:focus-visible, body.occupe .stop { opacity: 1; color: var(--alerte); border-color: var(--alerte); outline: none; }
+.stop:hover, .stop:focus-visible { background: rgba(255, 107, 122, .14); box-shadow: 0 0 22px rgba(255, 107, 122, .45); }
+body.occupe .stop { animation: alarme 1.6s ease-in-out infinite; }
+@keyframes alarme { 50% { box-shadow: 0 0 26px rgba(255, 107, 122, .55); background: rgba(255, 107, 122, .16); } }
+body.arret-envoye .stop { animation: none; background: var(--alerte); color: var(--nuit); box-shadow: 0 0 34px rgba(255, 107, 122, .8); }
+.stop-tout { background: none; border: 0; padding: 2px 4px; color: var(--brume); font: 11.5px/1 var(--texte); cursor: pointer; text-decoration: underline; text-decoration-color: rgba(124, 157, 181, .4); text-underline-offset: 3px; }
+.stop-tout:hover, .stop-tout:focus-visible { color: var(--alerte); outline: none; }
+.stop-tout[hidden] { display: none; }
+
 .boutons { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
 .boutons button {
   display: flex; flex-direction: column; align-items: center; gap: 7px; width: 80px;
@@ -134,7 +172,7 @@ body.micro-coupe .boutons .barre-oblique { display: inline; }
 body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--brume); }
 
 /* --- Conversation et actions --- */
-.fil { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fil { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 12px 8px; margin: 0 -12px; }
 .fil h2 .tout-voir { order: 2; background: none; border: 0; padding: 0; color: var(--cyan); font: 12px/1 var(--texte); cursor: pointer; }
 .fil h2 .tout-voir:hover, .fil h2 .tout-voir:focus-visible { color: var(--glace); text-decoration: underline; outline: none; }
 .fil h2::after { order: 1; }
@@ -186,9 +224,14 @@ body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--b
 .salon { position: fixed; inset: 0; z-index: 20; display: flex; justify-content: center; background: rgba(3, 9, 18, .95); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .salon[hidden] { display: none; }
 .salon .cadre { width: min(900px, 100%); height: 100%; display: flex; flex-direction: column; padding: 22px 26px 18px; }
+.salon .cadre.hud { background-color: transparent; }
 .salon-tete { flex: none; display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--filet); }
 .salon-tete h2 { flex: 1; margin: 0; font-size: 15px; color: var(--glace); letter-spacing: .01em; }
 .salon-tete h2::after { display: none; }
+.salon-etat { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--etat); white-space: nowrap; transition: color .4s; }
+.salon-etat i { width: 8px; height: 8px; border-radius: 50%; background: var(--etat); box-shadow: 0 0 10px var(--etat); }
+body.occupe .salon-etat i { animation: souffle 1.2s ease-in-out infinite; }
+.salon-tete .stop { opacity: 1; padding: 6px 13px 6px 10px; font-size: 12px; }
 .salon-tete input {
   width: min(300px, 40vw); padding: 7px 11px; border-radius: 6px; background: rgba(5, 17, 32, .7); border: 1px solid var(--filet);
   color: var(--glace); font: 13px/1.3 var(--texte);
@@ -239,7 +282,20 @@ body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--b
   background: rgba(5, 17, 32, .7); border: 1px solid var(--filet); color: var(--glace); font: 13.5px/1.4 var(--texte);
 }
 .ecrire textarea::placeholder { color: var(--brume); }
-.ecrire textarea:focus { outline: none; border-color: var(--cyan); }
+.ecrire textarea:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(111, 224, 255, .1); }
+.ecrire button[type="submit"] { border-color: rgba(111, 224, 255, .45); color: var(--cyan); }
+/* Le petit carré rouge à côté d'Envoyer : seulement quand il y a quelque chose à arrêter. */
+.ecrire .stop-chat { display: none; border-color: rgba(255, 107, 122, .5); color: var(--alerte); padding: 6px 10px; }
+.ecrire .stop-chat svg { width: 12px; height: 12px; fill: currentColor; display: block; }
+body.occupe .ecrire .stop-chat { display: block; }
+.ecrire .stop-chat:hover, .ecrire .stop-chat:focus-visible { border-color: var(--alerte); color: var(--alerte); background: rgba(255, 107, 122, .12); }
+/* Des idées de demandes, dans le chat en grand : un clic les écrit pour toi, tu n'as plus qu'à envoyer. */
+.suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.suggestions button {
+  background: rgba(44, 127, 201, .08); border: 1px solid var(--filet); border-radius: 999px; color: var(--brume); cursor: pointer;
+  font: 12px/1 var(--texte); padding: 6px 12px;
+}
+.suggestions button:hover, .suggestions button:focus-visible { color: var(--cyan); border-color: var(--cyan); outline: none; }
 .etat-chat { flex: none; min-height: 1.2em; margin-top: 4px; font-size: 11.5px; color: var(--brume); }
 .actions { margin-top: 26px; min-height: 0; overflow: hidden; }
 .actions ul { list-style: none; padding: 0; display: grid; gap: 5px; }
@@ -390,6 +446,11 @@ body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--b
         <div id="heure"></div>
         <div id="etat-phrase" role="status" aria-live="polite"></div>
         <div id="etat-aide"></div>
+        <div class="arret">
+          <button type="button" class="stop" id="b-stop" title="Il se tait et lâche ce qu'il fait (Échap, ou ⌘ .)"
+                  aria-keyshortcuts="Escape Meta+Period"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg><span>Stop</span></button>
+          <button type="button" class="stop-tout" id="b-stop-tout" title="Arrête aussi tous ses agents de fond" hidden>et ses agents</button>
+        </div>
       </div>
     </div>
     <nav class="boutons" aria-label="Commandes">
@@ -401,9 +462,9 @@ body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--b
         <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg></span>
         <span>Mémoire</span>
       </button>
-      <button type="button" data-action="conversations">
+      <button type="button" data-action="conversations" title="Le chat en grand, avec tout l'historique (touche /)" aria-keyshortcuts="/">
         <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16V16H10.5L6 19.5V16H4z"/></svg></span>
-        <span>Conversations</span>
+        <span>Discuter</span>
       </button>
       <button type="button" data-action="briefing">
         <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.5h18M6.5 17.5a5.5 5.5 0 0 1 11 0M12 5.5v3M4.9 9.6l2 2M19.1 9.6l-2 2"/></svg></span>
@@ -441,12 +502,13 @@ body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--b
       <h2>Ses dernières commandes</h2>
       <ul id="commandes"></ul>
     </section>
-    <section class="fil">
+    <section class="fil hud">
       <h2>Conversation <button type="button" class="tout-voir" id="tout-voir">Tout voir</button></h2>
       <div class="tours" id="fil" tabindex="0" aria-label="Vos derniers échanges"></div>
       <div class="direct" id="direct" aria-live="polite"></div>
       <form class="ecrire" id="ecrire" autocomplete="off">
         <textarea id="message" rows="1" maxlength="4000" aria-label="Lui écrire"></textarea>
+        <button type="button" class="stop-chat" id="stop-chat" aria-label="Arrêter" title="Arrêter (⌘ .)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg></button>
         <button type="submit" aria-label="Envoyer">Envoyer</button>
       </form>
       <p class="etat-chat" id="etat-chat"></p>
@@ -480,14 +542,16 @@ body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--b
 <div id="bulle" role="tooltip" hidden></div>
 
 <div class="salon" id="salon" role="dialog" aria-modal="true" aria-labelledby="titre-salon" hidden>
-  <div class="cadre">
+  <div class="cadre hud">
     <header class="salon-tete">
       <h2 id="titre-salon">Vos conversations</h2>
+      <span class="salon-etat" aria-hidden="true"><i></i><span id="salon-etat"></span></span>
+      <button type="button" class="stop" id="stop-salon" title="Il se tait et lâche ce qu'il fait (⌘ .)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg><span>Stop</span></button>
       <input type="search" id="chercher" placeholder="Chercher dans vos conversations…" aria-label="Chercher dans vos conversations" autocomplete="off">
       <button type="button" class="fermer" id="fermer-salon" aria-label="Fermer (Échap)">Fermer</button>
     </header>
     <div class="salon-fil" id="salon-fil" tabindex="0" aria-live="polite"></div>
-    <div class="salon-bas" id="salon-bas"></div>
+    <div class="salon-bas" id="salon-bas"><div class="suggestions" id="suggestions" aria-label="Des idées de demandes"></div></div>
   </div>
 </div>
 
@@ -1056,6 +1120,7 @@ function peindreAgents(agents) {
         + (a.jetons ? " · " + jetons(a.jetons) : "")));
     return li;
   }));
+  peindreOccupe();
 }
 
 function peindreTemps({ chronos, mediane }) {
@@ -1163,6 +1228,32 @@ function changerEtat(nom) {
   document.body.dataset.etat = nom;
   $("etat-phrase").textContent = ETATS[nom].phrase;
   $("etat-aide").textContent = ETATS[nom].aide;
+  $("salon-etat").textContent = ETATS[nom].phrase;
+  peindreOccupe();
+}
+
+// Occupé = il y a quelque chose à arrêter : il parle, il réfléchit, ou une demande écrite n'a pas fini.
+// Alors STOP s'allume, et le petit carré rouge apparaît à côté d'Envoyer.
+function peindreOccupe() {
+  const ecrit = [...chat.values()].some(m => !m.fini && m.qui !== "question");
+  const agents = !!document.querySelector(".agents li.en-cours");
+  document.body.classList.toggle("occupe", etat === "parle" || etat === "reflechit" || ecrit);
+  $("b-stop-tout").hidden = !agents;
+}
+
+// STOP : comme un « stop » tapé, sans bulle. `tout` annule aussi ses agents de fond.
+async function arreter(tout = false) {
+  document.body.classList.add("arret-envoye");
+  setTimeout(() => document.body.classList.remove("arret-envoye"), 650);
+  try {
+    const r = await fetch(tout ? "/stop/tout" : "/stop", { method: "POST", headers: { "X-Jeton": JETON }, signal: AbortSignal.timeout(4000) });
+    avisChat = r.ok ? "" : `${PRENOM} n'écoute pas encore : rien à arrêter.`;
+  } catch {
+    avisChat = `${PRENOM} ne répond pas.`;
+  }
+  peindreEtatChat();
+  suivreChat();
+  if (tout) instantane();
 }
 
 const toile = $("toile"), ctx = toile.getContext("2d");
@@ -1277,7 +1368,8 @@ document.addEventListener("visibilitychange", () => {
 const direct = $("direct"), saisie = $("message"), etatChat = $("etat-chat");
 const chat = new Map();   // n → message ; seuls ceux en cours s'affichent ici, les finis passent dans la conversation
 let versionChat = 0, minuteurChat = null, branche = null, avisChat = "";
-saisie.placeholder = `Écris à ${PRENOM}… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)`;
+saisie.placeholder = `Écris à ${PRENOM}…`;
+saisie.title = "Entrée pour envoyer, Maj+Entrée pour aller à la ligne, ⌘ . pour l'arrêter";
 
 function peindreDirect() {
   const enCours = [...chat.values()].filter(m => !m.fini).sort((a, b) => a.n - b.n);
@@ -1303,6 +1395,7 @@ function peindreDirect() {
     return tour;
   }));
   if (!salon.hidden) salonFil.scrollTop = salonFil.scrollHeight;
+  peindreOccupe();
 }
 
 function peindreEtatChat() {
@@ -1485,7 +1578,7 @@ async function nouveauxDuSalon() {   // les échanges arrivés depuis (ta voix, 
 function ouvrirSalon() {
   if (!salon.hidden) return;
   salon.hidden = false;
-  salonBas.append(direct, $("ecrire"), etatChat);   // le chat suit : tu peux écrire d'ici
+  salonBas.append(direct, $("suggestions"), $("ecrire"), etatChat);   // le chat suit : tu peux écrire d'ici
   salonFil.replaceChildren(el("p", "vide", "…"));
   chargerSalon().then(() => { clearTimeout(minuteurSalon); minuteurSalon = setTimeout(nouveauxDuSalon, 4000); });
   saisie.focus();
@@ -1503,11 +1596,31 @@ function fermerSalon() {
 $("tout-voir").addEventListener("click", ouvrirSalon);
 $("fermer-salon").addEventListener("click", fermerSalon);
 salon.addEventListener("click", e => { if (e.target === salon) fermerSalon(); });
+// Le clavier : ⌘ . (ou Ctrl .) arrête partout ; Échap arrête quand le chat en grand est fermé et que tu n'écris
+// pas, sinon il le ferme ; « / » ouvre le chat en grand, prêt à taper.
 document.addEventListener("keydown", e => {
-  if (e.key !== "Escape" || salon.hidden) return;
-  if (document.activeElement === chercher && chercher.value) return;   // Échap vide d'abord la recherche
-  fermerSalon();
+  const champ = e.target instanceof Element && e.target.closest("input, textarea, select");
+  if ((e.metaKey || e.ctrlKey) && e.key === ".") { e.preventDefault(); arreter(); return; }
+  if (e.key === "Escape") {
+    if (salon.hidden) { if (!champ) arreter(); return; }
+    if (document.activeElement === chercher && chercher.value) return;   // Échap vide d'abord la recherche
+    fermerSalon();
+    return;
+  }
+  if (e.key === "/" && !champ && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); ouvrirSalon(); }
 });
+for (const id of ["b-stop", "stop-chat", "stop-salon"]) $(id).addEventListener("click", () => arreter());
+$("b-stop-tout").addEventListener("click", () => arreter(true));
+
+// ★ Des idées de demandes dans le chat en grand. Un clic écrit la phrase, tu l'envoies (ou la changes) toi-même.
+const SUGGESTIONS = ["Qu'est-ce que j'ai aujourd'hui ?", "Résume mes nouveaux mails", "Où en sont tes agents ?",
+                     "Range mon bureau", "Qu'est-ce que tu as appris sur moi ?", "Qu'est-ce que tu sais faire ?"];
+$("suggestions").replaceChildren(...SUGGESTIONS.map(texte => {
+  const b = el("button", "", texte);
+  b.type = "button";
+  b.addEventListener("click", () => { saisie.value = texte; ajuster(); saisie.focus(); });
+  return b;
+}));
 salonFil.addEventListener("scroll", () => { if (salonFil.scrollTop < 80) plusVieux(); });
 chercher.addEventListener("input", () => {
   clearTimeout(minuteurQuete);
