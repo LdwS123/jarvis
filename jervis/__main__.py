@@ -1090,24 +1090,25 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         messagerie, a_relire = chat.MESSAGERIE, False
         while True:
             try:
-                texte = await (asyncio.wait_for(messagerie.prochain(), config.ECRIT_RELECTURE_S) if a_relire
-                               else messagerie.prochain())
+                texte, origine = await (asyncio.wait_for(messagerie.prochain_avec_origine(), config.ECRIT_RELECTURE_S)
+                                        if a_relire else messagerie.prochain_avec_origine())
             except asyncio.TimeoutError:  # tu ne lui écris plus : il relit l'échange pour sa mémoire et son carnet
                 if not discussion["active"]:
                     cerveau.fin_de_conversation()
                 a_relire = False
                 continue
-            print(f"🧑 Toi (écrit) : {texte}", flush=True)
+            print(f"🧑 Toi ({origine}) : {texte}", flush=True)
             n = messagerie.ajouter("steve", "", fini=False)
             try:
                 reponse = await cerveau.demander(
                     texte, ecrit=lambda morceau: messagerie.completer(n, morceau),
-                    confirmer_ecrit=lambda question: messagerie.demander(question, config.QUESTION_ECRITE_S))
+                    confirmer_ecrit=lambda question: messagerie.demander(question, config.QUESTION_ECRITE_S),
+                    origine=origine)
             except Exception as e:
                 reponse = f"⚠️ Je n'ai pas pu répondre ({e!r}). Réessaie, ou dis-le-moi à voix haute."
             reponse = reponse or "OK."
             lignes = " ⏎ ".join(l.strip() for l in reponse.splitlines() if l.strip())
-            print(f"🤖 {config.PRENOM} (écrit) : {lignes}", flush=True)  # le journal d'abord : la page le relit aussitôt
+            print(f"🤖 {config.PRENOM} ({origine}) : {lignes}", flush=True)  # le journal d'abord : la page le relit aussitôt
             messagerie.fermer(n, reponse)
             a_relire = True
 

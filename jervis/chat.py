@@ -29,7 +29,7 @@ class Messagerie:
         self._n = 0
         self._v = 0
         self._boucle: asyncio.AbstractEventLoop | None = None
-        self._arrivees: asyncio.Queue[tuple[int, str]] | None = None
+        self._arrivees: asyncio.Queue[tuple[int, str, str]] | None = None  # (n, texte, d'où : « écrit », « téléphone »)
         self._questions: dict[int, asyncio.Future] = {}
         # Appelé dans la boucle de Steve dès qu'un message arrive, avant la file : un « stop » tapé le fait taire
         # tout de suite, même s'il est en train de parler ou de finir autre chose. Faux = le message s'arrête là.
@@ -53,18 +53,24 @@ class Messagerie:
 
     async def prochain(self) -> str:
         """Le prochain message que tu as tapé (attend s'il n'y en a pas). La page le voit « pris en main »."""
-        assert self._arrivees is not None, "appelle brancher() d'abord"
-        n, texte = await self._arrivees.get()
-        self.fermer(n)
-        return texte
+        return (await self.prochain_avec_origine())[0]
 
-    def ajouter(self, qui: str, texte: str = "", fini: bool = True) -> int:
-        """Une nouvelle bulle (« toi », « steve », « question », « info »). Renvoie son numéro."""
+    async def prochain_avec_origine(self) -> tuple[str, str]:
+        """Le prochain message, et d'où il vient : « écrit » (le chat du Mac) ou « téléphone » (tapé ou dit depuis
+        ton téléphone : tu n'es pas devant le Mac, le gardien le sait)."""
+        assert self._arrivees is not None, "appelle brancher() d'abord"
+        n, texte, origine = await self._arrivees.get()
+        self.fermer(n)
+        return texte, origine
+
+    def ajouter(self, qui: str, texte: str = "", fini: bool = True, **en_plus: Any) -> int:
+        """Une nouvelle bulle (« toi », « steve », « question », « info »). Renvoie son numéro. `en_plus` : ce que
+        la page montre en plus (« dit » : tu l'as dit dans ton téléphone)."""
         with self._verrou:
             self._n += 1
             self._v += 1
             self._messages.append({"n": self._n, "v": self._v, "qui": qui, "texte": texte, "fini": fini,
-                                   "quand": time.strftime("%H:%M"), "reponse": None})
+                                   "quand": time.strftime("%H:%M"), "reponse": None, **en_plus})
             return self._n
 
     def _modifier(self, n: int, **champs: Any) -> None:
@@ -111,18 +117,24 @@ class Messagerie:
         with self._verrou:
             return self._boucle is not None
 
-    def recevoir(self, texte: str) -> bool:
+    def recevoir(self, texte: str, origine: str = "écrit", dit: bool = False) -> bool:
         """Un message tapé sur la page. Faux si Steve n'écoute pas (en train de démarrer, ou mode sans chat)."""
+        return self.recevoir_numero(texte, origine, dit) > 0
+
+    def recevoir_numero(self, texte: str, origine: str = "écrit", dit: bool = False) -> int:
+        """Comme recevoir, mais rend le numéro de ta bulle (0 : pas reçu) : le téléphone lit à voix haute la
+        réponse qui la suit. `dit` : tu l'as dit (le bouton pour parler), pas tapé."""
         texte = " ".join(texte.split())[:TEXTE_MAX]
         with self._verrou:
             boucle, arrivees = self._boucle, self._arrivees
         if not texte or boucle is None or arrivees is None:
-            return False
-        n = self.ajouter("toi", texte, fini=False)  # pas encore lu : il finit peut-être autre chose
-        boucle.call_soon_threadsafe(self._arrivee, arrivees, n, texte)
-        return True
+            return 0
+        n = self.ajouter("toi", texte, fini=False, **({"origine": origine} if origine != "écrit" else {}),
+                         **({"dit": True} if dit else {}))  # pas encore lu : il finit peut-être autre chose
+        boucle.call_soon_threadsafe(self._arrivee, arrivees, n, texte, origine)
+        return n
 
-    def _arrivee(self, arrivees: asyncio.Queue, n: int, texte: str) -> None:
+    def _arrivee(self, arrivees: asyncio.Queue, n: int, texte: str, origine: str = "écrit") -> None:
         """Dans la boucle de Steve : l'urgence d'abord (un « stop »), puis la file."""
         try:
             suite = self.urgence is None or self.urgence(texte)
@@ -132,7 +144,7 @@ class Messagerie:
             self.fermer(n)
             self.ajouter("info", "Arrêté.")
             return
-        arrivees.put_nowait((n, texte))
+        arrivees.put_nowait((n, texte, origine))
 
     def arreter(self) -> bool:
         """Le bouton STOP de la page : comme un « stop » tapé, sans bulle « toi ». Faux si Steve n'écoute pas."""

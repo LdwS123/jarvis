@@ -143,6 +143,9 @@ CONFIRMATIONS = _env("CONFIRMATIONS", "autonome").lower()
 # Restent quoi qu'il arrive : l'argent, les numéros d'urgence, sudo/rm/kill (la corbeille à la place), Messages par
 # un script.
 MEFIANCE = _env("MEFIANCE", "oui").lower() not in {"non", "off", "0"}
+# Ses gestes à l'écran dans WhatsApp (ajouter quelqu'un à un groupe…) : ton oui une fois par demande, jamais Entrée,
+# coller ni Envoyer, jamais après une page, un mail ou une commande lus. JERVIS_WHATSAPP_GESTES=non : plus du tout.
+WHATSAPP_GESTES = _env("WHATSAPP_GESTES", "oui").lower() not in {"non", "off", "0"}
 
 # --- Cursor ----------------------------------------------------------------------
 # Quand tu dis « écris ça dans Cursor » sans préciser, où va le prompt ?
@@ -376,6 +379,14 @@ CHRONO = _env("CHRONO", "oui").lower() not in {"non", "off", "0"}
 TABLEAU = _env("TABLEAU", "oui").lower() not in {"non", "off", "0"}
 TABLEAU_PORT = int(_env("TABLEAU_PORT", "8765"))
 TABLEAU_AU_DEMARRAGE = _env("TABLEAU_AU_DEMARRAGE", "non").lower() in {"oui", "on", "1"}
+# Le même tableau sur ton téléphone (poche.py), par Tailscale : ton réseau privé et chiffré, jamais Internet.
+# Bouton « Téléphone » du tableau : il lance « tailscale serve » et affiche l'adresse et un code à 6 chiffres, valable
+# TELEPHONE_CODE_MIN minutes et une seule fois. TELEPHONE_HOTE : ton nom « mac.tailnet.ts.net » si la détection
+# échoue. JERVIS_TELEPHONE=non : la page ne répond qu'au Mac, comme avant.
+TELEPHONE = _env("TELEPHONE", "oui").lower() not in {"non", "off", "0"}
+TELEPHONE_HOTE = _env("TELEPHONE_HOTE", "auto")
+TELEPHONE_CODE_MIN = float(_env("TELEPHONE_CODE_MIN", "5"))
+TELEPHONE_PAROLE_MAX_S = float(_env("TELEPHONE_PAROLE_MAX_S", "60"))  # le bouton pour parler s'arrête seul après
 
 # --- Voix -----------------------------------------------------------------
 # Sa voix de tous les jours : Pocket TTS (Kyutai), un modèle qui tourne sur le Mac (jervis/voix_locale.py).
@@ -646,11 +657,16 @@ SANTE_INTERVALLE_MIN = float(_env("SANTE_INTERVALLE_MIN", "30"))
 SANTE_DISQUE_MIN_GO = float(_env("SANTE_DISQUE_MIN_GO", "15"))
 SANTE_BATTERIE_MIN = int(_env("SANTE_BATTERIE_MIN", "10"))
 SANTE_CPU_MAX = float(_env("SANTE_CPU_MAX", "90"))   # une app à plus de 90 % du processeur pendant 10 min
-
-# --- Recherche dans tes fichiers, messages vocaux, règles -----------------------
-RECHERCHE_MAX = int(_env("RECHERCHE_MAX", "15"))      # résultats de chercher_fichiers
 # Éteindre, redémarrer, fermer ta session (outil alimentation) : après ton oui, il attend encore ce délai, le temps
 # de te le dire et que tu puisses dire « annule ». Tes apps te demandent d'enregistrer, comme d'habitude.
 ALIMENTATION_DELAI_S = float(_env("ALIMENTATION_DELAI_S", "10"))
+# Le terminal en administrateur (outil commande_admin) : macOS te montre la commande et te demande ton mot de passe à
+# chaque fois (Steve ne le voit jamais). Jamais après une page, un mail ou un agent, jamais pendant un appel ni
+# depuis ton iPhone ; effacer, formater, désarmer le Mac (SIP, Gatekeeper, FileVault) restent refusés. « non » : coupé.
+ADMIN = _env("ADMIN", "oui").lower() not in {"non", "off", "0"}
+ADMIN_DELAI_S = float(_env("ADMIN_DELAI_S", "300"))   # le temps de taper ton mot de passe, puis que la commande finisse
+
+# --- Recherche dans tes fichiers, messages vocaux, règles -----------------------
+RECHERCHE_MAX = int(_env("RECHERCHE_MAX", "15"))      # résultats de chercher_fichiers
 VOCAL_MAX_S = float(_env("VOCAL_MAX_S", "300"))       # un message vocal iPhone plus long : coupé à 5 min
 LECONS_PERMANENTES_MAX = int(_env("LECONS_PERMANENTES_MAX", "40"))  # tes règles « pour toujours » (📌)

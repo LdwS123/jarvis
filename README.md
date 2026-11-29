@@ -682,6 +682,13 @@ l'envoie. Le groupe se donne par **son nom exact**, tel qu'il est dans l'app (ma
   brouillon déjà là, il n'y touche pas ; si ça rate, il efface ce qu'il a écrit : rien ne reste à moitié envoyé.
 - **WhatsApp, en vocal** : pareil avec `groupe` (voir plus bas).
 - Un nom approchant (« Fam » pour « Famille ») ne suffit pas : il ne devine jamais le groupe.
+- **Le reste dans WhatsApp** (« ajoute Taha au groupe Foot », « ouvre la discussion avec Léa ») : il le fait à
+  l'écran, avec ses outils du Mac, après **un seul oui pour la demande** (« Je prends la main sur WhatsApp à
+  l'écran pour cette demande… »). Entrée, coller et le bouton Envoyer y restent fermés : rien ne part autrement
+  que par `envoyer_whatsapp`. Une fois du texte tapé, il ne clique plus que sur ce qu'il nomme (« Taha »,
+  « Ajouter »), jamais à des coordonnées : un clic à l'aveugle pourrait tomber sur Envoyer. Refusé pendant un appel, pour un agent de fond, et dans une conversation où il a
+  lu autre chose que l'écran de WhatsApp (une page, un mail, une commande) : il te dit alors quoi toucher
+  (« Infos du groupe › Ajouter un membre »). `JERVIS_WHATSAPP_GESTES=non` le referme.
 
 ### Répondre à tes messages à ta place (dans ton style)
 
@@ -1225,6 +1232,7 @@ retrouve.
 | « Comment va le Mac ? » | disque, batterie, mémoire, ce qui travaille le plus (`sante_du_mac`) |
 | « Mets le Mac en veille », « éteins l'écran », « verrouille » | tout de suite (`alimentation`) |
 | « Redémarre le Mac », « éteins-le », « ferme ma session » | il te le demande, puis attend 10 s : « annule » l'arrête. Les apps se ferment proprement, sans `sudo` (`alimentation`) |
+| « Relance le son du Mac », « change le DNS », « installe ce .pkg » (ce qui demande d'être administrateur) | il te dit en une phrase ce qu'il lance, puis **macOS** t'affiche la commande et te demande **ton mot de passe**, à chaque fois (Steve et Claude ne le voient jamais). Refusé depuis ton téléphone, pendant un appel, après une page ou un mail lus, et pour effacer, formater ou désarmer le Mac (`commande_admin`) |
 | (tout seul) | il te **prévient** quand le disque passe sous 15 Go, la batterie sous 10 %, ou qu'une app mange le processeur depuis 10 min, une fois par jour et par souci |
 | « Retrouve le PDF du devis de mars » | il cherche **dans le contenu** de tes fichiers avec Spotlight, en local (`chercher_fichiers`), puis l'ouvre si tu veux (`ouvrir_fichier`) |
 
@@ -1399,10 +1407,12 @@ chaque fois. Si tu veux qu'il te redemande, choisis un mode plus prudent (tablea
 | Juste après un texte venu d'ailleurs (une page, un mail, la sortie d'une commande) : un script qui pilote une app, un fichier qui se lance tout seul, arrêter un programme, ouvrir un projet, écouter une réunion, un numéro lu dans ce texte | ce texte a pu le lui dicter. Ses commandes tournent alors dans une cage. `JERVIS_MEFIANCE=non` enlève ces questions et la cage (voir plus bas) |
 | Un numéro d'urgence | un appel ne se rattrape pas |
 | Éteindre, redémarrer le Mac, fermer ta session (outil `alimentation`) | tes apps se ferment. Après ton oui, il attend encore `JERVIS_ALIMENTATION_DELAI_S` secondes (10) : « annule » l'arrête. La veille, l'écran noir et le verrouillage, eux, partent tout de suite |
+| Une commande en administrateur (`commande_admin`) | c'est macOS qui demande : il te montre la commande et veut ton mot de passe, à chaque fois |
+| Ses gestes à l'écran dans WhatsApp (ajouter quelqu'un à un groupe…) | une fois par demande ; jamais Entrée, coller ni Envoyer (voir « Écrire dans un groupe ») |
 
 | Ce qui est refusé d'office, sans question | Pourquoi |
 |---|---|
-| `sudo`, `rm` direct, formater un disque, `shutdown`/`reboot` par une commande | irréversible : il passe par la corbeille, qui se rattrape, et par `alimentation` pour éteindre (les apps se ferment proprement) |
+| `rm` direct, formater un disque, `shutdown`/`reboot` par une commande, `sudo` dans le terminal | irréversible : il passe par la corbeille, qui se rattrape, et par `alimentation` pour éteindre (les apps se ferment proprement). Ce qui demande d'être administrateur passe par `commande_admin`, avec ton mot de passe ; effacer, formater, désarmer le Mac (SIP, Gatekeeper, FileVault), toucher aux comptes ou télécharger et lancer d'un coup y restent refusés |
 | Un numéro de carte dans ses outils, un clic sur « Payer »… quand les paiements sont coupés | voir « Payer » |
 
 **Tout ce qu'un humain fait sur le Mac** lui est ouvert : cliquer, taper, glisser-déposer, sélectionner du texte,
@@ -1557,6 +1567,34 @@ http(s) : un texte piégé lu dans un mail ou une page ne peut rien glisser dans
 dans `ETATS`, dans `jervis/tableau.html` ; le nombre d'échanges de la colonne dans `TOURS` et la taille d'un
 paquet de l'historique dans `HISTOIRE_PAGE` (`jervis/tableau.py`). Test : `PYTHONPATH=. .venv/bin/python tests/test_tableau.py`.
 
+### Sur ton téléphone : le même tableau, et un bouton pour lui parler
+
+Le même tableau de bord sur ton iPhone (ou ton Android), en plein écran depuis son icône, avec en bas un gros
+bouton : **maintiens-le, parle, lâche**. Ta voix part à ton Mac, Whisper la transcrit **sur le Mac**, Steve fait
+la demande comme si tu l'avais dite au micro, et ton téléphone te lit sa réponse à voix haute (la voix de
+l'iPhone, sur l'iPhone). Tu peux aussi lui écrire, appuyer sur STOP, mettre le micro du Mac en pause ou arrêter
+un agent.
+
+**Rien n'est mis sur Internet.** Le lien passe par [Tailscale](https://tailscale.com) (gratuit), un réseau privé
+chiffré entre tes appareils : la page n'est visible que d'eux, sur `https://<ton-mac>.<ton-réseau>.ts.net`, avec un
+vrai certificat (sans lui, l'iPhone refuse le micro à une page). Le serveur de Steve reste sur `127.0.0.1`, et
+jamais de Funnel (la page publique de Tailscale) : une requête qui en vient est refusée.
+
+1. Installe **Tailscale** sur le Mac (Mac App Store) et sur ton téléphone, connectés **au même compte**.
+2. Sur le Mac, dans le tableau de bord, touche **Téléphone** : il publie la page sur ton réseau (`tailscale serve`)
+   et affiche son adresse et un **code à 6 chiffres**. La première fois, Tailscale peut demander d'autoriser HTTPS
+   pour ton réseau : le lien s'affiche, un clic, puis rappuie sur Téléphone.
+3. Sur le téléphone, ouvre l'adresse dans Safari, puis **Partager › Sur l'écran d'accueil**.
+4. Ouvre-la **depuis l'icône** (elle a sa propre mémoire, séparée de Safari) et tape le code.
+
+C'est fait pour un an : le téléphone garde un cookie, et seule son empreinte est rangée sur le Mac
+(`espace/telephones.json`, 8 appareils au plus). Le code vaut 5 minutes, une seule fois, et tombe après 5 erreurs.
+**Oublier mes téléphones** (au même endroit, deux clics) les déconnecte tous et retire la page de ton réseau.
+
+Depuis le téléphone, il sait que tu n'es pas devant le Mac : pas de commande en administrateur (la fenêtre du mot
+de passe s'ouvrirait là-bas), pas de bouton qui ouvre un fichier sur l'écran du Mac, ni les Réglages ni ton compte
+Claude. Test : `PYTHONPATH=. .venv/bin/python tests/test_poche.py`.
+
 ## Réglages
 
 ### La page Réglages
@@ -1671,6 +1709,14 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_MCP_GRATUITS` | tous | les serveurs MCP gratuits en plus : `tous`, `aucun`, ou une liste (`deepwiki,context7,wikipedia`) |
 | `JERVIS_RECHERCHE_OUTILS` | (vide) | passé à Claude Code (`ENABLE_TOOL_SEARCH`) : `true` = les extras toujours derrière ToolSearch, `false` = tout chargé, `auto:10` = le seuil ; vide = son réglage |
 | `JERVIS_MEFIANCE` | oui | `non` = plus de questions ni de cage juste après un texte venu d'ailleurs : seul l'argent (et un numéro d'urgence) passe encore par toi. À tes risques (voir « Ce qu'il te demande encore ») |
+| `JERVIS_WHATSAPP_GESTES` | oui | `non` = plus aucun geste à l'écran dans WhatsApp (il n'y reste que `envoyer_whatsapp` et le vocal) |
+| `JERVIS_ADMIN` | oui | `non` = plus de commande en administrateur (`commande_admin`) |
+| `JERVIS_ADMIN_DELAI_S` | 300 | le temps de taper ton mot de passe dans la fenêtre de macOS, puis que la commande finisse |
+| `JERVIS_ALIMENTATION_DELAI_S` | 10 | après ton oui pour éteindre ou redémarrer, le temps pendant lequel « annule » l'arrête |
+| `JERVIS_TELEPHONE` | oui | `non` = le tableau de bord ne répond plus qu'au Mac (plus de téléphone) |
+| `JERVIS_TELEPHONE_HOTE` | auto | le nom du Mac sur ton réseau Tailscale (`mac.tailnet.ts.net`), si la détection échoue |
+| `JERVIS_TELEPHONE_CODE_MIN` | 5 | combien de minutes vaut le code à 6 chiffres |
+| `JERVIS_TELEPHONE_PAROLE_MAX_S` | 60 | le bouton pour parler s'arrête seul au bout de ce temps |
 | `JERVIS_CONFIRMATIONS` | autonome | `autonome` = il fait tout seul, il ne demande que pour l'argent ; `confiance` = il confirme ce qui détruit, les secrets, le Terminal et ce qui ne vient pas de toi ; `essentielles` = en plus, chaque message envoyé ; `toutes` = avant chaque création ou modification |
 | `JERVIS_OUBLI_MIN` | 15 | après cette pause, conversation neuve (il garde sa mémoire et vos 3 derniers échanges) : moins cher et plus rapide. Elle est préparée en fond pendant la pause : ta phrase suivante n'attend plus les 2 s du /clear |
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |

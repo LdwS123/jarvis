@@ -433,7 +433,9 @@ for mode in ("essentielles", "toutes"):  # les autres modes n'ouvrent pas la por
     verifier(f"terminal {mode} : sudo interdit", politique("Bash", {"command": "sudo ls"}, mode=mode), Decision.NON)
 
 verifier("refus : rm renvoie vers la corbeille", "mettre_a_la_corbeille" in motif_interdit("Bash", {"command": "rm a"}), True)
-verifier("refus : sudo n'est pas contourné", "contourne" in motif_interdit("Bash", {"command": "sudo ls"}), True)
+verifier("refus : sudo renvoie vers commande_admin (son mot de passe, jamais par Claude)",
+         "commande_admin" in motif_interdit("Bash", {"command": "sudo ls"}), True)
+verifier("refus : sudo rm -rf n'est pas contourné", "contourne" in motif_interdit("Bash", {"command": "sudo rm -rf /x"}), True)
 verifier("refus : une commande permise n'a pas de motif", motif_interdit("Bash", {"command": "git status"}), "")
 verifier("refus : un autre outil n'a pas de motif", motif_interdit("Write", {"file_path": "/x"}), "")
 

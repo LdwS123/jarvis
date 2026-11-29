@@ -1,0 +1,307 @@
+"""Steve sur ton téléphone : le même tableau de bord, et un bouton pour lui parler.
+
+Rien n'est mis sur Internet. Tailscale relie ton téléphone à ton Mac par ton réseau privé (chiffré de bout en bout,
+WireGuard) ; « tailscale serve » montre la page à tes seuls appareils, sur https://<ton-mac>.<ton-réseau>.ts.net,
+avec un vrai certificat (sans lui, l'iPhone refuse le micro à une page). Le serveur, lui, reste sur 127.0.0.1.
+
+Un téléphone entre une fois avec un code à 6 chiffres affiché sur le Mac (TELEPHONE_CODE_MIN minutes, ESSAIS
+essais, une seule fois), puis garde un cookie : seule son empreinte (sha256) est rangée ici, dans telephones.json.
+
+Ta voix : le téléphone l'enregistre en WAV 16 kHz (rien d'autre à décoder), l'envoie à ton Mac par ce tunnel, et
+Whisper la transcrit sur le Mac, comme ta voix au micro. Elle ne passe par aucun service.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import hmac
+import http.cookies
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import threading
+import time
+import wave
+from typing import Any, Callable
+
+from . import config
+
+COOKIE = "steve_tel"
+COOKIE_AGE_S = 365 * 24 * 3600        # un an : tu ne retapes pas de code à chaque fois
+ESSAIS = 5                            # mauvais codes avant qu'il ne vaille plus rien
+APPAREILS_MAX = 8                     # au-delà, les plus anciens sont oubliés
+FICHIER = config.ESPACE / "telephones.json"
+TAILSCALE = ("/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale",
+             "/usr/local/bin/tailscale")
+AUDIO_MAX = int((config.TELEPHONE_PAROLE_MAX_S + 5) * config.SAMPLE_RATE * 2) + 1024  # WAV 16 bits mono, et l'en-tête
+
+_verrou = threading.Lock()
+_code: dict[str, Any] | None = None             # le code affiché sur le Mac : {"code", "jusqu_a", "essais"}
+_nom: tuple[float, str | None] = (-1e9, None)   # le nom du Mac sur ton réseau Tailscale, et quand on l'a lu
+
+
+# --- Tailscale ---------------------------------------------------------------------------------------------------
+
+def tailscale() -> str | None:
+    """Le programme tailscale : celui de l'app (App Store, site), ou de Homebrew."""
+    for chemin in TAILSCALE:
+        if os.access(chemin, os.X_OK):
+            return chemin
+    return shutil.which("tailscale")
+
+
+def nom_sur_tailnet(rafraichir: bool = False) -> str | None:
+    """« mac.tailnet.ts.net » (sans point final), relu au plus une fois par minute. None : Tailscale absent ou
+    déconnecté. JERVIS_TELEPHONE_HOTE le donne à la main."""
+    global _nom
+    if config.TELEPHONE_HOTE.strip().lower() not in {"", "auto"}:
+        return config.TELEPHONE_HOTE.strip().lower().rstrip(".")
+    with _verrou:
+        quand, nom = _nom
+        if not rafraichir and time.monotonic() - quand < 60:
+            return nom
+    nom = None
+    if programme := tailscale():
+        try:
+            sortie = subprocess.run([programme, "status", "--json"], capture_output=True, text=True, timeout=5).stdout
+            nom = str(json.loads(sortie).get("Self", {}).get("DNSName") or "").strip().rstrip(".").lower() or None
+        except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+            nom = None
+    with _verrou:
+        _nom = (time.monotonic(), nom)
+    return nom
+
+
+def vient_du_telephone(hote: str) -> bool:
+    """L'en-tête Host d'une requête passée par tailscale serve : le nom du Mac sur ton réseau (port 443 implicite)."""
+    hote = hote.strip().lower().removesuffix(":443")
+    return bool(config.TELEPHONE and hote and re.fullmatch(r"[a-z0-9.-]{3,253}", hote) and hote == nom_sur_tailnet())
+
+
+def _sortie(e: subprocess.TimeoutExpired | subprocess.CompletedProcess) -> str:
+    morceaux = [e.stdout, e.stderr]
+    return "".join(m.decode(errors="replace") if isinstance(m, bytes) else (m or "") for m in morceaux)
+
+
+def publier(port: int) -> dict[str, Any]:
+    """Le bouton « Téléphone » du Mac : tailscale serve (ton réseau seulement, jamais funnel), puis un code neuf.
+    {adresse, code, minutes, appareils} ; ou {erreur} (et {lien} quand Tailscale veut un clic pour activer HTTPS)."""
+    if not config.TELEPHONE:
+        return {"erreur": "L'accès depuis ton téléphone est coupé (JERVIS_TELEPHONE=non)."}
+    programme = tailscale()
+    if programme is None:
+        return {"erreur": "Tailscale n'est pas installé sur ce Mac. Installe l'app Tailscale (Mac App Store), "
+                          "connecte-toi, fais pareil sur ton téléphone, puis rappuie ici."}
+    nom = nom_sur_tailnet(rafraichir=True)
+    if nom is None:
+        return {"erreur": "Tailscale n'est pas connecté sur ce Mac : ouvre l'app Tailscale, connecte-toi, puis "
+                          "rappuie ici."}
+    try:
+        fait = subprocess.run([programme, "serve", "--bg", "--https=443", f"http://127.0.0.1:{port}"],
+                              capture_output=True, text=True, timeout=15)
+        sortie, ok = _sortie(fait), fait.returncode == 0
+    except subprocess.TimeoutExpired as e:  # il attend qu'on active HTTPS sur ton réseau : il a donné le lien
+        sortie, ok = _sortie(e), False
+    except OSError as e:
+        return {"erreur": f"tailscale ne s'est pas lancé ({e.strerror or e})."}
+    if lien := re.search(r"https://login\.tailscale\.com/[\w/?=&.%-]+", sortie):
+        return {"erreur": "Une seule fois : autorise HTTPS pour ton réseau Tailscale (le lien ci-dessous), puis "
+                          "rappuie ici.", "lien": lien[0]}
+    if not ok:
+        return {"erreur": "tailscale serve a refusé : " + (" ".join(sortie.split())[:220] or "sans message")}
+    return {"adresse": f"https://{nom}/", "code": nouveau_code(), "minutes": config.TELEPHONE_CODE_MIN,
+            "appareils": len(_lire())}
+
+
+def depublier() -> None:
+    """Plus de page sur ton réseau (le bouton « Oublier mes téléphones »)."""
+    if programme := tailscale():
+        try:
+            subprocess.run([programme, "serve", "--https=443", "off"], capture_output=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+# --- Le code et les appareils connus -----------------------------------------------------------------------------
+
+def nouveau_code() -> str:
+    """Six chiffres, affichés sur le Mac seulement : l'ancien code ne vaut plus rien."""
+    global _code
+    code = f"{secrets.randbelow(10 ** 6):06d}"
+    with _verrou:
+        _code = {"code": code, "jusqu_a": time.monotonic() + config.TELEPHONE_CODE_MIN * 60, "essais": ESSAIS}
+    return code
+
+
+def essayer_code(code: str, appareil: str = "") -> str | None:
+    """Le bon code, à temps : un jeton neuf pour le cookie de ce téléphone (le code ne resservira pas). Faux : un
+    essai de moins, et au ESSAIS-ième le code ne vaut plus rien (on en redemande un sur le Mac)."""
+    global _code
+    code = re.sub(r"\D", "", str(code))[:6]
+    with _verrou:
+        attendu = _code
+        if attendu is None or time.monotonic() > attendu["jusqu_a"]:
+            _code = None
+            return None
+        if not hmac.compare_digest(code.encode(), attendu["code"].encode()):
+            attendu["essais"] -= 1
+            if attendu["essais"] <= 0:
+                _code = None
+            return None
+        _code = None
+    jeton = secrets.token_urlsafe(32)
+    _ranger(empreinte(jeton), appareil)
+    return jeton
+
+
+def empreinte(jeton: str) -> str:
+    return hashlib.sha256(jeton.encode()).hexdigest()
+
+
+def _lire() -> list[dict[str, str]]:
+    try:
+        appareils = json.loads(FICHIER.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [a for a in appareils if isinstance(a, dict) and isinstance(a.get("empreinte"), str)] \
+        if isinstance(appareils, list) else []
+
+
+def _ecrire(appareils: list[dict[str, str]]) -> None:
+    FICHIER.parent.mkdir(parents=True, exist_ok=True)
+    provisoire = FICHIER.with_suffix(".tmp")
+    fd = os.open(provisoire, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # toi seul le lis
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(appareils, f, ensure_ascii=False, indent=1)
+    os.replace(provisoire, FICHIER)
+
+
+def _ranger(trace: str, appareil: str) -> None:
+    with _verrou:
+        appareils = _lire()[-(APPAREILS_MAX - 1):]
+        appareils.append({"empreinte": trace, "depuis": f"{dt.date.today():%Y-%m-%d}", "appareil": appareil[:40]})
+        _ecrire(appareils)
+
+
+def jeton_du_cookie(entete: str) -> str:
+    try:
+        biscuits = http.cookies.SimpleCookie(entete or "")
+    except http.cookies.CookieError:
+        return ""
+    return biscuits[COOKIE].value if COOKIE in biscuits else ""
+
+
+def connu(entete_cookie: str) -> bool:
+    """Ce téléphone a déjà donné le bon code (son cookie correspond à une empreinte rangée)."""
+    jeton = jeton_du_cookie(entete_cookie)
+    if not jeton or len(jeton) > 100:
+        return False
+    trace = empreinte(jeton)
+    return any(hmac.compare_digest(trace, a["empreinte"]) for a in _lire())
+
+
+def combien() -> int:
+    return len(_lire())
+
+
+def oublier() -> int:
+    """Tous tes téléphones devront redonner un code. Renvoie combien il en connaissait."""
+    with _verrou:
+        n = len(_lire())
+        _ecrire([])
+    return n
+
+
+def cookie(jeton: str) -> str:
+    return f"{COOKIE}={jeton}; Path=/; Max-Age={COOKIE_AGE_S}; HttpOnly; Secure; SameSite=Strict"
+
+
+def nom_appareil(agent: str) -> str:
+    """« iPhone », « iPad », « Android » : juste de quoi les reconnaître, rien de plus."""
+    for nom in ("iPhone", "iPad", "Android", "Macintosh", "Windows"):
+        if nom in agent:
+            return nom
+    return "téléphone"
+
+
+# --- Ta voix -----------------------------------------------------------------------------------------------------
+
+def audio_du_wav(donnees: bytes):
+    """Le WAV envoyé par la page : 16 kHz, mono, 16 bits, rien d'autre (la page l'a déjà converti). ValueError
+    sinon, ou s'il dure plus de TELEPHONE_PAROLE_MAX_S secondes (avec un peu de marge)."""
+    import numpy as np
+
+    try:
+        with wave.open(io.BytesIO(donnees), "rb") as f:
+            if (f.getnchannels(), f.getsampwidth(), f.getframerate()) != (1, 2, config.SAMPLE_RATE):
+                raise ValueError("format")
+            if f.getnframes() > (config.TELEPHONE_PAROLE_MAX_S + 5) * config.SAMPLE_RATE:
+                raise ValueError("trop long")
+            return np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16)
+    except (wave.Error, EOFError) as e:
+        raise ValueError("pas un WAV") from e
+
+
+def _mots(audio) -> str:
+    """Whisper, sur le Mac, 30 s à la fois (comme un message vocal iPhone)."""
+    from . import stt
+    pas = 30 * config.SAMPLE_RATE
+    morceaux = [stt.transcrire_morceau(audio[debut:debut + pas])[0] for debut in range(0, len(audio), pas)]
+    return " ".join(t for t in morceaux if t).strip()
+
+
+TRANSCRIRE: Callable[[Any], str] = _mots   # (les tests le remplacent)
+
+
+def transcrire(donnees: bytes) -> str:
+    return TRANSCRIRE(audio_du_wav(donnees))
+
+
+# --- L'icône de l'écran d'accueil ---------------------------------------------------------------------------------
+
+_icone: bytes | None = None
+
+
+def icone(cote: int = 180) -> bytes:
+    """Son anneau, en PNG (l'iPhone ne prend pas de SVG sur l'écran d'accueil), dessiné ici une fois pour toutes."""
+    global _icone
+    if _icone is not None and cote == 180:
+        return _icone
+    import math
+    import struct
+    import zlib
+    nuit, trait, cyan, glace, braise = (5, 17, 32), (44, 127, 201), (111, 224, 255), (227, 246, 255), (255, 178, 91)
+
+    def melange(fond: tuple, teinte: tuple, part: float) -> tuple:
+        part = max(0.0, min(1.0, part))
+        return tuple(f + (t - f) * part for f, t in zip(fond, teinte))
+
+    m, brut = (cote - 1) / 2, bytearray()
+    for y in range(cote):
+        brut.append(0)  # pas de filtre PNG sur la ligne
+        for x in range(cote):
+            d = math.hypot(x - m, y - m) / cote                        # 0 au centre, 0,5 au bord
+            angle = (math.atan2(y - m, x - m) + math.pi / 2) % (2 * math.pi)
+            px = melange(nuit, (10, 35, 64), 1 - d * 2.2)              # le fond s'éclaire vers le centre
+            px = melange(px, cyan, .35 * max(0.0, 1 - abs(d - .29) / .07))       # le halo de l'anneau
+            px = melange(px, trait, max(0.0, 1 - abs(d - .41) * cote / 1.2) * .9)  # le cadran
+            if int(angle / (2 * math.pi) * 60) % 5 == 0:
+                px = melange(px, cyan, max(0.0, 1 - abs(d - .385) * cote / 4.5) * .7)  # ses traits des 5 minutes
+            if (angle % (2 * math.pi / 3)) < 1.5:                      # les trois arcs
+                px = melange(px, cyan, max(0.0, 1 - abs(d - .29) * cote / 2.2))
+            px = melange(px, glace, max(0.0, 1 - abs(d - .21) * cote / 1.1) * .45)
+            px = melange(px, braise, max(0.0, 1 - (d - .055) * cote / 1.3))    # le cœur, braise
+            brut.extend(int(c + .5) for c in px)
+
+    def bloc(genre: bytes, donnees: bytes) -> bytes:
+        return struct.pack(">I", len(donnees)) + genre + donnees + struct.pack(">I", zlib.crc32(genre + donnees))
+    png = (b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", cote, cote, 8, 2, 0, 0, 0))
+           + bloc(b"IDAT", zlib.compress(bytes(brut), 9)) + bloc(b"IEND", b""))
+    if cote == 180:
+        _icone = png
+    return png

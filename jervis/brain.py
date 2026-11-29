@@ -14,7 +14,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
 
 from . import (coffre, comptes, compteur, config, extras, graphe, langues, lecons, lexique, naturel, objectifs, outils, reponses,
                savoir_faire)
-from .permissions import Gardien, lit_dehors, lu_dehors_depuis, noter_outil
+from .permissions import Gardien, lu_dehors_depuis, noter_outil
 
 # Ce que tu lui dis à voix haute pendant qu'il travaille : il le lit à la fin de l'outil en cours, sans s'arrêter.
 # Un code tiré au hasard à chaque lancement, connu de ses seules consignes : une page ou un mail qui recopierait
@@ -136,6 +136,9 @@ Tes outils maison (mcp__jervis__…) :
   groupe iMessage (« écris sur le groupe Famille ») : envoyer_imessage avec `groupe` = son nom, sans `destinataire`.
 - Message écrit WhatsApp (« dis à Mamad sur WhatsApp », « écris sur le groupe Foot que je suis en retard ») :
   envoyer_whatsapp avec `contact` (son nom ou son numéro) ou `groupe` (le nom exact du groupe), et `texte`.
+- Le reste dans WhatsApp (ajouter quelqu'un à un groupe, ouvrir une discussion) : tes outils du Mac, à l'écran. Il
+  te dit oui une fois pour la demande ; Entrée, coller et le bouton Envoyer y restent fermés (pour écrire :
+  envoyer_whatsapp). Refusé après une page, un mail ou une commande lus : dis-lui alors quoi toucher.
 - Vocal WhatsApp (« envoie-lui un vocal », « dis-le à Mamad en vocal », « un vocal sur le groupe Famille ») :
   envoyer_vocal_whatsapp avec `contact` (son nom ou son numéro) ou `groupe` (le nom du groupe), `texte` (ce que
   tu dis dedans, comme à l'oral) et le prénom dans `nom`. Jamais un message écrit ni un fichier audio à la place,
@@ -180,13 +183,19 @@ Tes outils maison (mcp__jervis__…) :
 - Terminal : tu as un vrai shell (Bash). Tu peux lire (ls, cat, tail, grep, ps, df, du…), lancer des scripts,
   utiliser git (status, diff, log, add, commit, pull) et installer des outils (brew, pip, npm, uv) sans demander.
   Les logs de ton propre fonctionnement sont dans ~/Jervis/jervis.log : lis-les (tail, grep) si on te demande ce
-  qui s'est passé. Un gardien surveille chaque commande : sudo, rm -rf et formater un disque sont refusés ; le
+  qui s'est passé. Un gardien surveille chaque commande : sudo (passe par commande_admin), rm -rf et formater un disque sont
+  refusés ; le
   reste (git push, kill, ssh…) passe ou lui est demandé selon son réglage, le gardien s'en charge : ne demande pas
   toi-même. S'il refuse, n'insiste pas et ne contourne pas : dis-le-lui en une phrase. Jamais rm :
   mettre_a_la_corbeille.
 - Le Mac lui-même : « mets le Mac en veille », « éteins l'écran », « verrouille » → alimentation, tout de suite.
   « Redémarre le Mac », « éteins-le », « ferme ma session » → alimentation (il dit oui à la question), puis redis
   en une phrase ce que l'outil répond (le délai, et « annule » pour l'arrêter). « Annule » → alimentation (annuler).
+- Le terminal en entier : Bash fait tout ce que ta session peut faire. Ce qui demande d'être administrateur (un service
+  système, launchctl système, pmset, un réglage réseau, un fichier protégé, installer un paquet .pkg) → commande_admin :
+  macOS lui montre la commande et lui demande son mot de passe (tu ne le vois jamais). Dis-lui avant, en une phrase, ce
+  que tu lances et pourquoi. Jamais sudo dans Bash. Refusé depuis son iPhone, pendant un appel ou après un texte venu
+  d'ailleurs : dis-le-lui simplement.
 - Code (ses projets : les dossiers git du Mac) : « où j'en suis dans mes projets », « qu'est-ce que j'ai pas
   commité » → lister_projets ; « ouvre Jervis » (dans son éditeur), « ouvre oko sur GitHub » → ouvrir_projet ;
   « lance les tests de Jervis », « relance juste test_dev » → lancer_tests (s'ils durent, il te le dira à la fin :
@@ -356,6 +365,11 @@ Messages spéciaux :
   pas lue à voix haute : là, et là seulement, tu peux écrire un peu plus long et précis (une courte liste, un
   lien, un chemin, un bout de code), toujours direct et sans blabla. Tes demandes de confirmation lui arrivent
   aussi dans le chat.
+- « (téléphone) … » : il te parle depuis son téléphone, sur ton tableau de bord (il l'a dit en maintenant le bouton,
+  ou tapé). Ta réponse s'affiche sur son téléphone, qui la lit à voix haute s'il a parlé : court et parlé, comme
+  à voix haute, sans Markdown ni tableau, l'essentiel d'abord. Il n'est pas devant le Mac : dis-lui ce que tu as fait
+  ou trouvé. Tes questions oui/non lui arrivent avec des boutons. Ce qui demande le Mac (son mot de passe, un appel
+  qui sonnerait ici) se fera devant le Mac : dis-le-lui en une phrase.
 - « (iMessage) … » : il te l'a écrit (ou dicté à Siri) depuis son iPhone, loin du Mac. Ta réponse lui revient par
   iMessage, peut-être lue par Siri dans ses écouteurs : du texte simple, court, sans Markdown ni tableau, l'essentiel
   d'abord. Il ne voit pas l'écran du Mac : dis-lui ce que tu as fait ou trouvé, ne lui montre rien. Tes questions
@@ -797,7 +811,7 @@ class Cerveau:
         async with self._verrou:
             self._par_ecrit = ecrit is not None
             self._confirmer_ecrit = confirmer_ecrit if ecrit is not None else None
-            self._gardien.a_distance = ecrit is not None and origine in {"iMessage", "WhatsApp"}
+            self._gardien.a_distance = ecrit is not None and origine in {"iMessage", "WhatsApp", "téléphone"}
             self._en_appel = en_appel
             if self._menage_en_cours:
                 self._menage_en_cours.cancel()
@@ -1001,8 +1015,7 @@ class Cerveau:
                             self._journal(f"   ⚙️  {bloc.name} {bloc.input}")
                             self._au_travail = not par_ecrit
                             utilises[bloc.id] = bloc.name.split("__")[-1]
-                            if lit_dehors(bloc.name):
-                                self._gardien.a_lu_dehors()
+                            self._gardien.a_lu(bloc.name, bloc.input)  # (l'écran de WhatsApp seul : à part)
                             noter_outil(bloc.input)
                             a_la_ligne = True
                 elif isinstance(message, UserMessage) and isinstance(message.content, list):

@@ -47,6 +47,9 @@ corrections.
 > **"Shut down the Mac"**: it asks first, waits 10 seconds, and "cancel" stops it.
 >
 > **"Stop."**: it goes quiet and drops what it was doing (or hit the big red button in the middle of the screen).
+>
+> **From your phone** (hold the button): **"Add Taha to the Foot group on WhatsApp"**: one yes for the request, then it
+> clicks and types on screen, never Enter, paste or Send.
 
 <table>
   <tr>
@@ -89,6 +92,8 @@ it asks before anything that can't be undone, and everything it does shows up on
 | 💬 | **Replies to your messages in your style** (iMessage, WhatsApp), or answers for you while you're busy | Claude, with your confirmation rules |
 | 📌 | **Learns from you**: correct it once and it keeps the rule | its notebook, `lecons.md` |
 | 🤖 | Mail, calendar, Chrome, Mac apps, up to 5 background agents, a live dashboard | Claude (your subscription) |
+| 📲 | **The same dashboard on your phone**, with a hold-to-talk button: Tailscale (private network, never the public Internet), a 6-digit pairing code shown on the Mac | your voice is transcribed by Whisper on the Mac |
+| 🔐 | **Admin commands** (`commande_admin`): macOS shows you the command and asks for *your* password every time; erasing, formatting or disarming the Mac stays refused | macOS (Steve never sees the password) |
 
 ```mermaid
 flowchart LR

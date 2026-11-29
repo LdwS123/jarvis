@@ -6,7 +6,8 @@ On peut aussi lui écrire (le chat, chat.py) : il répond par écrit, sans un mo
 La page Réglages (/reglages, reglages.py) y est servie aussi : son nom, ses langues, sa voix, ton compte Claude.
 
 Le serveur n'écoute que sur cette machine, refuse les pages d'autres sites, et ne calcule rien tant que
-la page n'est pas ouverte : la boucle vocale ne le sent pas.
+la page n'est pas ouverte : la boucle vocale ne le sent pas. Ton téléphone y arrive par Tailscale (poche.py) :
+la même page, un bouton pour lui parler, après un code à 6 chiffres donné une fois sur le Mac.
 """
 
 from __future__ import annotations
@@ -31,9 +32,15 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat, compteur, config, ligne, reglages, voix_locale
+from . import chat, compteur, config, ligne, reglages, poche, voix_locale
 
 PAGE = Path(__file__).with_name("tableau.html")
+APPAIRAGE = Path(__file__).with_name("appairage.html")
+REGLES = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self'; media-src 'self' blob:; "
+          "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+_PROXY = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Tailscale-User-Login", "Tailscale-Funnel-Request")
+ACTIONS_DISTANTES = {"pause"}  # depuis ton téléphone : le micro en pause, et le × d'un agent ; le reste ouvre un
+                               # fichier sur l'écran du Mac, il n'aurait rien à y voir
 JOURNAL = config.DOSSIER / "jervis.log"
 FIN_DU_JOURNAL = 96 * 1024   # on ne relit que la fin du journal : assez pour une longue conversation
 TOURS = 20                   # les derniers tours de parole montrés dans la colonne (elle défile)
@@ -129,6 +136,9 @@ def lire_chrono(total: str, detail: str) -> dict[str, Any] | None:
     return {"total": secondes, "etapes": etapes, "note": note}
 
 
+_ECRITS = {"écrit": "chat", "iPhone": "iPhone", "téléphone": "téléphone"}  # « 🧑 Toi (…) » : d'où venait ta demande
+
+
 def lire_journal(texte: str) -> dict[str, list]:
     """Les derniers tours de parole, ses dernières actions, ses dernières commandes et ses derniers temps de réponse."""
     echanges: list[dict[str, str]] = []
@@ -136,7 +146,7 @@ def lire_journal(texte: str) -> dict[str, list]:
     outils: list[dict[str, Any]] = []
     chronos: list[dict[str, Any]] = []
     lui = f"🤖 {config.PRENOM} : "
-    lui_ecrit = (f"🤖 {config.PRENOM} (écrit) : ", f"🤖 {config.PRENOM} (iPhone) : ")  # le chat, ou iMessage
+    lui_ecrit = tuple(f"🤖 {config.PRENOM} ({c}) : " for c in _ECRITS)  # le chat, iMessage, ou ton téléphone
 
     def tour(qui: str, phrase: str, ecrit: bool = False, canal: str = "") -> None:
         # Ses phrases d'une même réponse : un seul tour. Une réponse écrite reste à part (et en entier sur la page).
@@ -147,10 +157,10 @@ def lire_journal(texte: str) -> dict[str, list]:
 
     for ligne in _COULEURS.sub("", texte).splitlines():
         if m := _TOI.match(ligne):
-            tour("toi", m[2], ecrit=m[1] in ("écrit", "iPhone"), canal="iPhone" if m[1] == "iPhone" else "chat")
+            tour("toi", m[2], ecrit=m[1] in _ECRITS, canal=_ECRITS.get(m[1], "chat"))
         elif ligne.startswith(lui_ecrit):
-            tour("steve", ligne.split(" : ", 1)[1].replace(" ⏎ ", "\n"), ecrit=True,
-                 canal="iPhone" if ligne.startswith(lui_ecrit[1]) else "chat")
+            origine = ligne[len(f"🤖 {config.PRENOM} ("):].split(") : ", 1)[0]
+            tour("steve", ligne.split(" : ", 1)[1].replace(" ⏎ ", "\n"), ecrit=True, canal=_ECRITS.get(origine, "chat"))
         elif ligne.startswith(lui):
             # Son annonce au démarrage n'est pas une réponse (l'ancienne tournure traîne encore dans le journal).
             if ligne[len(lui):] not in (config.ANNONCE, f"{config.PRENOM} en ligne."):
@@ -183,7 +193,7 @@ def fin_du_journal(chemin: Path = JOURNAL) -> str:
 # --- Toutes vos conversations (conversations.jsonl) -------------------------------------------------
 
 _PREFIXE = re.compile(r"^\(([^()\n]{1,60})\)\s*")
-_CANAUX = {"écrit": "chat", "iMessage": "iMessage", "WhatsApp": "WhatsApp"}
+_CANAUX = {"écrit": "chat", "iMessage": "iMessage", "WhatsApp": "WhatsApp", "téléphone": "téléphone"}
 _RAPPORTS = re.compile(r"^(?:ta ronde|briefing réunion|tâche de fond terminée|\d+ tâches de fond viennent de finir|programmé)")
 
 
@@ -541,10 +551,20 @@ class Tableau:
                 "agents": self._agents(), "bilan_agents": self._bilan_agents(),
                 "connecteurs": self._gardé("connecteurs", 5, self._connecteurs)}
 
-    def page(self) -> tuple[str, str]:
-        """La page et son `nonce` (seul le script qui le porte a le droit de tourner)."""
+    def page(self, distant: bool = False) -> tuple[str, str]:
+        """La page et son `nonce` (seul le script qui le porte a le droit de tourner). `distant` : ouverte sur ton
+        téléphone (le bouton pour lui parler au premier plan, sans ce qui n'a de sens que devant le Mac)."""
         nonce = secrets.token_urlsafe(16)
         return (PAGE.read_text(encoding="utf-8").replace("__NONCE__", nonce).replace("__JETON__", self.jeton)
+                .replace("__DISTANT__", "oui" if distant else "non")
+                .replace("__PAROLE_MAX__", str(int(config.TELEPHONE_PAROLE_MAX_S)))
+                .replace("__PRENOM__", html.escape(config.PRENOM, quote=True))), nonce
+
+    @staticmethod
+    def appairage() -> tuple[str, str]:
+        """La page où ton téléphone donne le code affiché sur le Mac (elle ne reçoit pas le jeton)."""
+        nonce = secrets.token_urlsafe(16)
+        return (APPAIRAGE.read_text(encoding="utf-8").replace("__NONCE__", nonce)
                 .replace("__PRENOM__", html.escape(config.PRENOM, quote=True))), nonce
 
     @property
@@ -561,13 +581,30 @@ class Tableau:
             def log_message(self, *_args) -> None:  # sinon chaque pouls écrirait une ligne dans jervis.log
                 pass
 
+            def _ou(self) -> str | None:
+                """« local » : la page ouverte sur le Mac. « telephone » : arrivée par tailscale serve, sous le nom du
+                Mac sur ton réseau Tailscale (jamais par Funnel, donc jamais depuis Internet). None : tout le reste,
+                dont un autre site qui ferait pointer son nom de domaine vers 127.0.0.1 (DNS rebinding)."""
+                hote = self.headers.get("Host", "")
+                passe_par_tailscale = any(self.headers.get(e) is not None for e in _PROXY)
+                if hote in {f"127.0.0.1:{port}", f"localhost:{port}"} and not passe_par_tailscale:
+                    return "local"  # (un appareil du réseau qui mentirait sur Host arrive quand même par le proxy)
+                if self.headers.get("Tailscale-Funnel-Request") is None and poche.vient_du_telephone(hote):
+                    origine = self.headers.get("Origin")
+                    if origine is None or origine == "https://" + hote.strip().lower().removesuffix(":443"):
+                        return "telephone"
+                return None
+
+            def _connu(self) -> bool:
+                return poche.connu(self.headers.get("Cookie", ""))
+
             def _chez_nous(self) -> bool:
-                """Refuse un autre site qui ferait pointer son nom de domaine vers 127.0.0.1 (DNS rebinding)."""
-                return self.headers.get("Host", "") in {f"127.0.0.1:{port}", f"localhost:{port}"}
+                ou = self._ou()
+                return ou == "local" or (ou == "telephone" and self._connu())
 
             def _repondre(self, code: int, corps: bytes = b"", genre: str = "text/plain", en_plus: dict = {}) -> None:
                 self.send_response(code)
-                for nom, valeur in {"Content-Type": f"{genre}; charset=utf-8", "Content-Length": str(len(corps)),
+                for nom, valeur in {"Content-Type": genre if genre.startswith("image/") else f"{genre}; charset=utf-8", "Content-Length": str(len(corps)),
                                     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", **en_plus}.items():
                     self.send_header(nom, valeur)
                 self.end_headers()
@@ -576,13 +613,26 @@ class Tableau:
             def _json(self, donnees: Any) -> None:
                 self._repondre(200, json.dumps(donnees, ensure_ascii=False).encode(), "application/json")
 
+            def _html(self, page_et_nonce: tuple[str, str]) -> None:
+                page, nonce = page_et_nonce
+                self._repondre(200, page.encode(), "text/html",
+                               {"Content-Security-Policy": REGLES.format(n=nonce), "Referrer-Policy": "no-referrer"})
+
             def _jeton_ok(self) -> bool:
                 return self._chez_nous() and hmac.compare_digest(self.headers.get("X-Jeton", ""), tableau.jeton)
 
             def do_GET(self) -> None:
                 chemin, _, requete = self.path.partition("?")
-                if not self._chez_nous():
+                ou = self._ou()
+                if ou is None:
                     self._repondre(403)
+                elif chemin == "/icone.png":  # son anneau sur l'écran d'accueil du téléphone (rien de personnel)
+                    self._repondre(200, poche.icone(), "image/png", {"Cache-Control": "max-age=86400"})
+                elif ou == "telephone" and not self._connu():  # un téléphone pas encore présenté : le code, rien d'autre
+                    if chemin == "/":
+                        self._html(tableau.appairage())
+                    else:
+                        self._repondre(403)
                 elif chemin == "/chat":  # vos messages écrits : seulement pour la page (qui a le jeton)
                     if not self._jeton_ok():
                         self._repondre(403)
@@ -605,54 +655,101 @@ class Tableau:
                     self._json(tableau.pouls())
                 elif chemin == "/etat":
                     self._json(tableau.instantane())
-                elif chemin == "/reglages":
-                    page, nonce = reglages.page(tableau.jeton)
-                    self._repondre(200, page.encode(), "text/html",
-                                   {"Content-Security-Policy": reglages.regles(nonce)})
-                elif chemin.startswith("/reglages/"):
-                    if not self._jeton_ok():
+                elif chemin == "/telephone":  # le Mac seulement : où en sont tes téléphones
+                    if ou != "local" or not self._jeton_ok():
                         self._repondre(403)
                         return
-                    self._repondre(*reglages.traiter("GET", chemin))
+                    self._json({"actif": config.TELEPHONE, "tailscale": poche.tailscale() is not None,
+                                "adresse": poche.nom_sur_tailnet(), "appareils": poche.combien()})
+                elif chemin == "/reglages" or chemin.startswith("/reglages/"):
+                    if ou != "local":  # ton compte Claude et ses réglages ne se changent que devant le Mac
+                        self._repondre(403)
+                    elif chemin == "/reglages":
+                        page, nonce = reglages.page(tableau.jeton)
+                        self._repondre(200, page.encode(), "text/html",
+                                       {"Content-Security-Policy": reglages.regles(nonce)})
+                    elif not self._jeton_ok():
+                        self._repondre(403)
+                    else:
+                        self._repondre(*reglages.traiter("GET", chemin))
                 elif chemin == "/":
-                    page, nonce = tableau.page()
-                    regles = (f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
-                              "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-                    self._repondre(200, page.encode(), "text/html", {"Content-Security-Policy": regles})
+                    self._html(tableau.page(distant=ou == "telephone"))
                 else:
                     self._repondre(404)
+
+            def _lire_json(self, corps: bytes) -> dict:
+                try:
+                    donnees = json.loads(corps.decode("utf-8"))
+                except (ValueError, UnicodeDecodeError):
+                    return {}
+                return donnees if isinstance(donnees, dict) else {}
 
             def do_POST(self) -> None:
                 try:
                     taille = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     taille = -1
-                if not 0 <= taille <= CORPS_MAX:  # trop gros : on ne le lit pas, et on ferme la connexion
+                limite = poche.AUDIO_MAX if self.path == "/parler" else CORPS_MAX
+                if not 0 <= taille <= limite:  # trop gros : on ne le lit pas, et on ferme la connexion
                     self.close_connection = True
                     self._repondre(413, en_plus={"Connection": "close"})
                     return
                 corps = self.rfile.read(taille)
-                if not self._jeton_ok():
+                ou = self._ou()
+                if self.path == "/appairer":  # ton téléphone donne le code affiché sur le Mac
+                    genre = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                    jeton = (poche.essayer_code(str(self._lire_json(corps).get("code", "")),
+                                                    poche.nom_appareil(self.headers.get("User-Agent", "")))
+                             if ou == "telephone" and genre == "application/json" else None)
+                    if jeton:
+                        self._repondre(204, en_plus={"Set-Cookie": poche.cookie(jeton)})
+                    else:
+                        self._repondre(403)
+                elif not self._jeton_ok():
                     self._repondre(403)
-                elif self.path == "/ecrire":
+                elif self.path in {"/telephone", "/telephone/oublier"}:  # les boutons du Mac, jamais du téléphone
+                    if ou != "local":
+                        self._repondre(403)
+                    elif self.path == "/telephone":
+                        self._json(poche.publier(port))
+                    else:
+                        oublies = poche.oublier()
+                        poche.depublier()
+                        self._json({"oublies": oublies})
+                elif self.path == "/parler":  # ta voix depuis le téléphone : Whisper la transcrit ici, sur le Mac
                     try:
-                        texte = json.loads(corps.decode("utf-8")).get("texte", "")
-                    except (ValueError, AttributeError):
-                        texte = None
+                        texte = poche.transcrire(corps)
+                    except ValueError:
+                        self._repondre(400, "Je n'ai pas pu lire cet enregistrement.".encode())
+                        return
+                    if not texte:
+                        self._json({"texte": ""})
+                    elif n := chat.MESSAGERIE.recevoir_numero(texte, "téléphone" if ou == "telephone" else "écrit",
+                                                               dit=True):
+                        self._json({"texte": texte, "n": n})
+                    else:
+                        self._repondre(503, "Il n'écoute pas encore (il démarre, ou il est en pause).".encode())
+                elif self.path == "/ecrire":
+                    texte = self._lire_json(corps).get("texte", "")
                     if not isinstance(texte, str) or not texte.strip():
                         self._repondre(400)
-                    elif not chat.MESSAGERIE.recevoir(texte):
+                    elif not chat.MESSAGERIE.recevoir(texte, "téléphone" if ou == "telephone" else "écrit"):
                         self._repondre(503, "Il n'écoute pas encore (il démarre, ou il est en pause).".encode())
                     else:
                         self._repondre(204)
                 elif self.path in {"/stop", "/stop/tout"}:  # le gros bouton rouge : il se tait, tout de suite
                     self._repondre(204 if tableau.arreter(tout=self.path == "/stop/tout") else 503)
                 elif self.path in {"/reglages", "/reglages/claude"}:
-                    self._repondre(*reglages.traiter("POST", self.path, corps))
+                    if ou != "local":
+                        self._repondre(403)
+                    else:
+                        self._repondre(*reglages.traiter("POST", self.path, corps))
                 elif m := re.fullmatch(r"/repondre/(\d{1,12})/(oui|non)", self.path):
                     self._repondre(204 if chat.MESSAGERIE.repondre(int(m[1]), m[2] == "oui") else 410)
-                elif (action := tableau.action(self.path.removeprefix("/action/"))) is None:
+                elif (action := tableau.action(nom := self.path.removeprefix("/action/"))) is None:
                     self._repondre(404)
+                elif ou != "local" and nom not in ACTIONS_DISTANTES and not nom.startswith("annuler-agent-"):
+                    self._repondre(403)  # ouvrir un fichier sur l'écran du Mac : rien à voir depuis ton téléphone
                 else:
                     action()
                     self._repondre(204)

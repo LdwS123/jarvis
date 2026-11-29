@@ -710,6 +710,54 @@ async def alimentation(args: dict[str, Any]) -> dict[str, Any]:
                   "demanderont d'enregistrer si besoin.")
 
 
+# --- Le terminal en administrateur ------------------------------------------------------------------------------
+# Ce que Bash ne peut pas sans sudo. macOS montre la commande et demande ton mot de passe à chaque fois : il va
+# droit à macOS, Steve et Claude ne le voient jamais. Le gardien (permissions.Gardien._admin) refuse avant : depuis
+# ton iPhone, pendant un appel, après un texte venu d'ailleurs, et ce qui ne se rattrape pas (permissions.ADMIN_JAMAIS).
+ADMIN_SORTIE_MAX = 6000
+
+
+def _chaine(texte: str) -> str:
+    return '"' + texte.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def script_admin(commande: str, pourquoi: str = "") -> str:
+    """Le script AppleScript : la commande telle quelle (sa sortie d'erreur avec), et ce que macOS te montre."""
+    invite = (f"{config.PRENOM} veut lancer en administrateur" + (f" ({pourquoi})" if pourquoi else "")
+              + f" :\n\n{commande}")
+    corps = "(\n" + commande + "\n) 2>&1"  # (sur sa ligne : un « # » final ne mange pas la parenthèse)
+    return (f"do shell script {_chaine(corps)} with prompt {_chaine(invite)} with administrator privileges "
+            "without altering line endings")
+
+
+@tool("commande_admin", "Une commande du terminal en administrateur (root), sans « sudo » : ce que Bash ne peut pas "
+      "faire seul (un service système, launchctl system, pmset, un réglage réseau, un fichier protégé, installer un "
+      ".pkg…). macOS lui montre la commande et lui demande son mot de passe à chaque fois (tu ne le vois jamais) : "
+      "dis-lui avant, en une phrase, ce que tu lances. `pourquoi` : cette phrase, courte. Refusé depuis son iPhone, "
+      "pendant un appel, après un texte venu d'ailleurs, et pour effacer, formater ou désarmer le Mac.",
+      {"type": "object", "properties": {"commande": {"type": "string"}, "pourquoi": {"type": "string"}},
+       "required": ["commande", "pourquoi"]})
+async def commande_admin(args: dict[str, Any]) -> dict[str, Any]:
+    commande = str(args.get("commande") or "").strip()
+    pourquoi = " ".join(str(args.get("pourquoi") or "").split())[:160]
+    if not commande:
+        return _erreur("La commande ?")
+    if not config.ADMIN:
+        return _erreur("Les commandes en administrateur sont coupées (JERVIS_ADMIN=non).")
+    code, sortie = await _lancer("/usr/bin/osascript", "-e", script_admin(commande, pourquoi),
+                                 delai=max(30.0, config.ADMIN_DELAI_S))
+    if code != 0 and re.search(r"\(-128\)|User cancel+ed|annul", sortie, re.IGNORECASE):
+        return _texte("Annulé : il n'a pas donné son mot de passe. Rien n'a été lancé ; n'insiste pas.")
+    if code != 0 and re.search(r"\(-60005\)|incorrect|Mot de passe", sortie, re.IGNORECASE):
+        return _erreur("macOS a refusé le mot de passe : rien n'a été lancé.")
+    sortie = re.sub(r"^\d+:\d+: execution error: ", "", sortie)
+    sortie = re.sub(r"\s*\(-?\d+\)$", "", sortie.strip())
+    coupe = sortie if len(sortie) <= ADMIN_SORTIE_MAX else sortie[:ADMIN_SORTIE_MAX] + "\n… (sortie coupée)"
+    if code == 0:
+        return _texte(f"Fait en administrateur.\n{coupe}".rstrip() if coupe else "Fait en administrateur.")
+    return _erreur(f"La commande a échoué (en administrateur) :\n{coupe or 'sans message'}")
+
+
 def surveiller_sante(annoncer: Callable[[str], None], arret: threading.Event | None = None) -> threading.Event:
     """Un fil qui mesure toutes les SANTE_INTERVALLE_MIN minutes et appelle `annoncer` pour chaque souci nouveau."""
     arret = arret or threading.Event()
@@ -834,4 +882,4 @@ async def ouvrir_fichier(args: dict[str, Any]) -> dict[str, Any]:
 
 OUTILS_BUREAU = [ranger_fenetres, mode, definir_mode, musique, texte_selectionne, ranger_dossier,
                  noter_regle_rangement, annuler_rangement, sante_du_mac, chercher_fichiers, ouvrir_fichier,
-                 alimentation]
+                 alimentation, commande_admin]

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr" data-prenom="__PRENOM__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#051120">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="__PRENOM__">
+<link rel="apple-touch-icon" href="/icone.png">
+<title>__PRENOM__</title>
+<style nonce="__NONCE__">
+/* La page qu'un téléphone voit tant qu'il n'a pas donné le code affiché sur le Mac. Elle ne sait rien de toi :
+   ni le jeton du tableau de bord, ni tes conversations. Mêmes couleurs que le tableau de bord. */
+:root {
+  --nuit: #051120; --trait: #2C7FC9; --cyan: #6FE0FF; --glace: #E3F6FF; --brume: #7C9DB5; --alerte: #FF6B7A;
+  --filet: rgba(44, 127, 201, .34);
+  --chiffres: "DIN Condensed", "DIN Alternate", "Avenir Next Condensed", sans-serif;
+  --texte: "Avenir Next", -apple-system, system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { min-height: 100%; }
+body {
+  display: grid; place-items: center; min-height: 100vh; min-height: 100dvh;
+  padding: calc(env(safe-area-inset-top) + 24px) 22px calc(env(safe-area-inset-bottom) + 24px);
+  background: radial-gradient(ellipse 80% 60% at 50% 35%, #0A2340 0%, var(--nuit) 70%) var(--nuit);
+  color: var(--glace); font: 15px/1.5 var(--texte); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+}
+main { width: min(380px, 100%); text-align: center; }
+.anneau { position: relative; width: 132px; height: 132px; margin: 0 auto 26px; }
+.anneau i { position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--filet); }
+.anneau i:nth-child(2) { inset: 14px; border: 2.5px solid transparent; border-top-color: var(--cyan); border-left-color: var(--cyan);
+  filter: drop-shadow(0 0 6px rgba(111, 224, 255, .7)); animation: tourne 6s linear infinite; }
+.anneau i:nth-child(3) { inset: 30px; border-style: dashed; border-color: rgba(111, 224, 255, .35); animation: tourne 14s linear infinite reverse; }
+.anneau b { position: absolute; inset: 0; display: grid; place-items: center; font: 400 22px/1 var(--chiffres); letter-spacing: .18em;
+  text-transform: uppercase; padding: 4px 0 0 .18em; text-shadow: 0 0 18px rgba(111, 224, 255, .6); }
+@keyframes tourne { to { transform: rotate(1turn); } }
+h1 { font: 500 21px/1.25 var(--texte); }
+p { color: var(--brume); font-size: 14px; margin-top: 8px; }
+form { margin-top: 26px; display: grid; gap: 14px; }
+input {
+  width: 100%; padding: 14px 10px 10px; border-radius: 12px; text-align: center;
+  background: rgba(5, 17, 32, .8); border: 1px solid rgba(111, 224, 255, .45); color: var(--glace);
+  font: 40px/1 var(--chiffres); letter-spacing: .5em; text-indent: .5em; caret-color: var(--cyan);
+}
+input::placeholder { color: rgba(124, 157, 181, .35); }
+input:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 4px rgba(111, 224, 255, .12), 0 0 26px rgba(111, 224, 255, .25); }
+button {
+  padding: 14px; border-radius: 12px; cursor: pointer; border: 1px solid var(--cyan); color: var(--nuit); background: var(--cyan);
+  font: 600 16px/1 var(--texte); box-shadow: 0 0 24px rgba(111, 224, 255, .35);
+}
+button:disabled { opacity: .5; }
+#avis { min-height: 1.5em; font-size: 13.5px; }
+#avis.faux { color: var(--alerte); }
+.astuce { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--filet); font-size: 12.5px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="anneau" aria-hidden="true"><i></i><i></i><i></i><b id="nom"></b></div>
+  <h1 id="titre"></h1>
+  <p>Sur ton Mac, ouvre son tableau de bord et touche « Téléphone » : il affiche un code à 6 chiffres.</p>
+  <form id="code-form" autocomplete="off">
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="000000"
+           aria-label="Le code affiché sur ton Mac" required>
+    <button type="submit" id="valider">Le relier</button>
+    <p id="avis" role="status" aria-live="polite"></p>
+  </form>
+  <p class="astuce">Ajoute d'abord cette page à ton écran d'accueil (Partager › « Sur l'écran d'accueil ») et
+    ouvre-la depuis l'icône : c'est elle qui retiendra ton téléphone.</p>
+</main>
+<script nonce="__NONCE__">
+"use strict";
+const PRENOM = document.documentElement.dataset.prenom;
+const $ = id => document.getElementById(id);
+$("nom").textContent = PRENOM;
+$("titre").textContent = `Relier ce téléphone à ${PRENOM}`;
+const champ = $("code"), avis = $("avis"), valider = $("valider");
+
+champ.addEventListener("input", () => {
+  champ.value = champ.value.replace(/\D/g, "").slice(0, 6);
+  avis.textContent = ""; avis.className = "";
+  if (champ.value.length === 6) envoyer();   // le code collé ou rempli par iOS part tout seul
+});
+$("code-form").addEventListener("submit", e => { e.preventDefault(); envoyer(); });
+
+async function envoyer() {
+  if (valider.disabled || champ.value.length !== 6) return;
+  valider.disabled = champ.disabled = true;
+  avis.textContent = "Je vérifie…"; avis.className = "";
+  try {
+    const r = await fetch("/appairer", { method: "POST", headers: { "Content-Type": "application/json" },
+                                         body: JSON.stringify({ code: champ.value }), credentials: "same-origin" });
+    if (r.status === 204) {
+      avis.textContent = "Relié ✓";
+      return void location.replace("/");
+    }
+    avis.textContent = "Code faux ou expiré. Demande-en un nouveau sur le Mac (bouton « Téléphone »).";
+  } catch {
+    avis.textContent = `${PRENOM} ne répond pas : ton Mac est-il allumé, avec Tailscale ?`;
+  }
+  avis.className = "faux";
+  champ.value = "";
+  valider.disabled = champ.disabled = false;
+  champ.focus();
+}
+champ.focus();
+</script>
+</body>
+</html>

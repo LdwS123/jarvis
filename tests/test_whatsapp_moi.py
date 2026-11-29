@@ -381,8 +381,99 @@ verifier("garde : pas de WhatsApp par un script (AppleScript, son adresse, wa.me
              "python3 -c 'import webbrowser; webbrowser.open(\"https://api.whatsapp.com/send?phone=336\")'",
              "echo 'WhatsApp: +33 6 12' >> notes.txt",
              "ls ~/Library/Group\\ Containers")], [True] * 7 + [False, False])
-verifier("garde : pas de gestes dans la fenêtre de WhatsApp",
+verifier("garde : un geste dans la fenêtre de WhatsApp est bien repéré",
          permissions._vise_messages("type", {"app": "WhatsApp", "text": "oui"}, []), True)
+
+
+# --- Ses gestes dans WhatsApp : ton oui une fois par demande, jamais pour envoyer, jamais sous la dictée ----------
+async def gestes_whatsapp() -> dict:
+    questions: list[str] = []
+    reponse = {"oui": True}
+
+    async def confirmer(q: str) -> bool:
+        questions.append(q)
+        return reponse["oui"]
+    g = permissions.Gardien(confirmer)
+    nom = lambda r: type(r).__name__  # noqa: E731
+    o: dict = {}
+    g.nouvelle_demande()
+    o["see"] = nom(await g("mcp__mac__see", {"app_target": "WhatsApp"}, None))
+    o["see : méfiant mais pas ailleurs"] = (g.contenu_externe, g.ailleurs)
+    o["clic"] = nom(await g("mcp__mac__click", {"query": "Infos du groupe"}, None))
+    o["frappe"] = nom(await g("mcp__mac__type", {"text": "Taha"}, None))
+    o["questions"] = list(questions)
+    o["coller"] = (await g("mcp__mac__hotkey", {"keys": "cmd,v"}, None)).message
+    o["entrée"] = (await g("mcp__mac__press", {"keys": ["return"]}, None)).message
+    o["frappe avec retour"] = nom(await g("mcp__mac__type", {"text": "salut\n"}, None))
+    o["envoyer"] = nom(await g("mcp__mac__click", {"query": "Envoyer"}, None))
+    o["messages"] = (await g("mcp__mac__click", {"app": "Messages", "query": "x"}, None)).message
+    o["après la frappe, à l'aveugle"] = [(await g("mcp__mac__click", e, None)).message
+                                         for e in ({"on": "B12"}, {"coords": "812,640"}, {})]
+    o["après la frappe, nommé"] = nom(await g("mcp__mac__click", {"query": "Taha", "on": "B3"}, None))
+    o["questions ensuite"] = len(questions)
+    g.nouvelle_demande()
+    o["sans frappe, à l'aveugle"] = nom(await g("mcp__mac__click", {"on": "B12"}, None))
+    g.nouvelle_demande()  # une demande neuve : une question neuve ; ton non vaut pour toute la demande
+    reponse["oui"] = False
+    o["non"] = [nom(await g("mcp__mac__click", {"query": "Infos du groupe"}, None)) for _ in range(2)]
+    o["questions après non"] = len(questions)
+    reponse["oui"] = True
+    g.nouvelle_demande()
+    await g("WebFetch", {"url": "https://exemple.fr"}, None)  # une page lue
+    o["après une page"] = (await g("mcp__mac__click", {"query": "Infos du groupe"}, None)).message
+    g.nouvelle_demande()
+    o["demande suivante, même conversation"] = nom(await g("mcp__mac__click", {"query": "Infos"}, None))
+    g.conversation_neuve()
+    g.nouvelle_demande()
+    o["conversation neuve"] = nom(await g("mcp__mac__click", {"query": "Infos"}, None))
+    g.nouvelle_demande(en_appel=True)
+    o["pendant un appel"] = nom(await g("mcp__mac__click", {"query": "Infos"}, None))
+    g.nouvelle_demande(mefiance=True)
+    o["un agent"] = nom(await g("mcp__mac__click", {"query": "Infos"}, None))
+    config.WHATSAPP_GESTES = False
+    g.nouvelle_demande()
+    o["réglage non"] = (await g("mcp__mac__click", {"query": "Infos"}, None)).message
+    config.WHATSAPP_GESTES = True
+    return o
+
+vrai_devant, permissions._app_devant = permissions._app_devant, lambda: "WhatsApp"
+w = asyncio.run(gestes_whatsapp())
+permissions._app_devant = vrai_devant
+verifier("WhatsApp : regarder son écran se fait seul", w["see"], "PermissionResultAllow")
+verifier("WhatsApp : après avoir tapé, pas de clic à l'aveugle (coordonnées, numéro d'élément)",
+         [("je ne clique que sur ce que je nomme" in m) for m in w["après la frappe, à l'aveugle"]], [True] * 3)
+verifier("WhatsApp : après avoir tapé, un clic qui nomme sa cible passe", w["après la frappe, nommé"],
+         "PermissionResultAllow")
+verifier("WhatsApp : une demande neuve, rien de tapé : le clic par numéro repasse", w["sans frappe, à l'aveugle"],
+         "PermissionResultAllow")
+verifier("WhatsApp : son écran rend méfiant, mais ce n'est pas « ailleurs »", w["see : méfiant mais pas ailleurs"],
+         (True, False))
+verifier("WhatsApp : cliquer et taper, un seul oui pour la demande", (w["clic"], w["frappe"], w["questions"]),
+         ("PermissionResultAllow", "PermissionResultAllow",
+          ["Je prends la main sur WhatsApp à l'écran pour cette demande (cliquer, chercher, taper, sans rien envoyer). "
+           "Je peux ?"]))
+verifier("WhatsApp : ⌘V refusé, même après ton oui", w["coller"].startswith("Dans WhatsApp, pas de coller"), True)
+verifier("WhatsApp : Entrée refusée", w["entrée"].startswith("Dans WhatsApp, pas de la touche Entrée"), True)
+verifier("WhatsApp : une frappe qui finit par un retour à la ligne, refusée", w["frappe avec retour"],
+         "PermissionResultDeny")
+verifier("WhatsApp : le bouton Envoyer, refusé", w["envoyer"], "PermissionResultDeny")
+verifier("Messages : toujours fermé", w["messages"].startswith("Pas de Messages ni de WhatsApp"), True)
+verifier("WhatsApp : aucun refus d'office ne pose de question", w["questions ensuite"], 1)
+verifier("WhatsApp : ton non vaut pour toute la demande (une seule question)",
+         (w["non"], w["questions après non"]), (["PermissionResultDeny"] * 2, 3))  # (+1 : la demande sans frappe)
+verifier("WhatsApp : après une page lue, refusé sans question",
+         w["après une page"].startswith("Pas de gestes dans WhatsApp dans une conversation où tu as lu"), True)
+verifier("WhatsApp : … et pour toute la conversation", w["demande suivante, même conversation"], "PermissionResultDeny")
+verifier("WhatsApp : une conversation neuve le rouvre (avec ton oui)", w["conversation neuve"], "PermissionResultAllow")
+verifier("WhatsApp : pendant un appel ou pour un agent, refusé",
+         (w["pendant un appel"], w["un agent"]), ("PermissionResultDeny", "PermissionResultDeny"))
+verifier("WhatsApp : JERVIS_WHATSAPP_GESTES=non le referme",
+         w["réglage non"].startswith("Pas de Messages ni de WhatsApp"), True)
+verifier("WhatsApp : l'ouvrir, c'est son écran ; une autre app, non",
+         [permissions.lit_que_whatsapp(o, e, []) for o, e in (
+             ("mcp__mac__app", {"action": "launch", "name": "WhatsApp"}),
+             ("mcp__mac__see", {"app_target": "Google Chrome"}),
+             ("WebFetch", {"url": "https://wa.me"}))], [True, False, False])
 
 lien.close()
 print(f"\n{'✅' if not echecs else '❌'} whatsapp « moi » : {total - len(echecs)}/{total} vérifications OK", flush=True)

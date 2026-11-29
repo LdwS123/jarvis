@@ -1,8 +1,14 @@
 <!doctype html>
-<html lang="fr" data-prenom="__PRENOM__" data-jeton="__JETON__">
+<html lang="fr" data-prenom="__PRENOM__" data-jeton="__JETON__" data-distant="__DISTANT__" data-parole-max="__PAROLE_MAX__">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#051120">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="__PRENOM__">
+<link rel="apple-touch-icon" href="/icone.png">
 <title>__PRENOM__</title>
 <style nonce="__NONCE__">
 /* Six couleurs pour tout, plus deux réservées aux alertes.
@@ -403,6 +409,133 @@ body.occupe .ecrire .stop-chat { display: block; }
   .bas { display: flex; flex-direction: column; height: auto; gap: 26px; }
   .graphe { flex: none; height: 96px; }
 }
+/* --- Ton téléphone : le même tableau, rangé pour une main. L'anneau d'abord, puis la conversation, puis le reste ;
+   en bas, le gros bouton pour lui parler. Rien de ce qui ouvre un fichier sur l'écran du Mac. --- */
+.poche-tete, .dock { display: none; }
+:root[data-distant="oui"], :root[data-distant="oui"] body { height: auto; }
+:root[data-distant="oui"] body {
+  display: block; overflow-x: hidden; overflow-y: auto; -webkit-tap-highlight-color: transparent;
+  padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 16px)
+           calc(env(safe-area-inset-bottom) + 170px) calc(env(safe-area-inset-left) + 16px);
+}
+:root[data-distant="oui"] .reglette { display: none; }
+:root[data-distant="oui"] .poche-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.poche-tete .marque { font: 26px/1 var(--chiffres); letter-spacing: .22em; text-transform: uppercase; padding-top: 4px; text-shadow: 0 0 22px rgba(111, 224, 255, .55); }
+.poche-tete .lien-mac {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--filet); background: rgba(10, 35, 64, .5); font-size: 12px; color: var(--brume);
+}
+.poche-tete .lien-mac i { width: 7px; height: 7px; border-radius: 50%; background: var(--etat); box-shadow: 0 0 8px var(--etat); transition: background .4s; }
+body[data-etat="eteint"] .poche-tete .lien-mac { color: var(--alerte); }
+:root[data-distant="oui"] .scene { display: flex; flex-direction: column; gap: 26px; margin: 6px 0 26px; }
+:root[data-distant="oui"] .scene > aside { display: contents; }
+:root[data-distant="oui"] .coeur { order: -2; }
+:root[data-distant="oui"] .fil { order: -1; margin: 0; padding: 14px 14px 10px; }
+:root[data-distant="oui"] .anneau { flex: none; height: min(84vw, 400px); }
+:root[data-distant="oui"] .tours { max-height: 44vh; }
+:root[data-distant="oui"] .boutons { justify-content: center; }
+:root[data-distant="oui"] .boutons button:is([data-action="memoire"], [data-action="briefing"], [data-action="ronde"],
+  [data-action="carnet"], [data-action="journal"], [data-action="reglages"], [data-action="telephone"]) { display: none; }
+:root[data-distant="oui"] .bas { display: flex; flex-direction: column; height: auto; gap: 26px; }
+:root[data-distant="oui"] .graphe { flex: none; height: 96px; }
+:root[data-distant="oui"] .jour:not(.auj):nth-child(odd) { font-size: 0; }
+/* Au-dessous de 16 px, Safari zoome sur le champ dès que tu le touches. */
+:root[data-distant="oui"] :is(.ecrire textarea, .salon-tete input) { font-size: 16px; }
+:root[data-distant="oui"] .salon .cadre {
+  padding: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 14px)
+           calc(env(safe-area-inset-bottom) + 160px) calc(env(safe-area-inset-left) + 14px);
+}
+:root[data-distant="oui"] .salon-tete { flex-wrap: wrap; gap: 10px; }
+:root[data-distant="oui"] .salon-tete input { order: 9; width: 100%; }
+:root[data-distant="oui"] .message, :root[data-distant="oui"] .salon-bas .direct .tour { max-width: 90%; }
+:root[data-distant="oui"] .message .copier { opacity: 1; }
+
+/* Le dock : le bouton pour parler au milieu, sa voix à gauche, le chat en grand à droite. */
+:root[data-distant="oui"] .dock {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px 14px;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  padding: 12px calc(env(safe-area-inset-right) + 22px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 22px);
+  background: linear-gradient(to top, rgba(3, 9, 18, .97) 55%, rgba(3, 9, 18, .75) 80%, transparent);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.dock .dire {
+  grid-column: 1 / -1; min-height: 1.4em; text-align: center; font-size: 13px; color: var(--brume);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dock .dire b { color: var(--glace); font: 400 16px/1 var(--chiffres); margin-left: 6px; }
+.dock .petit {
+  justify-self: center; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+  background: rgba(44, 127, 201, .1); border: 1px solid var(--filet); color: var(--brume);
+}
+.dock .petit svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dock .petit[aria-pressed="true"] { color: var(--cyan); border-color: rgba(111, 224, 255, .5); }
+.dock .petit .coupe { display: none; }
+.dock .petit[aria-pressed="false"] .coupe { display: inline; }
+.dock .petit[aria-pressed="false"] .ondes { display: none; }
+#parler {
+  --niveau: 0; position: relative; width: 88px; height: 88px; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
+  border: 1.5px solid rgba(111, 224, 255, .75); color: var(--cyan);
+  background: radial-gradient(circle at 50% 40%, rgba(111, 224, 255, .22), rgba(10, 35, 64, .92) 70%);
+  box-shadow: 0 0 26px rgba(111, 224, 255, .3), inset 0 0 18px rgba(111, 224, 255, .18);
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  transition: transform .12s, background .2s, border-color .2s, color .2s;
+}
+#parler svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+/* Deux ondes autour du bouton : elles suivent ta voix pendant qu'il t'écoute. */
+#parler::before, #parler::after {
+  content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px solid rgba(111, 224, 255, .4); pointer-events: none;
+  opacity: 0; transition: opacity .2s;
+}
+#parler::after { inset: -20px; border-color: rgba(111, 224, 255, .2); }
+#parler:focus-visible { outline: 2px solid var(--glace); outline-offset: 6px; }
+.dock[data-mode="ecoute"] #parler {
+  transform: scale(1.06); color: var(--nuit); border-color: var(--cyan);
+  background: radial-gradient(circle at 50% 40%, #CFF6FF, var(--cyan) 60%, #2FA9D6);
+  box-shadow: 0 0 calc(30px + 40px * var(--niveau)) rgba(111, 224, 255, .75);
+}
+.dock[data-mode="ecoute"] #parler::before { opacity: 1; transform: scale(calc(1 + .18 * var(--niveau))); }
+.dock[data-mode="ecoute"] #parler::after { opacity: 1; transform: scale(calc(1 + .32 * var(--niveau))); }
+.dock[data-mode="ecoute"].annuler #parler { background: rgba(255, 107, 122, .2); border-color: var(--alerte); color: var(--alerte); box-shadow: 0 0 30px rgba(255, 107, 122, .5); }
+.dock[data-mode="ecoute"].annuler #parler::before, .dock[data-mode="ecoute"].annuler #parler::after { opacity: 0; }
+.dock[data-mode="prepare"] #parler { opacity: .7; }
+.dock[data-mode="envoi"] #parler { color: var(--brume); border-color: var(--filet); box-shadow: none; }
+.dock[data-mode="envoi"] #parler::before { opacity: 1; inset: -6px; border: 2px solid transparent; border-top-color: var(--cyan); border-right-color: rgba(111, 224, 255, .4); animation: tourne .9s linear infinite; }
+@keyframes tourne { to { transform: rotate(1turn); } }
+.dock[data-mode="refus"] .dire { color: var(--vigilance); white-space: normal; }
+
+/* --- La fenêtre « Ton téléphone », sur le Mac : l'adresse, le code, et c'est tout --- */
+.appairer { align-items: center; padding: 20px; }
+.appairer .cadre { height: auto; max-height: 100%; overflow-y: auto; width: min(620px, 100%); padding: 22px 28px 24px; background-color: rgba(5, 17, 32, .96); }
+.appairer-corps { padding-top: 18px; font-size: 14px; }
+.appairer-corps > * + * { margin-top: 14px; }
+.appairer ol { padding-left: 0; list-style: none; counter-reset: etape; display: grid; gap: 16px; }
+.appairer li { counter-increment: etape; display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: start; }
+.appairer li::before {
+  content: counter(etape); width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--trait); color: var(--cyan); font: 15px/1 var(--chiffres); padding-top: 2px;
+}
+.appairer li.fait::before { content: "✓"; background: var(--cyan); color: var(--nuit); border-color: var(--cyan); }
+.appairer .aide { color: var(--brume); font-size: 12.5px; margin-top: 3px; }
+.appairer .ligne-adresse { display: flex; gap: 8px; align-items: center; margin-top: 7px; flex-wrap: wrap; }
+.appairer .ligne-adresse code { font: 13px/1.3 ui-monospace, "SF Mono", Menlo, monospace; color: var(--glace); padding: 6px 9px; border: 1px solid var(--filet); border-radius: 6px; background: rgba(2, 8, 16, .7); overflow-wrap: anywhere; }
+.appairer .code-tel { display: flex; gap: 8px; margin-top: 8px; }
+.appairer .code-tel span {
+  width: 46px; height: 58px; display: grid; place-items: center; border-radius: 8px; padding-top: 5px;
+  border: 1px solid rgba(111, 224, 255, .45); background: rgba(111, 224, 255, .06);
+  font: 40px/1 var(--chiffres); color: var(--glace); text-shadow: 0 0 16px rgba(111, 224, 255, .6);
+}
+.appairer .code-tel.perime span { opacity: .3; text-shadow: none; }
+.appairer .compte { color: var(--brume); font-size: 12.5px; margin-top: 6px; }
+.appairer .erreur { padding: 10px 12px; border: 1px solid var(--vigilance); border-radius: 6px; }
+.appairer .erreur a { color: var(--cyan); }
+.appairer .bravo { padding: 12px 14px; border: 1px solid var(--cyan); border-radius: 8px; color: var(--glace); background: rgba(111, 224, 255, .08); }
+.appairer .pied { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--filet); color: var(--brume); font-size: 12.5px; }
+.appairer .pied button, .appairer .relancer {
+  background: none; border: 1px solid var(--filet); border-radius: 6px; color: var(--brume); cursor: pointer; font: 12.5px/1 var(--texte); padding: 7px 11px;
+}
+.appairer .pied button:hover, .appairer .pied button:focus-visible, .appairer .relancer:hover, .appairer .relancer:focus-visible { color: var(--glace); border-color: var(--cyan); outline: none; }
+.appairer .pied button.sur { color: var(--alerte); border-color: var(--alerte); }
+.tour .qui .dit, .message .canal .dit { margin-left: 4px; }
 /* --- L'allumage : à l'ouverture, les panneaux arrivent l'un après l'autre et un trait de lumière balaie l'écran. --- */
 .reglette, .scene > * > section, .faits, .coeur, .bas > section { animation: entree .8s cubic-bezier(.2, .7, .2, 1) both; }
 .reglette { animation-delay: .05s; }
@@ -431,6 +564,11 @@ body::after {
 </style>
 </head>
 <body data-etat="demarre">
+
+<header class="poche-tete">
+  <div class="marque" id="marque"></div>
+  <div class="lien-mac" role="status"><i aria-hidden="true"></i><span id="lien-mac">relié à ton Mac</span></div>
+</header>
 
 <header class="reglette" aria-label="Le mois en cours">
   <div class="mois" id="mois-reglette"></div>
@@ -510,6 +648,10 @@ body::after {
         <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span>
         <span>Réglages</span>
       </button>
+      <button type="button" data-action="telephone" title="Lui parler depuis ton téléphone, avec cette même page">
+        <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg></span>
+        <span>Téléphone</span>
+      </button>
     </nav>
   </main>
 
@@ -564,6 +706,31 @@ body::after {
 </footer>
 
 <div id="bulle" role="tooltip" hidden></div>
+
+<!-- Sur ton téléphone seulement : maintiens le gros bouton, parle, lâche. Whisper transcrit sur le Mac. -->
+<div class="dock" id="dock" data-mode="repos">
+  <p class="dire" id="dire" aria-live="polite"></p>
+  <button type="button" class="petit" id="b-voix" aria-pressed="true" title="Lire ses réponses à voix haute">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="ondes" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="coupe" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+  </button>
+  <button type="button" id="parler" aria-label="Maintiens pour lui parler" aria-keyshortcuts="Space">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+  </button>
+  <button type="button" class="petit" id="b-salon" title="Le chat en grand, avec tout l'historique">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16V16H10.5L6 19.5V16H4z"/></svg>
+  </button>
+</div>
+
+<!-- Sur le Mac : la fenêtre qui ouvre la page à ton téléphone (Tailscale) et affiche son code. -->
+<div class="salon appairer" id="appairer" role="dialog" aria-modal="true" aria-labelledby="titre-appairer" hidden>
+  <div class="cadre hud">
+    <header class="salon-tete">
+      <h2 id="titre-appairer">Lui parler depuis ton téléphone</h2>
+      <button type="button" class="fermer" id="fermer-appairer" aria-label="Fermer (Échap)">Fermer</button>
+    </header>
+    <div class="appairer-corps" id="appairer-corps" aria-live="polite"></div>
+  </div>
+</div>
 
 <div class="salon" id="salon" role="dialog" aria-modal="true" aria-labelledby="titre-salon" hidden>
   <div class="cadre hud">
@@ -1046,7 +1213,7 @@ function peindreFil(echanges) {
   const enBas = filColle;
   fil.replaceChildren(...echanges.map(t => {
     const tour = el("div", "tour " + t.qui + (t.ecrit ? " ecrit" : ""));
-    const ou = t.ecrit ? (t.canal === "iPhone" ? " · iPhone" : " · écrit") : "";
+    const ou = t.ecrit ? " · " + (t.canal === "chat" ? "écrit" : t.canal) : "";
     tour.append(el("span", "qui", (t.qui === "toi" ? "Toi" : PRENOM) + ou),
                 t.qui === "steve" && t.ecrit ? md(t.texte) : el("p", "", t.texte));
     return tour;
@@ -1253,6 +1420,7 @@ function changerEtat(nom) {
   $("etat-phrase").textContent = ETATS[nom].phrase;
   $("etat-aide").textContent = ETATS[nom].aide;
   $("salon-etat").textContent = ETATS[nom].phrase;
+  $("lien-mac").textContent = nom === "eteint" ? "Mac injoignable" : ETATS[nom].phrase;
   peindreOccupe();
 }
 
@@ -1267,6 +1435,7 @@ function peindreOccupe() {
 
 // STOP : comme un « stop » tapé, sans bulle. `tout` annule aussi ses agents de fond.
 async function arreter(tout = false) {
+  taire();   // sur ton téléphone : il arrête aussi de lire à voix haute
   document.body.classList.add("arret-envoye");
   setTimeout(() => document.body.classList.remove("arret-envoye"), 650);
   try {
@@ -1392,10 +1561,10 @@ async function pouls() {
   try {
     const p = await demander("/pouls");
     changerEtat(p.etat);
-    histoire.unshift([fort(p.voix), fort(p.micro, .004)]);
+    histoire.unshift([fort(p.voix), Math.max(fort(p.micro, .004), fort(micLocal, .004))]);   // + ta voix dans le téléphone
   } catch {
     changerEtat("eteint");
-    histoire.unshift([0, 0]);
+    histoire.unshift([0, fort(micLocal, .004)]);
     delai = 2000;
   }
   histoire.length = Math.min(histoire.length, POINTS);
@@ -1438,7 +1607,8 @@ function peindreDirect() {
       return q;
     }
     const tour = el("div", "tour ecrit " + (m.qui === "toi" ? "toi attend" : "steve"));
-    tour.append(el("span", "qui", m.qui === "toi" ? "Toi" : PRENOM), m.qui === "toi" ? el("p", "", m.texte) : md(m.texte || "…"));
+    tour.append(el("span", "qui", m.qui === "toi" ? "Toi" + (m.dit ? " · 🎙️ dit" : m.origine === "téléphone" ? " · 📱" : "") : PRENOM),
+                m.qui === "toi" ? el("p", "", m.texte) : md(m.texte || "…"));
     return tour;
   }));
   if (!salon.hidden) salonFil.scrollTop = salonFil.scrollHeight;
@@ -1468,6 +1638,7 @@ async function suivreChat() {
     versionChat = d.v;
     branche = d.branche;
     if (fini) { instantane(); nouveauxDuSalon(); }   // une réponse vient de finir : la conversation la montre tout de suite
+    lireAVoixHaute();
     if ([...chat.values()].some(m => !m.fini)) delai = 400;
   } catch {
     branche = null;
@@ -1510,6 +1681,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && mi
 for (const bouton of document.querySelectorAll(".boutons button")) {
   bouton.addEventListener("click", async () => {
     if (bouton.dataset.action === "conversations") return ouvrirSalon();
+    if (bouton.dataset.action === "telephone") return ouvrirAppairer();
     bouton.disabled = true;
     try { await fetch("/action/" + bouton.dataset.action, { method: "POST", headers: { "X-Jeton": JETON } }); } catch { }
     await instantane();
@@ -1522,7 +1694,8 @@ for (const bouton of document.querySelectorAll(".boutons button")) {
 // le Mac (GET /conversations, avec le jeton). Le chat (sa saisie, ses réponses en cours) passe dans la fenêtre.
 const salon = $("salon"), salonFil = $("salon-fil"), chercher = $("chercher"), salonBas = $("salon-bas");
 const foyerChat = direct.parentNode;
-const CANAUX = { voix: "🎙️ à voix haute", chat: "⌨️ chat", iMessage: "💬 iMessage", WhatsApp: "🟢 WhatsApp" };
+const CANAUX = { voix: "🎙️ à voix haute", chat: "⌨️ chat", iMessage: "💬 iMessage", WhatsApp: "🟢 WhatsApp",
+                 "téléphone": "📱 téléphone" };
 let archives = [], plusAnciens = false, finArchives = 0, quete = "", minuteurSalon = null, minuteurQuete = null, remonte = false;
 
 async function lireArchives(params) {
@@ -1648,6 +1821,8 @@ salon.addEventListener("click", e => { if (e.target === salon) fermerSalon(); })
 document.addEventListener("keydown", e => {
   const champ = e.target instanceof Element && e.target.closest("input, textarea, select");
   if ((e.metaKey || e.ctrlKey) && e.key === ".") { e.preventDefault(); arreter(); return; }
+  if (e.key === "Escape" && enreg) { e.preventDefault(); finir(false); return; }   // Échap : ce que tu disais part à la poubelle
+  if (e.key === "Escape" && !appairer.hidden) { fermerAppairer(); return; }
   if (e.key === "Escape") {
     if (salon.hidden) { if (!champ) arreter(); return; }
     if (document.activeElement === chercher && chercher.value) return;   // Échap vide d'abord la recherche
@@ -1673,6 +1848,318 @@ chercher.addEventListener("input", () => {
   clearTimeout(minuteurQuete);
   minuteurQuete = setTimeout(() => { quete = chercher.value.trim(); chargerSalon(); }, 280);
 });
+
+// --- Ton téléphone : maintiens le gros bouton, parle, lâche ---------------------------------------------------
+// Le son reste entre ton téléphone et ton Mac (Tailscale, chiffré) : la page l'enregistre, le ramène à 16 kHz,
+// l'envoie à POST /parler, et c'est Whisper, sur le Mac, qui l'écrit. Sa réponse revient dans le chat, et ton
+// téléphone te la lit (la voix de l'iPhone : rien ne part ailleurs).
+const DISTANT = document.documentElement.dataset.distant === "oui";
+const PAROLE_MAX = Number(document.documentElement.dataset.paroleMax) || 60;
+const dock = $("dock"), parler = $("parler"), dire = $("dire"), bVoix = $("b-voix");
+const parole = "speechSynthesis" in window;
+let enreg = null, contexteAudio = null, micLocal = 0, appui = 0, bascule = false, departX = 0, departY = 0;
+let minuteurDire = null, aLire = Infinity, voixOuverte = false;
+let voixActive = true;
+try { voixActive = localStorage.getItem("steve-voix") !== "non"; } catch { /* navigation privée : elle reste allumée */ }
+
+const AIDE_PARLER = "Maintiens pour parler · ou touche, parle, touche";
+function modeParler(mode, texte = null) {
+  dock.dataset.mode = mode;
+  if (mode !== "ecoute") dock.classList.remove("annuler");
+  clearInterval(minuteurDire);
+  const phrase = texte ?? { repos: AIDE_PARLER, prepare: "Un instant…", envoi: "Je t'écris ce que tu as dit…", refus: "" }[mode] ?? "";
+  if (mode !== "ecoute") return void (dire.textContent = phrase);
+  const montrer = () => {
+    if (!enreg?.debut) return;
+    const s = Math.floor((performance.now() - enreg.debut) / 1000);
+    dire.replaceChildren(dock.classList.contains("annuler") ? "Lâche pour annuler"
+                           : bascule ? "Je t'écoute… touche pour envoyer" : "Je t'écoute… lâche pour envoyer · glisse pour annuler",
+                         el("b", "", `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`));
+  };
+  montrer();
+  minuteurDire = setInterval(montrer, 250);
+}
+
+function liberer(e) {
+  try { e.noeud?.disconnect(); e.source?.disconnect(); } catch { }
+  e.flux?.getTracks().forEach(t => t.stop());   // le point orange de l'iPhone s'éteint tout de suite
+  contexteAudio?.suspend().catch(() => { });
+}
+
+async function commencer() {
+  if (enreg || dock.dataset.mode === "envoi") return;
+  ouvrirVoix();
+  taire();
+  // L'AudioContext naît dans le geste (sinon Safari le laisse muet) ; un seul pour toute la visite.
+  contexteAudio ??= new (window.AudioContext || window.webkitAudioContext)();
+  contexteAudio.resume().catch(() => { });
+  const ceci = enreg = { morceaux: [] };
+  modeParler("prepare");
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("", "NotSupportedError");
+    const flux = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    ceci.flux = flux;
+    if (enreg !== ceci) return liberer(ceci);   // annulé pendant que l'iPhone demandait la permission
+    await contexteAudio.resume();
+    ceci.source = contexteAudio.createMediaStreamSource(flux);
+    ceci.noeud = contexteAudio.createScriptProcessor(4096, 1, 1);
+    ceci.noeud.onaudioprocess = ev => {
+      const x = ev.inputBuffer.getChannelData(0);
+      ceci.morceaux.push(new Float32Array(x));
+      let somme = 0;
+      for (let i = 0; i < x.length; i += 4) somme += x[i] * x[i];
+      micLocal = Math.sqrt(somme / (x.length / 4));
+      dock.style.setProperty("--niveau", fort(micLocal, .004).toFixed(2));
+    };
+    ceci.source.connect(ceci.noeud);
+    ceci.noeud.connect(contexteAudio.destination);   // sans ça Safari n'appelle jamais onaudioprocess (la sortie reste muette)
+    ceci.taux = contexteAudio.sampleRate;
+    ceci.debut = performance.now();
+    ceci.minuteur = setTimeout(() => finir(true), PAROLE_MAX * 1000);   // tu as oublié de lâcher : il envoie quand même
+    if (enreg === ceci) modeParler("ecoute");
+  } catch (err) {
+    if (enreg === ceci) enreg = null;
+    liberer(ceci);
+    modeParler("refus", err?.name === "NotAllowedError"
+      ? "Micro refusé : Réglages › Safari › Micro, puis réessaie."
+      : "Pas de micro ici. (Il faut l'adresse en https:// que t'a donnée ton Mac.)");
+  }
+}
+
+async function finir(garder) {
+  const ceci = enreg;
+  if (!ceci) return;
+  enreg = null; bascule = false; appui = 0;
+  clearTimeout(ceci.minuteur);
+  liberer(ceci);
+  micLocal = 0;
+  dock.style.setProperty("--niveau", "0");
+  if (!garder) return modeParler("repos", ceci.taux ? "Annulé : rien n'est parti." : AIDE_PARLER);
+  const duree = ceci.debut ? (performance.now() - ceci.debut) / 1000 : 0;
+  if (duree < .4) return modeParler("repos", "Trop court : garde le doigt dessus pendant que tu parles.");
+  modeParler("envoi");
+  try {
+    const r = await fetch("/parler", { method: "POST", body: enWav(ceci.morceaux, ceci.taux),
+                                       headers: { "X-Jeton": JETON, "Content-Type": "audio/wav" }, signal: AbortSignal.timeout(120000) });
+    if (!r.ok) return modeParler("repos", r.status === 503 ? `${PRENOM} n'écoute pas encore : réessaie dans un instant.`
+                                          : r.status === 403 ? "Ce téléphone n'est plus reconnu : recharge la page." : `Pas compris (erreur ${r.status}).`);
+    const d = await r.json();
+    if (!d.texte) return modeParler("repos", "Je n'ai rien entendu. Réessaie, un peu plus près.");
+    aLire = d.n;
+    modeParler("repos", `« ${d.texte} »`);
+    suivreChat();
+  } catch {
+    modeParler("repos", `${PRENOM} ne répond pas (ton Mac dort, ou Tailscale est coupé).`);
+  }
+}
+
+// Ce que tu as dit, en WAV 16 kHz mono 16 bits : la moyenne de chaque fenêtre (un filtre anti-repliement suffisant
+// pour la voix), puis l'en-tête de 44 octets que Python lit avec `wave`.
+function enWav(morceaux, taux) {
+  const total = morceaux.reduce((s, m) => s + m.length, 0), tout = new Float32Array(total);
+  let o = 0;
+  for (const m of morceaux) { tout.set(m, o); o += m.length; }
+  const pas = taux / 16000, n = Math.floor(total / pas), vue = new DataView(new ArrayBuffer(44 + n * 2));
+  const ecrire = (at, mot) => { for (let i = 0; i < mot.length; i++) vue.setUint8(at + i, mot.charCodeAt(i)); };
+  ecrire(0, "RIFF"); vue.setUint32(4, 36 + n * 2, true); ecrire(8, "WAVE"); ecrire(12, "fmt ");
+  vue.setUint32(16, 16, true); vue.setUint16(20, 1, true); vue.setUint16(22, 1, true);
+  vue.setUint32(24, 16000, true); vue.setUint32(28, 32000, true); vue.setUint16(32, 2, true); vue.setUint16(34, 16, true);
+  ecrire(36, "data"); vue.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * pas), b = Math.max(a + 1, Math.floor((i + 1) * pas));
+    let s = 0;
+    for (let j = a; j < b; j++) s += tout[j];
+    const v = Math.max(-1, Math.min(1, s / (b - a)));
+    vue.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+  }
+  return new Blob([vue], { type: "audio/wav" });
+}
+
+// Le geste : un appui long parle tant que tu tiens ; un toucher bref (ou la question de l'iPhone pour le micro)
+// passe en bascule, et le toucher suivant envoie. Glisser le doigt loin du bouton annule.
+parler.addEventListener("pointerdown", e => {
+  if (e.button > 0) return;
+  e.preventDefault();
+  try { parler.setPointerCapture(e.pointerId); } catch { }
+  if (enreg && bascule) return void finir(true);
+  if (enreg) return;
+  appui = performance.now(); departX = e.clientX; departY = e.clientY;
+  commencer();
+});
+parler.addEventListener("pointermove", e => {
+  if (enreg && !bascule && appui) dock.classList.toggle("annuler", Math.hypot(e.clientX - departX, e.clientY - departY) > 80);
+});
+parler.addEventListener("pointerup", () => {
+  if (!appui) return;
+  const tenu = performance.now() - appui;
+  appui = 0;
+  if (dock.classList.contains("annuler")) return void finir(false);
+  if (!enreg) return;
+  if (tenu < 350 || !enreg.debut) { bascule = true; if (enreg.debut) modeParler("ecoute"); return; }
+  finir(true);
+});
+parler.addEventListener("pointercancel", () => { if (appui) finir(false); });
+parler.addEventListener("contextmenu", e => e.preventDefault());
+parler.addEventListener("click", e => {   // au clavier (Espace, Entrée) : un appui démarre, le suivant envoie
+  if (e.detail !== 0) return;
+  if (enreg) return void finir(true);
+  bascule = true;
+  commencer();
+});
+
+// --- Sa réponse, lue par ton téléphone ---
+function ouvrirVoix() {   // iOS ne parle qu'après un geste : on lui fait dire « rien » pendant le premier
+  if (!parole || voixOuverte) return;
+  voixOuverte = true;
+  try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch { }
+}
+function taire() { if (parole) speechSynthesis.cancel(); }
+function aVoixHaute(texte) {   // sans le Markdown : pas d'« astérisque astérisque » dans ton oreille
+  return texte.replace(/```[\s\S]*?```/g, " (le code est à l'écran) ").replace(/`([^`]*)`/g, "$1")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "le lien")
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "").replace(/[*_~|]+/g, " ").replace(/\s+/g, " ").trim();
+}
+let voixFr = null;
+function choisirVoix() {
+  const toutes = parole ? speechSynthesis.getVoices().filter(v => v.lang?.toLowerCase().startsWith("fr")) : [];
+  voixFr = toutes.find(v => /premium|enhanced|amélioré/i.test(v.name)) || toutes.find(v => v.localService) || toutes[0] || null;
+}
+if (parole) { choisirVoix(); speechSynthesis.addEventListener?.("voiceschanged", choisirVoix); }
+function lire(texte) {
+  if (!parole || !voixActive || document.hidden) return;
+  const u = new SpeechSynthesisUtterance(aVoixHaute(texte).slice(0, 3000));
+  u.lang = "fr-FR";
+  if (voixFr) u.voice = voixFr;
+  u.rate = 1.04;
+  speechSynthesis.speak(u);
+}
+const lus = new Set();
+function lireAVoixHaute() {   // seulement ce qui répond à ce que tu viens de dire au bouton (ses questions comprises)
+  if (!DISTANT || aLire === Infinity) return;
+  for (const m of [...chat.values()].sort((a, b) => a.n - b.n)) {
+    if (m.n <= aLire || lus.has(m.n)) continue;
+    if (m.qui === "question" && !m.fini) { lus.add(m.n); lire(m.texte + " Réponds oui ou non à l'écran."); }
+    else if (m.qui === "steve" && m.fini && m.texte) { lus.add(m.n); lire(m.texte); aLire = Infinity; }
+  }
+}
+function peindreVoix() {
+  bVoix.setAttribute("aria-pressed", String(voixActive));
+  bVoix.title = voixActive ? "Il lit ses réponses à voix haute (touche pour couper)" : "Ses réponses restent écrites (touche pour qu'il les lise)";
+}
+bVoix.addEventListener("click", () => {
+  voixActive = !voixActive;
+  try { localStorage.setItem("steve-voix", voixActive ? "oui" : "non"); } catch { }
+  if (voixActive) ouvrirVoix(); else taire();
+  peindreVoix();
+});
+$("b-salon").addEventListener("click", () => salon.hidden ? ouvrirSalon() : fermerSalon());
+document.addEventListener("visibilitychange", () => { if (document.hidden && enreg) finir(false); });   // l'écran s'éteint : on jette
+
+// --- Sur le Mac : « Téléphone » ouvre la page à tes appareils Tailscale et affiche un code à usage unique ---------
+const appairer = $("appairer"), corpsAppairer = $("appairer-corps");
+let minuteurCode = null, suiviAppareils = null, appareilsAvant = 0;
+
+function ouvrirAppairer() {
+  appairer.hidden = false;
+  $("fermer-appairer").focus();
+  publierTelephone();
+}
+function fermerAppairer() {
+  appairer.hidden = true;
+  clearInterval(minuteurCode); clearInterval(suiviAppareils);
+  corpsAppairer.replaceChildren();   // le code ne reste pas affiché
+  document.querySelector('[data-action="telephone"]')?.focus();
+}
+$("fermer-appairer").addEventListener("click", fermerAppairer);
+appairer.addEventListener("click", e => { if (e.target === appairer) fermerAppairer(); });
+
+async function publierTelephone() {
+  clearInterval(minuteurCode); clearInterval(suiviAppareils);
+  corpsAppairer.replaceChildren(el("p", "vide", "Je l'ouvre à ton réseau Tailscale…"));
+  let d;
+  try {
+    const r = await fetch("/telephone", { method: "POST", headers: { "X-Jeton": JETON }, signal: AbortSignal.timeout(25000) });
+    if (!r.ok) throw new Error(r.status);
+    d = await r.json();
+  } catch {
+    d = { erreur: `${PRENOM} ne répond pas : réessaie dans un instant.` };
+  }
+  if (appairer.hidden) return;
+  if (d.erreur) {
+    const p = el("div", "erreur");
+    p.append(el("p", "", d.erreur));
+    if (d.lien) {
+      const a = el("a", "", "Autoriser HTTPS sur ton réseau Tailscale ↗");
+      a.href = d.lien; a.target = "_blank"; a.rel = "noopener noreferrer";
+      p.append(el("p", "aide", "Une seule fois : Tailscale doit donner un vrai certificat à ton Mac (sinon le téléphone n'a pas le droit au micro)."), a);
+    }
+    const encore = el("button", "relancer", "Réessayer");
+    encore.type = "button";
+    encore.addEventListener("click", publierTelephone);
+    return corpsAppairer.replaceChildren(p, encore);
+  }
+  appareilsAvant = d.appareils;
+  const etapes = el("ol");
+  const etape = (titre, ...suite) => { const li = el("li"), div = el("div"); div.append(el("p", "", titre), ...suite); li.append(div); etapes.append(li); return li; };
+  etape("Sur ton téléphone, installe Tailscale et connecte-toi avec le même compte que sur ce Mac.",
+        el("p", "aide", "App Store ou Play Store. Rien d'autre à configurer : la page ne sort jamais de ton réseau."));
+  const ligne = el("div", "ligne-adresse");
+  ligne.append(el("code", "", d.adresse), boutonCopier(d.adresse, "Copier l'adresse"));
+  etape("Ouvre cette adresse dans Safari :", ligne,
+        el("p", "aide", "Copiée ici, elle se colle sur ton iPhone (presse-papiers universel)."));
+  etape("Partager › « Sur l'écran d'accueil », puis ouvre-le depuis la nouvelle icône.",
+        el("p", "aide", "L'icône garde sa propre mémoire : c'est là qu'il faut donner le code, pas dans Safari."));
+  const code = el("div", "code-tel"), reste = el("p", "aide");
+  code.setAttribute("aria-label", "Code : " + d.code.split("").join(" "));
+  code.append(...d.code.split("").map(c => el("span", "", c)));
+  const derniere = etape("Tape ce code :", code, reste);
+  const fin = Date.now() + d.minutes * 60000;
+  const decompte = () => {
+    const s = Math.max(0, Math.round((fin - Date.now()) / 1000));
+    if (s > 0) return void (reste.textContent = `Valable ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}, une seule fois.`);
+    clearInterval(minuteurCode);
+    code.classList.add("perime");
+    const neuf = el("button", "relancer", "Nouveau code");
+    neuf.type = "button";
+    neuf.addEventListener("click", publierTelephone);
+    reste.replaceChildren("Code expiré. ", neuf);
+  };
+  decompte();
+  minuteurCode = setInterval(decompte, 1000);
+  const pied = el("div", "pied"), compte = el("span", "", reconnus(d.appareils)), oublier = el("button", "", "Oublier mes téléphones");
+  oublier.type = "button";
+  oublier.addEventListener("click", async () => {
+    if (!oublier.classList.contains("sur")) {   // deux clics : on ne coupe pas tes téléphones par mégarde
+      oublier.classList.add("sur"); oublier.textContent = "Sûr ? Ils devront redonner un code";
+      return void setTimeout(() => { oublier.classList.remove("sur"); oublier.textContent = "Oublier mes téléphones"; }, 4000);
+    }
+    try { await fetch("/telephone/oublier", { method: "POST", headers: { "X-Jeton": JETON } }); } catch { }
+    clearInterval(minuteurCode); clearInterval(suiviAppareils);
+    corpsAppairer.replaceChildren(el("p", "bravo", "C'est fait : plus aucun téléphone n'est reconnu, et la page n'est plus ouverte à ton réseau."));
+  });
+  pied.append(compte, oublier);
+  corpsAppairer.replaceChildren(etapes, pied);
+  // Dès que ton téléphone a donné le bon code, la fenêtre le dit.
+  suiviAppareils = setInterval(async () => {
+    try {
+      const r = await fetch("/telephone", { headers: { "X-Jeton": JETON }, cache: "no-store" });
+      const e = r.ok ? await r.json() : null;
+      if (!e || e.appareils <= appareilsAvant || appairer.hidden) return;
+      clearInterval(suiviAppareils); clearInterval(minuteurCode);
+      derniere.classList.add("fait");
+      code.replaceWith(el("p", "bravo", `C'est fait : ton téléphone est reconnu. Maintiens le gros bouton en bas de l'écran et parle à ${PRENOM}.`));
+      reste.remove();
+      compte.textContent = reconnus(e.appareils);
+    } catch { }
+  }, 2500);
+}
+const reconnus = n => n ? `${n} appareil${n > 1 ? "s" : ""} déjà reconnu${n > 1 ? "s" : ""}` : "Aucun téléphone reconnu pour l'instant.";
+
+if (DISTANT) {
+  $("marque").textContent = PRENOM;
+  peindreVoix();
+  modeParler("repos");
+}
 
 changerEtat("demarre");
 peindreDate();
