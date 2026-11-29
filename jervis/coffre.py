@@ -539,7 +539,8 @@ async def ranger_secret(args: dict[str, Any]) -> dict[str, Any]:
       "`remplacer` = true pour changer une valeur déjà rangée. Seulement quand il est devant son Mac.",
       {"type": "object",
        "properties": {"nom": {"type": "string"}, "sites": {"type": "array", "items": {"type": "string"}},
-                      "identifiant": {"type": "string"}, "genre": {"type": "string"}, "remplacer": {"type": "boolean"}},
+                      "identifiant": {"type": "string"}, "genre": {"type": "string"}, "remplacer": {"type": "boolean"},
+                      "lier": {"type": "boolean"}},
        "required": ["nom", "sites"]})
 async def demander_secret(args: dict[str, Any]) -> dict[str, Any]:
     nom = nom_valide(args.get("nom"))
@@ -564,10 +565,12 @@ async def demander_secret(args: dict[str, Any]) -> dict[str, Any]:
                        "N'insiste pas, demande-lui s'il préfère se connecter lui-même.")
     if len(valeur) > VALEUR_MAX or "\n" in valeur:
         return _erreur("Ce qu'il a tapé ne ressemble pas à une donnée à ranger (trop long) : rien n'est rangé.")
+    lier = args.get("lier") is not False   # (le gardien met False après un texte venu d'ailleurs)
     if probleme := await enregistrer(nom, genre_de(valeur, genre), valeur,
-                                     sites + (deja.get("sites", []) if deja else [])):
+                                     (sites if lier else []) + (deja.get("sites", []) if deja else [])):
         return _erreur(f"Le Trousseau a refusé ({probleme}) : rien n'est rangé.")
-    return _texte(f"Rangé dans son coffre sous « {nom} » (sites : {', '.join(sites)}). Pour te connecter : clique dans "
+    lie = f"sites : {', '.join(sites)}" if lier else "lié à aucun site : la première fois, il te dira oui ou non"
+    return _texte(f"Rangé dans son coffre sous « {nom} » ({lie}). Pour te connecter : clique dans "
                   f"le champ mot de passe de la page, copier_secret (nom « {nom} », le domaine de la page), puis "
                   "cmd+v. Ne lui redemande plus ce mot de passe.")
 

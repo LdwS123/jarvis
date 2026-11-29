@@ -935,7 +935,8 @@ ton Trousseau macOS (`jervis-coffre`), et Claude ne lit que leur nom, « [🔒 i
   Yahoo ». S'il ne l'a pas, `demander_secret` ouvre sur ton Mac une fenêtre « Coffre de … » qui écrit en capitales
   le site où il servira (« LOGIN.YAHOO.COM, YAHOO.COM ») ; tu le tapes une fois (masqué), il part dans ton
   Trousseau, lié à ce site, et Claude ne le voit jamais. Ensuite il se connecte seul. Si le site affiché ne te dit
-  rien, clique sur Annuler : c'est peut-être une page piégée qui le lui a soufflé. Pas de fenêtre si tu lui parles
+  rien, clique sur Annuler : c'est peut-être une page piégée qui le lui a soufflé (et après une page ou un mail,
+  il ne le lie à aucun site : la première fois, il te demande avant de le coller). Pas de fenêtre si tu lui parles
   depuis ton téléphone, pendant un appel ou à la demande d'un de ses agents.
 - **Pour s'en servir**, il clique dans le champ, puis `copier_secret` met la valeur au presse-papiers (90 s au plus)
   et il colle. Le gardien vérifie d'abord le site : sans question seulement sur le site où tu l'as rangée (ou une de

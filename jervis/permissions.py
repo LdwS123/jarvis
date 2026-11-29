@@ -2215,13 +2215,16 @@ class Gardien:
         return None
 
     async def _coffre(self, outil: str, entree: dict[str, Any]) -> tuple[dict[str, Any], Any]:
-        """Ranger ou retirer un secret : après un texte venu d'ailleurs, un rangement ne lie aucun site (une page ne
-        choisit pas où coller tes secrets) ; remplacer ou retirer un secret qui existe, sous la dictée d'une page ou
+        """Ranger, demander ou retirer un secret : après un texte venu d'ailleurs, un rangement ne lie aucun site (une
+        page ne choisit pas où coller tes secrets, même écrit en capitales dans la fenêtre : un faux site se lit mal) ; remplacer ou retirer un secret qui existe, sous la dictée d'une page ou
         pendant un appel, passe par une question écrite par le code."""
         mefiant = config.MEFIANCE and (self.contenu_externe or self.mefiance or self.dehors_dans_le_fil)
         retirer = outil.endswith("oublier_secret")
         if mefiant and not retirer:
-            entree = {k: v for k, v in entree.items() if k != "sites"}
+            # (demander_secret garde ses sites pour les écrire dans la fenêtre, mais n'en lie aucun : le premier
+            # collage te posera la question, avec la page où il colle)
+            entree = ({**entree, "lier": False} if outil.endswith("demander_secret")
+                      else {k: v for k, v in entree.items() if k != "sites"})
         nom = coffre.nom_valide(entree.get("nom"))
         if not (mefiant or self.en_appel) or not coffre.fiche(nom) or not (retirer or entree.get("remplacer") is True):
             return entree, None
@@ -2344,7 +2347,7 @@ class Gardien:
             return await self._remplir_document(entree)
         if outil == "mcp__jervis__demander_secret" and (refus := self._demander_secret()):
             return refus
-        if outil in ("mcp__jervis__ranger_secret", "mcp__jervis__oublier_secret"):
+        if outil in ("mcp__jervis__ranger_secret", "mcp__jervis__oublier_secret", "mcp__jervis__demander_secret"):
             entree, refus = await self._coffre(outil, entree)
             if refus:
                 return refus

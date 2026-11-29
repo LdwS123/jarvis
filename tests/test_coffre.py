@@ -583,6 +583,10 @@ verifier("demander_secret : Annuler → rien de rangé",
 verifier("demander_secret : sans site → refusé, sans fenêtre",
          (asyncio.run(coffre.demander_secret.handler({"nom": "mot de passe x", "sites": ["fr"]})).get("is_error"),
           len(fenetres) - n), (True, 1))
+tape[0] = "Res3nd-2026"
+r = asyncio.run(coffre.demander_secret.handler({"nom": "mot de passe resend", "sites": ["resend.com"], "lier": False}))
+verifier("demander_secret : lier=false (après un texte venu d'ailleurs) → rangé sans site, la question au collage",
+         ("aucun site" in texte(r), coffre.fiche("mot de passe resend")["sites"]), (True, []))
 coffre._fenetre = vraie_fenetre
 
 
@@ -593,8 +597,11 @@ async def gardien_demande():
     n = len(questions)
     g.nouvelle_demande()
     vu["devant son Mac"] = (await decide(g, d, demande))[0]
+    vu["devant son Mac : sites liés"] = (await decide(g, d, {**demande, "lier": False}))[1].get("lier")
     await g("WebFetch", {"url": "https://login.yahoo.com"}, FauxContexte())
-    vu["après la page de connexion (le site sous ses yeux)"] = (await decide(g, d, demande))[0]
+    decision, apres = await decide(g, d, {**demande, "lier": True})
+    vu["après la page de connexion (le site sous ses yeux)"] = decision
+    vu["après une page : aucun site lié (une page ne choisit pas où coller)"] = (apres.get("lier"), apres.get("sites"))
     g.nouvelle_demande()
     g.a_distance = True
     vu["depuis son téléphone"] = (await decide(g, d, demande))[0]
@@ -608,7 +615,8 @@ async def gardien_demande():
 
 
 verifier("gardien : demander_secret", asyncio.run(gardien_demande()), {
-    "devant son Mac": A, "après la page de connexion (le site sous ses yeux)": A, "depuis son téléphone": D,
+    "devant son Mac": A, "devant son Mac : sites liés": False, "après la page de connexion (le site sous ses yeux)": A,
+    "après une page : aucun site lié (une page ne choisit pas où coller)": (False, demande["sites"]), "depuis son téléphone": D,
     "pendant un appel": D, "un agent": D, "questions": 0})
 
 # --- Ce que Claude lit au départ ---------------------------------------------------------------------------------
