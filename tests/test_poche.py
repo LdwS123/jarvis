@@ -147,6 +147,33 @@ verifier("JERVIS_TELEPHONE=non : le bouton ne publie rien", "coupé" in poche.pu
 config.TELEPHONE = True
 poche.tailscale = vrai_tailscale
 
+# --- 5 bis. Ce que sa voix dit sur ton téléphone ----------------------------------------------------------------
+verifier("sa réponse finie : dite telle quelle", poche.a_dire({"qui": "steve", "texte": "Il  fait\n beau.", "fini": True}),
+         "Il fait beau.")
+verifier("une question : et comment y répondre",
+         poche.a_dire({"qui": "question", "texte": "Je réserve ?", "fini": False}),
+         "Je réserve ? Réponds oui ou non à l'écran.")
+verifier("tes messages, une réponse qui s'écrit, une info : rien",
+         [poche.a_dire(m) for m in ({"qui": "toi", "texte": "salut", "fini": True},
+                                    {"qui": "steve", "texte": "Je cher", "fini": False},
+                                    {"qui": "info", "texte": "Arrêté.", "fini": True}, None)], ["", "", "", ""])
+vrai_max, config.TELEPHONE_VOCAL_MAX = config.TELEPHONE_VOCAL_MAX, 60
+long = poche.a_dire({"qui": "steve", "texte": "Première phrase assez longue. Deuxième phrase. " * 4, "fini": True})
+verifier("une longue réponse : coupée au bout d'une phrase, et la suite à l'écran",
+         (long.endswith("Deuxième phrase. La suite est à l'écran."), len(long) < 60 + 30), (True, True))
+config.TELEPHONE_VOCAL_MAX = vrai_max
+poche.VOCAUX = dossier / "vocaux"   # jamais dans le vrai dossier temporaire du Mac
+dits: list[str] = []
+
+
+async def faux_dire(texte: str, chemin: Path) -> bool:
+    dits.append(texte)
+    if "rate" in texte:
+        return False
+    chemin.write_bytes(b"\x00\x00\x00\x18ftypM4A ")
+    return True
+poche.DIRE = faux_dire
+
 # --- 6. Le serveur : ce qu'un téléphone voit, et ce qu'il ne voit pas -----------------------------------------------
 with socket.socket() as s:
     try:
@@ -237,7 +264,25 @@ else:
     verifier("écrire sans le jeton : refusé", demander("POST", "/ecrire", {**MOI, **json_},
                                                        json.dumps({"texte": "salut"}).encode())[0].status, 403)
     verifier("écrire depuis le téléphone", demander("POST", "/ecrire", {**AVEC, **json_},
-                                                    json.dumps({"texte": "quel temps ?"}).encode())[0].status, 204)
+                                                    json.dumps({"texte": "quel temps ?"}).encode())[0].status, 200)
+    r, corps = demander("POST", "/ecrire", {**AVEC, **json_}, json.dumps({"texte": "et demain ?"}).encode())
+    verifier("écrire : le numéro de ta bulle (le téléphone lira la réponse qui suit)",
+             chat.MESSAGERIE.message(json.loads(corps)["n"])["texte"], "et demain ?")
+    reponse_n = chat.MESSAGERIE.ajouter("steve", "Il fera **beau** demain.")
+    verifier("sa voix sans le jeton : refusée", demander("GET", f"/voix?n={reponse_n}", MOI)[0].status, 403)
+    r, corps = demander("GET", f"/voix?n={reponse_n}", AVEC)
+    verifier("sa voix : un m4a fait sur le Mac, dans la boucle de Steve",
+             (r.status, r.getheader("Content-Type"), corps[4:8], dits), (200, "audio/mp4", b"ftyp",
+                                                                          ["Il fera **beau** demain."]))
+    verifier("redemandée : le même fichier, pas refait", (demander("GET", f"/voix?n={reponse_n}", AVEC)[0].status,
+                                                           len(dits)), (200, 1))
+    verifier("ta propre bulle, une bulle inconnue, un n bizarre : rien",
+             [demander("GET", c, AVEC)[0].status for c in ("/voix?n=1", "/voix?n=99999", "/voix?n=abc")],
+             [404, 404, 400])
+    rate = chat.MESSAGERIE.ajouter("steve", "Celle-ci, sa voix la rate.")
+    verifier("sa voix n'a pas pu : 404 (la page lit avec celle de l'iPhone), et pas de fichier vide",
+             (demander("GET", f"/voix?n={rate}", AVEC)[0].status, sorted(f.name for f in poche.VOCAUX.iterdir()
+                                                                         if f.name.startswith(f"{rate}-"))), (404, []))
     r, corps = demander("POST", "/parler", {**AVEC, "Content-Type": "audio/wav"}, wav(1.0))
     reponse = json.loads(corps)
     verifier("parler : transcrit sur le Mac, et le numéro de la bulle", (r.status, reponse["texte"], reponse["n"] > 0),
@@ -265,6 +310,8 @@ else:
              (demander("GET", "/", TEL)[0].status, demander("GET", "/", LOCAL)[0].status), (403, 200))
     config.TELEPHONE = True
     chat.MESSAGERIE.debrancher()
+    verifier("Steve n'écoute plus : pas de vocal (et rien ne reste en suspens)",
+             (poche.vocal(reponse_n + 100), chat.MESSAGERIE.executer(faux_dire("x", dossier / "x.m4a"), 1)), (None, None))
 
 print(f"\n{'✅' if not echecs else '❌'} poche : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

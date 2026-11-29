@@ -290,6 +290,10 @@ verifier("page : aucun style ni geste en ligne (la règle CSP les bloquerait)",
          [m for m in (' style="', " onclick=", " onload=") if m in page], [])
 verifier("page : les nouveaux panneaux y sont", [m for m in ('id="connecteurs"', 'id="commandes"', 'id="bilan-agents"')
                                                   if m not in page], [])
+verifier("page (téléphone) : « Maintenant », ses tuiles et le choix de sa voix",
+         [m for m in ('id="maintenant"', 'id="tuiles"', 'data-voix="sienne"', 'data-voix="iphone"', 'data-voix="non"',
+                      '"/voix?n="', "function blocQuestion") if m not in page], [])
+verifier("règles : l'icône de l'écran d'accueil peut s'afficher", "img-src 'self'" in tableau.REGLES, True)
 verifier("page : plus de prix", [m for m in (" $", " $\"", "argent", ".cout", "peindreCout", "coût") if m in page], [])
 
 verifier("page : STOP, son petit frère dans le chat et celui du chat en grand",

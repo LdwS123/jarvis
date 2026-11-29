@@ -391,6 +391,9 @@ TELEPHONE = _env("TELEPHONE", "oui").lower() not in {"non", "off", "0"}
 TELEPHONE_HOTE = _env("TELEPHONE_HOTE", "auto")
 TELEPHONE_CODE_MIN = float(_env("TELEPHONE_CODE_MIN", "5"))
 TELEPHONE_PAROLE_MAX_S = float(_env("TELEPHONE_PAROLE_MAX_S", "60"))  # le bouton pour parler s'arrête seul après
+# Ses réponses dites sur ton téléphone (choix « Sa voix » de la page) : fabriquées sur le Mac avec sa voix, au-delà de
+# TELEPHONE_VOCAL_MAX caractères il lit le début et te dit que la suite est à l'écran.
+TELEPHONE_VOCAL_MAX = int(_env("TELEPHONE_VOCAL_MAX", "1200"))
 
 # --- Voix -----------------------------------------------------------------
 # Sa voix de tous les jours : Pocket TTS (Kyutai), un modèle qui tourne sur le Mac (jervis/voix_locale.py).

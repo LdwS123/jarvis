@@ -174,6 +174,26 @@ class Messagerie:
         futur.get_loop().call_soon_threadsafe(lambda: futur.done() or futur.set_result(oui))
         return True
 
+    def message(self, n: int) -> dict[str, Any] | None:
+        """Une bulle par son numéro (une copie), ou None si elle n'est plus là."""
+        with self._verrou:
+            return next((dict(m) for m in reversed(self._messages) if m["n"] == n), None)
+
+    def executer(self, travail: Any, delai: float) -> Any:
+        """Depuis le fil du serveur : fait tourner `travail` (une coroutine) dans la boucle de Steve et attend son
+        résultat. None si Steve n'écoute pas, ou si c'est trop long ou que ça plante."""
+        with self._verrou:
+            boucle = self._boucle
+        if boucle is None:
+            travail.close()
+            return None
+        futur = asyncio.run_coroutine_threadsafe(travail, boucle)
+        try:
+            return futur.result(delai)
+        except Exception:
+            futur.cancel()
+            return None
+
     def depuis(self, v: int) -> dict[str, Any]:
         """Ce qui a changé depuis la version `v` (tout, si v vaut 0), et la version actuelle."""
         with self._verrou:

@@ -36,7 +36,7 @@ from . import chat, compteur, config, ligne, reglages, poche, voix_locale
 
 PAGE = Path(__file__).with_name("tableau.html")
 APPAIRAGE = Path(__file__).with_name("appairage.html")
-REGLES = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self'; media-src 'self' blob:; "
+REGLES = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self'; media-src 'self' blob:; img-src 'self'; "
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 _PROXY = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Tailscale-User-Login", "Tailscale-Funnel-Request")
 ACTIONS_DISTANTES = {"pause"}  # depuis ton téléphone : le micro en pause, et le × d'un agent ; le reste ouvre un
@@ -604,7 +604,7 @@ class Tableau:
 
             def _repondre(self, code: int, corps: bytes = b"", genre: str = "text/plain", en_plus: dict = {}) -> None:
                 self.send_response(code)
-                for nom, valeur in {"Content-Type": genre if genre.startswith("image/") else f"{genre}; charset=utf-8", "Content-Length": str(len(corps)),
+                for nom, valeur in {"Content-Type": genre if genre.startswith(("image/", "audio/")) else f"{genre}; charset=utf-8", "Content-Length": str(len(corps)),
                                     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", **en_plus}.items():
                     self.send_header(nom, valeur)
                 self.end_headers()
@@ -651,6 +651,16 @@ class Tableau:
                     self._json(lire_conversations(avant=nombre("avant"), apres=nombre("apres"),
                                                   n=min(nombre("n") or HISTOIRE_PAGE, 200),
                                                   cherche=q.get("q", [""])[0][:200]))
+                elif chemin == "/voix":  # sa réponse dite avec sa voix, pour ton téléphone (le choix « Sa voix »)
+                    n = re.fullmatch(r"n=(\d{1,12})", requete)
+                    if not self._jeton_ok():
+                        self._repondre(403)
+                    elif not n:
+                        self._repondre(400)
+                    elif fichier := poche.vocal(int(n[1])):
+                        self._repondre(200, fichier.read_bytes(), "audio/mp4")
+                    else:
+                        self._repondre(404)  # rien à dire, ou sa voix n'a pas pu : la page lit avec celle de l'iPhone
                 elif chemin == "/pouls":
                     self._json(tableau.pouls())
                 elif chemin == "/etat":
@@ -733,10 +743,10 @@ class Tableau:
                     texte = self._lire_json(corps).get("texte", "")
                     if not isinstance(texte, str) or not texte.strip():
                         self._repondre(400)
-                    elif not chat.MESSAGERIE.recevoir(texte, "téléphone" if ou == "telephone" else "écrit"):
+                    elif not (n := chat.MESSAGERIE.recevoir_numero(texte, "téléphone" if ou == "telephone" else "écrit")):
                         self._repondre(503, "Il n'écoute pas encore (il démarre, ou il est en pause).".encode())
                     else:
-                        self._repondre(204)
+                        self._json({"n": n})  # le téléphone lira à voix haute la réponse qui suit ta bulle
                 elif self.path in {"/stop", "/stop/tout"}:  # le gros bouton rouge : il se tait, tout de suite
                     self._repondre(204 if tableau.arreter(tout=self.path == "/stop/tout") else 503)
                 elif self.path in {"/reglages", "/reglages/claude"}:

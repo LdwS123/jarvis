@@ -24,10 +24,12 @@ import re
 import secrets
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import wave
-from typing import Any, Callable
+from pathlib import Path
+from typing import Any, Awaitable, Callable
 
 from . import config
 
@@ -260,6 +262,61 @@ TRANSCRIRE: Callable[[Any], str] = _mots   # (les tests le remplacent)
 
 def transcrire(donnees: bytes) -> str:
     return TRANSCRIRE(audio_du_wav(donnees))
+
+
+# --- Sa voix, sur ton téléphone --------------------------------------------------------------------------------------
+
+VOCAUX = Path(tempfile.gettempdir()) / "jervis-vocaux"   # les derniers vocaux faits (le téléphone les redemande)
+VOCAUX_GARDES = 12
+VOCAL_DELAI_S = 120.0
+_verrou_vocal = threading.Lock()
+
+
+async def _dire(texte: str, chemin: Path) -> bool:
+    from . import tts
+    return await tts.vocal_en_fichier(texte, chemin)
+
+
+DIRE: Callable[[str, Path], Awaitable[bool]] = _dire   # (les tests le remplacent)
+
+
+def a_dire(message: dict[str, Any] | None) -> str:
+    """Ce que sa voix dit d'une bulle du chat : sa réponse finie, ou sa question (et comment y répondre). Rien pour
+    le reste (tes messages, une réponse qui s'écrit encore). Une longue réponse : le début, puis « la suite est à
+    l'écran », coupé au bout d'une phrase quand c'est possible."""
+    if not message or not (texte := " ".join(str(message.get("texte", "")).split())):
+        return ""
+    if message.get("qui") == "question":
+        return f"{texte} Réponds oui ou non à l'écran."
+    if message.get("qui") != "steve" or not message.get("fini"):
+        return ""
+    if len(texte) <= config.TELEPHONE_VOCAL_MAX:
+        return texte
+    debut = texte[:config.TELEPHONE_VOCAL_MAX]
+    fin = max(debut.rfind(". "), debut.rfind("! "), debut.rfind("? "), debut.rfind("\n"))
+    debut = debut[:fin + 1] if fin > config.TELEPHONE_VOCAL_MAX // 3 else debut.rsplit(" ", 1)[0] + "…"
+    return f"{debut} La suite est à l'écran."
+
+
+def vocal(n: int) -> Path | None:
+    """Le fichier audio (.m4a) de la bulle n, dit avec sa voix sur le Mac (fait une fois, puis gardé un moment).
+    None : rien à dire, Steve n'écoute pas, ou sa voix n'a pas pu le dire (la page lit alors avec celle de
+    l'iPhone). Rien ne sort du Mac : le fichier part seulement vers ton téléphone, par Tailscale."""
+    from . import chat
+    texte = a_dire(chat.MESSAGERIE.message(n))
+    if not texte:
+        return None
+    chemin = VOCAUX / f"{n}-{hashlib.sha1(texte.encode()).hexdigest()[:10]}.m4a"
+    with _verrou_vocal:  # une seule fabrication à la fois : le téléphone qui redemande attend la première
+        if chemin.exists() and chemin.stat().st_size:
+            return chemin
+        VOCAUX.mkdir(mode=0o700, exist_ok=True)
+        for vieux in sorted(VOCAUX.glob("*.m4a"), key=lambda f: f.stat().st_mtime)[:-VOCAUX_GARDES or None]:
+            vieux.unlink(missing_ok=True)
+        if not chat.MESSAGERIE.executer(DIRE(texte, chemin), VOCAL_DELAI_S):
+            chemin.unlink(missing_ok=True)
+            return None
+        return chemin if chemin.exists() and chemin.stat().st_size else None
 
 
 # --- L'icône de l'écran d'accueil ---------------------------------------------------------------------------------

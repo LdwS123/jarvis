@@ -1582,9 +1582,26 @@ paquet de l'historique dans `HISTOIRE_PAGE` (`jervis/tableau.py`). Test : `PYTHO
 
 Le même tableau de bord sur ton iPhone (ou ton Android), en plein écran depuis son icône, avec en bas un gros
 bouton : **maintiens-le, parle, lâche**. Ta voix part à ton Mac, Whisper la transcrit **sur le Mac**, Steve fait
-la demande comme si tu l'avais dite au micro, et ton téléphone te lit sa réponse à voix haute (la voix de
-l'iPhone, sur l'iPhone). Tu peux aussi lui écrire, appuyer sur STOP, mettre le micro du Mac en pause ou arrêter
-un agent.
+la demande comme si tu l'avais dite au micro, et il te **répond à voix haute sur ton téléphone**, comme tu l'as
+choisi. Tu peux aussi lui écrire (il te dit aussi la réponse), appuyer sur STOP, mettre le micro du Mac en pause ou
+arrêter un agent.
+
+Sous l'anneau, la carte **Maintenant** : ce qu'il fait (il réfléchit, il t'écrit, l'agent qui travaille et sur quoi,
+sa dernière action), sa question oui/non en grand s'il en a une, et quatre tuiles (la batterie du Mac, ses agents en
+cours, vos échanges du jour et ce qu'il retient de toi, ta part de Claude utilisée et quand elle repart à zéro).
+Puis **Il te répond**, un choix que ton téléphone retient :
+
+| Choix | Ce que tu entends |
+|---|---|
+| **Sa voix** (par défaut) | sa voix à lui : le Mac la fabrique (sa voix locale, comme ses vocaux iMessage) et l'envoie à ton téléphone. Quelques secondes de plus ; si elle n'y arrive pas, la voix de l'iPhone prend le relais |
+| **iPhone** | la voix française de l'iPhone, tout de suite |
+| **Écrit** | rien : la réponse reste écrite |
+
+Le petit haut-parleur du dock passe d'**Écrit** à ta dernière voix et retour. STOP, le bouton pour parler ou un
+oui/non le font taire. Il ne dit que la réponse à ce que tu viens de dire ou d'écrire depuis le téléphone (ses
+questions comprises), et une longue réponse s'arrête au bout de `JERVIS_TELEPHONE_VOCAL_MAX` caractères avec « la
+suite est à l'écran ». Le son de sa voix ne quitte jamais ton réseau : fait sur le Mac, envoyé par Tailscale à ton
+téléphone, et seuls les 12 derniers restent dans le dossier temporaire du Mac.
 
 **Rien n'est mis sur Internet.** Le lien passe par [Tailscale](https://tailscale.com) (gratuit), un réseau privé
 chiffré entre tes appareils : la page n'est visible que d'eux, sur `https://<ton-mac>.<ton-réseau>.ts.net`, avec un
@@ -1728,6 +1745,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_TELEPHONE_HOTE` | auto | le nom du Mac sur ton réseau Tailscale (`mac.tailnet.ts.net`), si la détection échoue |
 | `JERVIS_TELEPHONE_CODE_MIN` | 5 | combien de minutes vaut le code à 6 chiffres |
 | `JERVIS_TELEPHONE_PAROLE_MAX_S` | 60 | le bouton pour parler s'arrête seul au bout de ce temps |
+| `JERVIS_TELEPHONE_VOCAL_MAX` | 1200 | au-delà de ce nombre de caractères, sa voix lit le début de la réponse sur ton téléphone et te dit que la suite est à l'écran |
 | `JERVIS_CONFIRMATIONS` | autonome | `autonome` = il fait tout seul, il ne demande que pour l'argent ; `confiance` = il confirme ce qui détruit, les secrets, le Terminal et ce qui ne vient pas de toi ; `essentielles` = en plus, chaque message envoyé ; `toutes` = avant chaque création ou modification |
 | `JERVIS_OUBLI_MIN` | 15 | après cette pause, conversation neuve (il garde sa mémoire et vos 3 derniers échanges) : moins cher et plus rapide. Elle est préparée en fond pendant la pause : ta phrase suivante n'attend plus les 2 s du /clear |
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |

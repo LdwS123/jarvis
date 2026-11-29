@@ -519,7 +519,7 @@ async def tester_routes():
         verifier("écrire sans jeton : refusé", (await asyncio.to_thread(appel, "POST", "/ecrire", message))[0], 403)
         verifier("écrire pendant qu'il démarre : pas encore", (await asyncio.to_thread(appel, "POST", "/ecrire", message, **jeton))[0], 503)
         chat.MESSAGERIE.brancher(asyncio.get_running_loop())
-        verifier("écrire : reçu", (await asyncio.to_thread(appel, "POST", "/ecrire", message, **jeton))[0], 204)
+        verifier("écrire : reçu", (await asyncio.to_thread(appel, "POST", "/ecrire", message, **jeton))[0], 200)  # et le numéro de ta bulle
         verifier("… et Steve le lit", await asyncio.wait_for(chat.MESSAGERIE.prochain(), 2), "salut")
         verifier("écrire n'importe quoi : refusé", (await asyncio.to_thread(appel, "POST", "/ecrire", b"pas du json", **jeton))[0], 400)
         verifier("écrire un corps géant : refusé sans le lire",
