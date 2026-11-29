@@ -8,6 +8,7 @@
 
 import argparse
 import asyncio
+import contextlib
 import difflib
 import math
 import re
@@ -15,7 +16,8 @@ import threading
 import time
 import unicodedata
 
-from . import bureau, chat, compteur, config, dev, langues, oral, reunion, telephone, touche, tts, vocal, voix_locale
+from . import (bureau, chat, compteur, config, dev, langues, oral, poche, reunion, telephone, touche, tts, vocal,
+               voix_locale)
 from .brain import Cerveau
 from .naturel import corriger_transcription, decoder_epellation, epellation_en_cours, hesite, hors_alphabet, recoller
 from .fond import (BILAN_SOIR_LOIN, BILAN_SOIR_TELEPHONE, Evenement, Programmateur, Standard, Taches, notifier,
@@ -502,6 +504,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                 touche.FN.phrase_prise()  # sa remontée, après coup, ne relancera pas d'écoute
             if vocal.en_cours():
                 return "", False  # sa propre voix, enregistrée dans un vocal WhatsApp : ni une demande, ni ta voix
+            if poche.au_telephone():
+                return "", False  # tu lui parles sur ton téléphone (ou il t'y répond) : il ne t'entend pas deux fois
             # Le score de ta voix principale (sans les empreintes apprises seules) : confirmer s'en sert pour les oui sensibles
             chrono["voix"] = getattr(phrase, "voix_stricte", None)
             entendue = time.monotonic()
@@ -790,6 +794,11 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         if appel["en_cours"]:  # tu es en appel : pas un mot à voix haute, il l'écrit (chat + notification)
             if not patience:
                 await ecrire_pendant_l_appel(texte)
+            return
+        if poche.au_telephone():  # tu lui parles sur ton téléphone : pas un mot sur le Mac, il l'écrit dans le chat
+            if not patience:
+                print(f"🤖 {config.PRENOM} (téléphone) : {texte}", flush=True)
+                chat.MESSAGERIE.ajouter("steve", texte)
             return
         if interruptible and guet["tache"] is not None:
             # Tant que tu parles, il ne prend pas la parole : il attend que tu aies fini (jamais plus de
@@ -1100,10 +1109,12 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             print(f"🧑 Toi ({origine}) : {texte}", flush=True)
             n = messagerie.ajouter("steve", "", fini=False)
             try:
-                reponse = await cerveau.demander(
-                    texte, ecrit=lambda morceau: messagerie.completer(n, morceau),
-                    confirmer_ecrit=lambda question: messagerie.demander(question, config.QUESTION_ECRITE_S),
-                    origine=origine)
+                # Depuis ton téléphone : le Mac se tait et n'écoute pas tant qu'il te répond là-bas
+                with poche.reponse_au_telephone() if origine == "téléphone" else contextlib.nullcontext():
+                    reponse = await cerveau.demander(
+                        texte, ecrit=lambda morceau: messagerie.completer(n, morceau),
+                        confirmer_ecrit=lambda question: messagerie.demander(question, config.QUESTION_ECRITE_S),
+                        origine=origine)
             except Exception as e:
                 reponse = f"⚠️ Je n'ai pas pu répondre ({e!r}). Réessaie, ou dis-le-moi à voix haute."
             reponse = reponse or "OK."
@@ -1226,6 +1237,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     horloge = asyncio.create_task(programmateur.tourner())
     chat.MESSAGERIE.urgence = stop_ecrit
     chat.MESSAGERIE.brancher(asyncio.get_running_loop())
+    # Tu prends ton téléphone pour lui parler : sa voix sur le Mac s'arrête (dans sa boucle, pas dans le serveur)
+    poche.TAIRE_LE_MAC = lambda boucle=asyncio.get_running_loop(): boucle.call_soon_threadsafe(tts.taire)
     par_ecrit = asyncio.create_task(repondre_par_ecrit())
     iphone: list[asyncio.Task] = []
     boites: list = []   # d'où tu lui écris depuis l'iPhone : iMessage, WhatsApp « Message à moi-même »
@@ -1402,7 +1415,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                 await pendant_l_appel()
                 continue
             if standard.en_attente():
-                if oreilles.en_pause:  # micro en pause = ne pas déranger : ça attendra que tu le rallumes
+                if oreilles.en_pause or poche.au_telephone():  # micro en pause = ne pas déranger (au téléphone :
+                    # il te parle là-bas) : ça attendra que tu le rallumes, ou que tu aies fini
                     await asyncio.sleep(1)
                     continue
                 # Il a quelque chose à te dire : il attend un blanc. Si tu l'appelles entre-temps, toi d'abord.
@@ -1459,6 +1473,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         await asyncio.to_thread(reunion.REUNIONS.finir)
         chat.MESSAGERIE.debrancher()
         chat.MESSAGERIE.urgence = None
+        poche.TAIRE_LE_MAC = None
         par_ecrit.cancel()
         for tache in iphone:
             tache.cancel()

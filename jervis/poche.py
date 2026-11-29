@@ -13,6 +13,7 @@ Whisper la transcrit sur le Mac, comme ta voix au micro. Elle ne passe par aucun
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import hashlib
 import hmac
@@ -262,6 +263,63 @@ TRANSCRIRE: Callable[[Any], str] = _mots   # (les tests le remplacent)
 
 def transcrire(donnees: bytes) -> str:
     return TRANSCRIRE(audio_du_wav(donnees))
+
+
+# --- Un seul endroit à la fois : quand tu lui parles sur ton téléphone, le Mac se tait -------------------------------
+# Le micro du Mac t'entend aussi quand tu parles dans ton téléphone, puis entend sa réponse sortir du téléphone :
+# sans ça, il te répondait deux fois, à voix haute sur le Mac et sur le téléphone. Tant que le téléphone t'écoute,
+# attend sa réponse ou la lit, le Mac ne dit rien (il l'écrit dans le chat) et ne prend pas ce que son micro entend.
+
+OCCUPE_MAX_S = 300.0   # le plus long qu'un téléphone puisse demander (une longue réponse lue)
+FIN_S = 2.0            # après sa lecture : la fin du son du téléphone, encore dans la pièce
+ATTENTE_S = 30.0       # ta demande est arrivée : le temps qu'il la prenne (sa réponse, elle, le tient occupé)
+_occupe_jusqua = 0.0
+_reponses = 0          # tes demandes du téléphone auxquelles il répond en ce moment
+TAIRE_LE_MAC: Callable[[], None] | None = None   # branché par la boucle vocale : coupe sa voix sur le Mac
+
+
+def au_telephone() -> bool:
+    """Tu lui parles sur ton téléphone, ou il t'y répond : le Mac se tait et n'écoute pas son micro."""
+    return config.TELEPHONE_MAC_MUET and (_reponses > 0 or time.monotonic() < _occupe_jusqua)
+
+
+def telephone_occupe(etat: str, secondes: float = 0.0) -> bool:
+    """Ce que fait ton téléphone : « ecoute » (le bouton pour parler est tenu : sa voix sur le Mac s'arrête),
+    « attend » (ta demande est partie), « lit » (il lit sa réponse, pendant `secondes`), « fini ». Faux pour un état
+    qu'il ne connaît pas."""
+    global _occupe_jusqua
+    maintenant = time.monotonic()
+    if etat == "fini":
+        _occupe_jusqua = maintenant + FIN_S
+        return True
+    duree = {"ecoute": config.TELEPHONE_PAROLE_MAX_S + 5, "attend": ATTENTE_S}.get(etat)
+    if duree is None and etat == "lit":
+        try:
+            duree = min(max(float(secondes), 0.0), OCCUPE_MAX_S)
+        except (TypeError, ValueError):
+            return False
+        if duree != duree:  # NaN
+            return False
+    if duree is None:
+        return False
+    _occupe_jusqua = max(_occupe_jusqua, maintenant + duree)
+    if etat == "ecoute" and config.TELEPHONE_MAC_MUET and TAIRE_LE_MAC is not None:
+        with contextlib.suppress(Exception):
+            TAIRE_LE_MAC()
+    return True
+
+
+@contextlib.contextmanager
+def reponse_au_telephone():
+    """Pendant qu'il répond à une demande venue de ton téléphone (aussi longue soit-elle), puis TELEPHONE_APRES_S
+    secondes : le temps que ton téléphone commence à la lire (il dira lui-même combien de temps)."""
+    global _reponses, _occupe_jusqua
+    _reponses += 1
+    try:
+        yield
+    finally:
+        _reponses -= 1
+        _occupe_jusqua = time.monotonic() + config.TELEPHONE_APRES_S
 
 
 # --- Sa voix, sur ton téléphone --------------------------------------------------------------------------------------

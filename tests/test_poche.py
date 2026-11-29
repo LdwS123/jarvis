@@ -182,6 +182,42 @@ with socket.socket() as s:
     except OSError:
         port = None
 
+# --- Un seul endroit à la fois : quand tu lui parles sur ton téléphone, le Mac se tait ------------------------------
+coupes: list[str] = []
+poche.TAIRE_LE_MAC = lambda: coupes.append("tais-toi")
+poche._occupe_jusqua, poche._reponses = 0.0, 0
+verifier("au repos : le Mac t'écoute", poche.au_telephone(), False)
+verifier("le bouton tenu : sa voix sur le Mac s'arrête", (poche.telephone_occupe("ecoute"), poche.au_telephone(), coupes),
+         (True, True, ["tais-toi"]))
+verifier("… et le Mac reste sourd le temps que tu parles",
+         poche._occupe_jusqua - time.monotonic() > config.TELEPHONE_PAROLE_MAX_S, True)
+verifier("« fini » : le Mac se libère presque aussitôt", (poche.telephone_occupe("fini"),
+                                                         poche._occupe_jusqua - time.monotonic() <= poche.FIN_S), (True, True))
+poche._occupe_jusqua = 0.0
+verifier("il lit sa réponse : le Mac se tait sans couper quoi que ce soit",
+         (poche.telephone_occupe("lit", 12), poche.au_telephone(), coupes), (True, True, ["tais-toi"]))
+verifier("une lecture ne raccourcit pas ce qui était prévu", (poche.telephone_occupe("lit", 1),
+                                                             poche._occupe_jusqua - time.monotonic() > 10), (True, True))
+poche._occupe_jusqua = 0.0
+verifier("une durée démesurée : bornée", (poche.telephone_occupe("lit", 1e9),
+                                          poche._occupe_jusqua - time.monotonic() <= poche.OCCUPE_MAX_S), (True, True))
+verifier("des états inconnus ou bizarres : refusés",
+         [poche.telephone_occupe(e, x) for e, x in (("dors", 0), ("lit", "abc"), ("lit", float("nan")), ("", 0))],
+         [False] * 4)
+poche._occupe_jusqua = 0.0
+with poche.reponse_au_telephone():
+    verifier("pendant qu'il te répond au téléphone, aussi longtemps que ça prend", poche.au_telephone(), True)
+verifier("après sa réponse : encore le temps que le téléphone la lise",
+         (poche.au_telephone(), poche._reponses, poche._occupe_jusqua - time.monotonic() <= config.TELEPHONE_APRES_S),
+         (True, 0, True))
+poche.telephone_occupe("fini")
+config.TELEPHONE_MAC_MUET = False
+coupes.clear()
+verifier("JERVIS_TELEPHONE_MAC_MUET=non : comme avant", (poche.telephone_occupe("ecoute"), poche.au_telephone(), coupes),
+         (True, False, []))
+config.TELEPHONE_MAC_MUET = True
+poche._occupe_jusqua = 0.0
+
 journal = dossier / "jervis.log"
 journal.write_text("", encoding="utf-8")
 appuis: list[str] = []
@@ -291,6 +327,19 @@ else:
     bulles = [m for m in chat.MESSAGERIE.depuis(0)["messages"] if m["qui"] == "toi"]
     verifier("ses bulles viennent du téléphone, et la parole est marquée « dite »",
              [(m.get("origine"), m.get("dit", False)) for m in bulles][-2:], [("téléphone", False), ("téléphone", True)])
+    verifier("parler depuis le téléphone : le Mac ne te répondra pas en plus à voix haute", poche.au_telephone(), True)
+    poche._occupe_jusqua = 0.0
+    coupes.clear()
+    au_tel = lambda corps, ent=AVEC: demander("POST", "/au-telephone", {**ent, **json_}, json.dumps(corps).encode())[0].status
+    verifier("le téléphone t'écoute : le Mac se tait", (au_tel({"etat": "ecoute"}), poche.au_telephone(), coupes),
+             (204, True, ["tais-toi"]))
+    verifier("… il a lu sa réponse : le Mac se libère", (au_tel({"etat": "lit", "s": 20}), au_tel({"etat": "fini"}),
+                                                        poche._occupe_jusqua - time.monotonic() <= poche.FIN_S),
+             (204, 204, True))
+    verifier("un état inconnu : 400", au_tel({"etat": "chante"}), 400)
+    verifier("depuis le Mac ou sans le jeton : refusé", (au_tel({"etat": "ecoute"}, {**LOCAL, "X-Jeton": ecran.jeton}),
+                                                       au_tel({"etat": "ecoute"}, MOI)), (403, 403))
+    poche._occupe_jusqua = 0.0
     verifier("parler : un enregistrement illisible", demander("POST", "/parler", {**AVEC, "Content-Type": "audio/wav"},
                                                               b"pas un wav")[0].status, 400)
     verifier("parler sans le jeton : refusé", demander("POST", "/parler", {**MOI, "Content-Type": "audio/wav"},

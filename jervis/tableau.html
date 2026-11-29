@@ -1992,6 +1992,14 @@ function modeParler(mode, texte = null) {
   minuteurDire = setInterval(montrer, 250);
 }
 
+// Ton Mac se tait pendant que tu lui parles ici, puis pendant qu'on lit sa réponse (sinon son micro t'entend aussi,
+// et il te répondait des deux côtés). Rien de grave si ça n'arrive pas : il reprend seul au bout d'un moment.
+function signalerMac(etat, s = 0) {
+  if (!DISTANT) return;
+  fetch("/au-telephone", { method: "POST", body: JSON.stringify({ etat, s }), keepalive: true,
+                           headers: { "X-Jeton": JETON, "Content-Type": "application/json" } }).catch(() => { });
+}
+
 function liberer(e) {
   try { e.noeud?.disconnect(); e.source?.disconnect(); } catch { }
   e.flux?.getTracks().forEach(t => t.stop());   // le point orange de l'iPhone s'éteint tout de suite
@@ -2002,6 +2010,7 @@ async function commencer() {
   if (enreg || dock.dataset.mode === "envoi") return;
   ouvrirVoix();
   taire();
+  signalerMac("ecoute");   // sa voix sur le Mac s'arrête, et le Mac ne prend pas ce que tu dis ici
   // L'AudioContext naît dans le geste (sinon Safari le laisse muet) ; un seul pour toute la visite.
   contexteAudio ??= new (window.AudioContext || window.webkitAudioContext)();
   contexteAudio.resume().catch(() => { });
@@ -2046,9 +2055,9 @@ async function finir(garder) {
   liberer(ceci);
   micLocal = 0;
   dock.style.setProperty("--niveau", "0");
-  if (!garder) return modeParler("repos", ceci.taux ? "Annulé : rien n'est parti." : AIDE_PARLER);
+  if (!garder) { signalerMac("fini"); return modeParler("repos", ceci.taux ? "Annulé : rien n'est parti." : AIDE_PARLER); }
   const duree = ceci.debut ? (performance.now() - ceci.debut) / 1000 : 0;
-  if (duree < .4) return modeParler("repos", "Trop court : garde le doigt dessus pendant que tu parles.");
+  if (duree < .4) { signalerMac("fini"); return modeParler("repos", "Trop court : garde le doigt dessus pendant que tu parles."); }
   modeParler("envoi");
   try {
     const r = await fetch("/parler", { method: "POST", body: enWav(ceci.morceaux, ceci.taux),
@@ -2191,15 +2200,19 @@ async function direUne(n, texte, g) {
 function lire(n, texte) {
   if (modeVoix === "non") return;
   const g = generation;
-  fileVoix = fileVoix.then(() => direUne(n, texte, g)).catch(() => { });
+  // Le temps de le dire (et de faire sa voix sur le Mac) : le Mac se tait jusque-là, puis « fini » le libère.
+  fileVoix = fileVoix.then(() => { signalerMac("lit", Math.min(300, 10 + aVoixHaute(texte).length / 10)); return direUne(n, texte, g); })
+    .catch(() => { }).then(() => signalerMac("fini"));
 }
 const lus = new Set();
 function lireAVoixHaute() {   // seulement ce qui répond à ce que tu viens de lui dire ou écrire (ses questions comprises)
   if (!DISTANT || aLire === Infinity) return;
+  let ecritEncore = false;   // sa réponse s'écrit encore : ce qu'il écrit d'autre après (le Mac) attend son tour
   for (const m of [...chat.values()].sort((a, b) => a.n - b.n)) {
     if (m.n <= aLire || lus.has(m.n)) continue;
     if (m.qui === "question" && !m.fini) { lus.add(m.n); lire(m.n, m.texte + " Réponds oui ou non à l'écran."); }
-    else if (m.qui === "steve" && m.fini && m.texte) { lus.add(m.n); lire(m.n, m.texte); aLire = Infinity; }
+    else if (m.qui === "steve" && !m.fini) ecritEncore = true;
+    else if (m.qui === "steve" && m.texte && !ecritEncore) { lus.add(m.n); lire(m.n, m.texte); aLire = Infinity; }
   }
 }
 const AIDES_VOIX = {

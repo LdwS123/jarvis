@@ -736,6 +736,8 @@ class Tableau:
                         self._json({"texte": ""})
                     elif n := chat.MESSAGERIE.recevoir_numero(texte, "téléphone" if ou == "telephone" else "écrit",
                                                                dit=True):
+                        if ou == "telephone":
+                            poche.telephone_occupe("attend")  # le Mac ne te répondra pas en plus à voix haute
                         self._json({"texte": texte, "n": n})
                     else:
                         self._repondre(503, "Il n'écoute pas encore (il démarre, ou il est en pause).".encode())
@@ -746,7 +748,15 @@ class Tableau:
                     elif not (n := chat.MESSAGERIE.recevoir_numero(texte, "téléphone" if ou == "telephone" else "écrit")):
                         self._repondre(503, "Il n'écoute pas encore (il démarre, ou il est en pause).".encode())
                     else:
+                        if ou == "telephone":
+                            poche.telephone_occupe("attend")
                         self._json({"n": n})  # le téléphone lira à voix haute la réponse qui suit ta bulle
+                elif self.path == "/au-telephone":  # ton téléphone t'écoute, ou lit sa réponse : le Mac se tait
+                    d = self._lire_json(corps)
+                    if ou != "telephone":
+                        self._repondre(403)
+                    else:
+                        self._repondre(204 if poche.telephone_occupe(str(d.get("etat", "")), d.get("s", 0)) else 400)
                 elif self.path in {"/stop", "/stop/tout"}:  # le gros bouton rouge : il se tait, tout de suite
                     self._repondre(204 if tableau.arreter(tout=self.path == "/stop/tout") else 503)
                 elif self.path in {"/reglages", "/reglages/claude"}:

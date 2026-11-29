@@ -394,6 +394,11 @@ TELEPHONE_PAROLE_MAX_S = float(_env("TELEPHONE_PAROLE_MAX_S", "60"))  # le bouto
 # Ses réponses dites sur ton téléphone (choix « Sa voix » de la page) : fabriquées sur le Mac avec sa voix, au-delà de
 # TELEPHONE_VOCAL_MAX caractères il lit le début et te dit que la suite est à l'écran.
 TELEPHONE_VOCAL_MAX = int(_env("TELEPHONE_VOCAL_MAX", "1200"))
+# Quand tu lui parles sur ton téléphone, le Mac se tait et n'écoute pas son micro (il t'entendrait deux fois, puis
+# entendrait sa réponse sortir du téléphone) : il ne te répond qu'au téléphone. TELEPHONE_APRES_S : combien de temps
+# il reste ainsi après sa réponse, le temps que le téléphone la lise. JERVIS_TELEPHONE_MAC_MUET=non : comme avant.
+TELEPHONE_MAC_MUET = _env("TELEPHONE_MAC_MUET", "oui").lower() not in {"non", "off", "0"}
+TELEPHONE_APRES_S = float(_env("TELEPHONE_APRES_S", "8"))
 
 # --- Voix -----------------------------------------------------------------
 # Sa voix de tous les jours : Pocket TTS (Kyutai), un modèle qui tourne sur le Mac (jervis/voix_locale.py).

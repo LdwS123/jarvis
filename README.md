@@ -423,10 +423,12 @@ Par défaut il ne parle que français. Dis-lui les langues que tu lui parles (pa
 avec une voix de cette langue : du chinois en chinois, de l'anglais en anglais, du géorgien en géorgien. Tu peux
 changer de langue d'une phrase à l'autre. `JERVIS_LANGUES=toutes` : n'importe laquelle des 99 de Whisper.
 
-- **Ce qu'il entend** reste sur le Mac. Whisper écoute le début de ta phrase et choisit parmi *tes* langues
-  (pas les autres : une vidéo en japonais ne lui fait pas changer de langue). Une langue que Parakeet connaît
-  (français, anglais, espagnol, allemand, russe… 25 langues d'Europe) passe par Parakeet ; les autres (chinois,
-  géorgien, japonais, arabe…) par Whisper, avec un exemple de phrase dans cette langue.
+- **Ce qu'il entend** reste sur le Mac. Parakeet écrit d'abord ta phrase (~0,1 s) : si elle est à coup sûr en
+  français ou en anglais (ses petits mots, ses accents), c'est fini, sans attendre Whisper (~0,3 s de gagnées à
+  chaque phrase). Sinon Whisper écoute ta phrase et choisit parmi *tes* langues (pas les autres : une vidéo en
+  japonais ne lui fait pas changer de langue). Une langue que Parakeet connaît (français, anglais, espagnol,
+  allemand, russe… 25 langues d'Europe) passe par Parakeet ; les autres (chinois, géorgien, japonais, arabe…) par
+  Whisper, avec un exemple de phrase dans cette langue.
 - **Son nom** est reconnu écrit dans ces langues : « 史蒂夫 », « 斯蒂夫 », « სტივ », « Стив », « スティーブ »…
 - **Ce qu'il dit** : chaque phrase de sa réponse a sa voix. Sa voix locale (Pocket TTS) ne parle que la langue de
   son modèle (français) ; pour le reste, la voix Microsoft de la langue, puis une voix du Mac en secours.
@@ -1603,6 +1605,13 @@ questions comprises), et une longue réponse s'arrête au bout de `JERVIS_TELEPH
 suite est à l'écran ». Le son de sa voix ne quitte jamais ton réseau : fait sur le Mac, envoyé par Tailscale à ton
 téléphone, et seuls les 12 derniers restent dans le dossier temporaire du Mac.
 
+**Un seul endroit à la fois.** Quand tu lui parles sur ton téléphone, le micro du Mac t'entend aussi, puis entend sa
+réponse sortir du téléphone. Alors, dès que tu tiens le bouton pour parler, sa voix sur le Mac s'arrête, et tant
+que le téléphone t'écoute, attend sa réponse ou te la lit, le Mac ne dit rien (ce qu'il aurait dit s'écrit dans le
+chat, et ses annonces attendent) et ne prend pas ce que son micro entend. Il ne te répond donc qu'au téléphone.
+Ça s'arrête seul `JERVIS_TELEPHONE_APRES_S` secondes après sa réponse (2 s après la fin de sa lecture) ;
+`JERVIS_TELEPHONE_MAC_MUET=non` : comme avant.
+
 **Rien n'est mis sur Internet.** Le lien passe par [Tailscale](https://tailscale.com) (gratuit), un réseau privé
 chiffré entre tes appareils : la page n'est visible que d'eux, sur `https://<ton-mac>.<ton-réseau>.ts.net`, avec un
 vrai certificat (sans lui, l'iPhone refuse le micro à une page). Le serveur de Steve reste sur `127.0.0.1`, et
@@ -1746,6 +1755,8 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_TELEPHONE_CODE_MIN` | 5 | combien de minutes vaut le code à 6 chiffres |
 | `JERVIS_TELEPHONE_PAROLE_MAX_S` | 60 | le bouton pour parler s'arrête seul au bout de ce temps |
 | `JERVIS_TELEPHONE_VOCAL_MAX` | 1200 | au-delà de ce nombre de caractères, sa voix lit le début de la réponse sur ton téléphone et te dit que la suite est à l'écran |
+| `JERVIS_TELEPHONE_MAC_MUET` | oui | quand tu lui parles sur ton téléphone, le Mac se tait et n'écoute pas son micro : il ne te répond qu'au téléphone (`non` : comme avant) |
+| `JERVIS_TELEPHONE_APRES_S` | 8 | combien de secondes le Mac reste ainsi après sa réponse, le temps que ton téléphone commence à la lire |
 | `JERVIS_CONFIRMATIONS` | autonome | `autonome` = il fait tout seul, il ne demande que pour l'argent ; `confiance` = il confirme ce qui détruit, les secrets, le Terminal et ce qui ne vient pas de toi ; `essentielles` = en plus, chaque message envoyé ; `toutes` = avant chaque création ou modification |
 | `JERVIS_OUBLI_MIN` | 15 | après cette pause, conversation neuve (il garde sa mémoire et vos 3 derniers échanges) : moins cher et plus rapide. Elle est préparée en fond pendant la pause : ta phrase suivante n'attend plus les 2 s du /clear |
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |

@@ -113,7 +113,27 @@ for entendue, attendu in [("fr", ("parakeet", "fr")), ("en", ("parakeet", "en"))
     stt._langue_entendue = lambda audio, e=entendue: e
     appels.clear()
     stt._transcrire(son, False)
-    verifier(f"aiguillage : {entendue}", (appels, langues.derniere), ([attendu], entendue or "fr"))
+    # Parakeet écrit d'abord la phrase (« p » : on ne sait pas sa langue), puis Whisper reconnaît la langue.
+    verifier(f"aiguillage : {entendue}", (appels, langues.derniere), ([("parakeet", ""), attendu], entendue or "fr"))
+
+# Une phrase à coup sûr française ou anglaise : Parakeet seul, sans attendre Whisper (~0,3 s de gagnées).
+for texte, attendu in [("Steve, est-ce que tu peux ouvrir mes mails ?", "fr"), ("Oui, vas-y.", "fr"),
+                       ("Non merci.", "fr"), ("Rappelle-moi d'appeler le garage à 18h.", "fr"),
+                       ("Can you check my calendar for tomorrow morning?", "en"),
+                       ("Skip the mail.", None),  # trop court pour trancher (et Parakeet confond) : Whisper
+                       ("Open the door.", None),  # quelques mots d'anglais : peut-être du français mal compris
+                       ("Ouvre <unk> la porte", None), ("你好，明天的天气怎么样？", None), ("", None),
+                       ("Spotify Cursor WhatsApp", None)]:
+    verifier(f"langue évidente : {texte!r}", stt.langue_evidente(texte), attendu)
+parler_langues("fr,zh")
+verifier("langue évidente : l'anglais, si tu ne le parles pas, c'est Whisper qui juge",
+         stt.langue_evidente("Can you check my calendar for tomorrow morning?"), None)
+parler_langues("fr,en,zh,ka")
+stt._langue_entendue = lambda audio: appels.append(("whisper-langue",)) or "en"
+stt._transcrire_parakeet = lambda audio, nom, langue="fr": appels.append(("parakeet", langue)) or "Oui, vas-y."
+appels.clear()
+verifier("rapide : la phrase française de Parakeet, telle quelle", stt._transcrire(son, False), "Oui, vas-y.")
+verifier("rapide : Whisper n'a pas eu à écouter", (appels, langues.derniere), ([("parakeet", "")], "fr"))
 
 
 def en_panne(audio):
@@ -140,6 +160,23 @@ verifier("deuxième avis : jamais appelé", appels, [])
 config.DEUXIEME_AVIS = True
 verifier("deuxième avis : en français, toujours là", stt._deuxieme_avis(son, "Open the door.", "fr"), "Ouvre Cursor.")
 stt._transcrire_whisper, stt._whisper_en_cache = _tw, _cache
+
+# Après Whisper, la mémoire de la puce est vidée avant Parakeet (sinon il écrivait parfois « <unk><unk>… »),
+# une seule fois, et seulement quand Whisper a servi.
+_mx = types.SimpleNamespace(vidages=0)
+_mx.clear_cache = lambda: setattr(_mx, "vidages", _mx.vidages + 1)
+sys.modules["mlx.core"], _vrai_mx = _mx, sys.modules.get("mlx.core")
+stt._memoire_a_vider = False
+stt._vider_apres_whisper()
+verifier("mémoire : rien à vider sans Whisper", _mx.vidages, 0)
+stt._apres_whisper()
+stt._vider_apres_whisper()
+stt._vider_apres_whisper()
+verifier("mémoire : vidée une fois après Whisper", _mx.vidages, 1)
+if _vrai_mx is None:
+    del sys.modules["mlx.core"]
+else:
+    sys.modules["mlx.core"] = _vrai_mx
 
 # Ses « Voyons… » : dans la langue où tu viens de parler.
 langues.derniere = "zh"
