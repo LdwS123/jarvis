@@ -189,13 +189,14 @@ def dossier_sensible(chemin: str) -> bool:
         dossier = (dossier if dossier.is_absolute() else config.ESPACE / dossier).resolve()  # son dossier de travail
     except (OSError, RuntimeError):
         return True
-    maison = Path.home().resolve()
-    if dossier == maison or dossier in maison.parents:
+    # le disque du Mac ignore la casse : /USERS/toi, ~/LIBRARY sont les mêmes dossiers, d'où la comparaison casefold
+    maison = [x.casefold() for x in Path.home().resolve().parts]
+    parties = [x.casefold() for x in dossier.parts]
+    if maison[:len(parties)] == parties:  # le dossier perso lui-même, ou plus haut
         return True
-    if not dossier.is_relative_to(maison):
+    if parties[:len(maison)] != maison:
         return False
-    premier = dossier.relative_to(maison).parts[0].casefold()  # le disque du Mac ignore la casse : ~/LIBRARY
-    return premier == "library" or premier.startswith(".")
+    return parties[len(maison)] == "library" or parties[len(maison)].startswith(".")
 
 
 def _choix_dock(entree: dict[str, Any]) -> str:
@@ -772,6 +773,8 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
         return f"Je programme {'chaque jour à partir de' if entree.get('chaque_jour') else 'pour'} {quand} : {quoi}. Je peux ?"
     if action == "lancer_tache_de_fond":
         return f"Je confie à un agent « {entree.get('titre') or ''} » : {entree.get('brief') or ''}. Je peux ?"
+    if action == "dire_a_un_agent":
+        return f"Je dis à l'agent {entree.get('numero') or '?'} : « {entree.get('texte') or ''} ». Je peux ?"
     if action == "demander_accord":
         return f"{entree.get('action', 'Je continue').strip().rstrip('.')}. Je peux ?"
     if action == "attendre_validation":  # la phrase vient du code (comptes.GESTES_A_VALIDER), jamais de Claude
@@ -1055,7 +1058,9 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        # Répondre dans une conversation : « ENVOYÉ : 2 message(s) », sans nom (reponses.py).
                        r"repondre|"
                        r"mettre_a_la_corbeille|verifier_autorisations|memoire_du_mac|depenses|tableau_de_bord|"
-                       r"lancer_tache_de_fond|annuler_tache|programmer_annonce|annuler_programme|"
+                       r"lancer_tache_de_fond|annuler_tache|dire_a_un_agent|programmer_annonce|annuler_programme|"
+                       # Un bouton posé sur son téléphone : « c'est posé », écrit par le code (poche.py).
+                       r"sur_le_telephone|"
                        # Le graphe ne contient que les faits de sa mémoire (graphe.py), déjà dans ses consignes.
                        r"chercher_liens|"
                        # Les comptes : « c'est rangé », et la liste qu'il a écrite lui-même (jamais un mot de passe).
@@ -1085,7 +1090,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
 # Ce qui s'écrit pour les fois suivantes (sa mémoire, son carnet, une consigne programmée) ou part chez un autre
 # agent (le brief d'une tâche de fond, qui pourrait faire passer l'ordre d'un mail piégé) : après un texte venu
 # d'ailleurs, ou pendant le compte rendu d'un agent, c'est toi qui dis oui, en voyant le texte exact.
-ECRIT_POUR_PLUS_TARD = {"retenir", "oublier", "noter_lecon", "programmer_annonce", "lancer_tache_de_fond",
+ECRIT_POUR_PLUS_TARD = {"retenir", "oublier", "noter_lecon", "programmer_annonce", "lancer_tache_de_fond", "dire_a_un_agent",
                          "noter_publication", "noter_mot", "noter_savoir_faire", "definir_mode",
                          "noter_regle_rangement", "noter_alternative", "noter_objectif"}
 # Ce qu'il te lit de ces outils avant de dire oui, et jusqu'où. Ce qui s'exécute est ce texte-là, mot pour mot :
@@ -1096,6 +1101,7 @@ A_MONTRER: dict[str, dict[str, int]] = {
     "noter_lecon": {"lecon": 200, "remplace": 80, "domaine": 40},
     "programmer_annonce": {"faire": 200, "dire": 200, "quand": 20},
     "lancer_tache_de_fond": {"titre": 60, "brief": 500},
+    "dire_a_un_agent": {"texte": 300},
     "noter_publication": {"projet": 60, "site": 100, "lien": 300, "resume": 200},
     "noter_mot": {"entendu": 40, "voulu": 40},
     "noter_savoir_faire": {"titre": 80, "quand": 200, "etapes": 1500},
@@ -1226,6 +1232,17 @@ VISIONNEUSES = {"preview", "quicktime player", "textedit", "pages", "numbers", "
                 "microsoft excel", "microsoft powerpoint", "google chrome", "safari", "music", "photos", "books"}
 
 
+def dossier_ferme(chemin: Path) -> bool:
+    """Sous ta maison, dans un dossier caché (~/.ssh, ~/.config…) ou dans ~/Library ? Comparé sans la casse, morceau
+    par morceau : APFS ouvre /USERS/toi/LIBRARY comme ~/Library."""
+    maison = [x.casefold() for x in Path.home().parts]
+    parties = chemin.parts
+    if [x.casefold() for x in parties[:len(maison)]] != maison:
+        return False
+    reste = parties[len(maison):]
+    return any(x.startswith(".") for x in reste) or bool(reste and reste[0].casefold() == "library")
+
+
 def document_ordinaire(chemin: Path) -> bool:
     """Un document à toi qu'il peut ouvrir ou poser dans le presse-papiers : chemin absolu, fichier ordinaire qui
     existe, pas un lien, extension de DOCUMENTS_A_OUVRIR (le nom donné et la cible), hors des dossiers cachés, de
@@ -1237,14 +1254,7 @@ def document_ordinaire(chemin: Path) -> bool:
             return False
     except (OSError, RuntimeError):
         return False
-    for c in (chemin, vrai):
-        if FICHIERS_SECRETS.search(str(c)):
-            return False
-        if c.is_relative_to(Path.home()):
-            parties = c.relative_to(Path.home()).parts
-            if any(x.startswith(".") for x in parties) or (parties and parties[0].casefold() == "library"):
-                return False
-    return True
+    return not any(FICHIERS_SECRETS.search(str(c)) or dossier_ferme(c) for c in (chemin, vrai))
 
 
 def ouvre_un_document(commande: str) -> bool:
@@ -2493,8 +2503,10 @@ class Gardien:
         if outil == "mcp__jervis__appeler":
             if self.a_distance:  # l'appel partirait du Mac, où personne ne parle
                 return PermissionResultDeny(message="Il t'écrit depuis son iPhone, loin du Mac : un appel lancé d'ici "
-                                                    "sonnerait sur le Mac, sans lui. Dis-lui d'appeler depuis son iPhone "
-                                                    "(ou « Dis Siri, appelle … »).")
+                                                    "sonnerait sur le Mac, sans lui. S'il t'écrit depuis le tableau de bord "
+                                                    "sur son téléphone, sur_le_telephone (genre appeler) lui pose un "
+                                                    "bouton qui appelle de là ; sinon dis-lui d'appeler depuis son "
+                                                    "iPhone (ou « Dis Siri, appelle … »).")
             if decision is Decision.OUI and ((config.MEFIANCE and (self.contenu_externe or self.mefiance))
                                              or appels.numero_urgence(appels.numero_appelable(entree.get("numero")))):
                 # Un numéro lu sur une page ou dans un mail, ou un numéro d'urgence : c'est toi qui dis oui, même

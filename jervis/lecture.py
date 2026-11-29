@@ -29,15 +29,11 @@ TAILLE_MAX = 60 * 1024 * 1024  # au-delà, il le dit au lieu de bloquer la conve
 
 def _interdit(chemin: Path) -> str | None:
     """Pourquoi ce fichier ne se lit pas par ici, ou None."""
-    from .permissions import FICHIERS_SECRETS  # (permissions importe beaucoup : seulement à l'appel)
-    texte = str(chemin)
-    if FICHIERS_SECRETS.search(texte):
+    from .permissions import FICHIERS_SECRETS, dossier_ferme  # (permissions importe beaucoup : seulement à l'appel)
+    if FICHIERS_SECRETS.search(str(chemin)):
         return "Ce fichier peut contenir des secrets : je ne le lis pas."
-    maison = Path.home()
-    if chemin.is_relative_to(maison):
-        parties = chemin.relative_to(maison).parts
-        if any(p.startswith(".") for p in parties) or (parties and parties[0].casefold() == "library"):
-            return "Je ne lis pas les dossiers cachés ni ~/Library par ici (réglages, sessions, secrets)."
+    if dossier_ferme(chemin):  # sans la casse : /USERS/toi/LIBRARY, c'est ~/Library
+        return "Je ne lis pas les dossiers cachés ni ~/Library par ici (réglages, sessions, secrets)."
     if chemin.suffix.lower() not in FORMATS:
         return (f"Je ne lis par ici que les documents ({', '.join(sorted(FORMATS))}). Une image : Read. "
                 "Du code : Read.")

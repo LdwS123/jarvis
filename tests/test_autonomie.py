@@ -83,6 +83,18 @@ verifier("ouvrir : refusé pour un chemin relatif", ouvre_un_document("open fact
 verifier("ouvrir : refusé avec un ; ou un $", [ouvre_un_document(c) for c in (
     f"open '{facture}'; rm -rf ~", f"open $HOME/x.pdf", f"open `echo {facture}`")], [False] * 3)
 verifier("ouvrir : refusé pour un fichier à secrets", ouvre_un_document(f"open {TMP}/secrets/codes.pdf"), False)
+maison = str(Path.home())
+verifier("dossiers fermés : sans la casse (APFS ouvre /USERS/toi/LIBRARY comme ~/Library)",
+         [permissions.dossier_ferme(Path(c)) for c in (
+             maison.upper() + "/LIBRARY/Mail/x.pdf", maison.swapcase() + "/.Config/x.txt", maison + "/library/x.pdf",
+             maison + "/Documents/x.pdf", maison.upper() + "/Downloads/facture.pdf", "/Library/x.pdf")],
+         [True, True, True, False, False, False])
+verifier("dossier sensible : sans la casse non plus", [permissions.dossier_sensible(c) for c in (
+    maison.upper(), maison.upper() + "/LIBRARY", maison.swapcase() + "/.SSH", "/USERS", maison + "/Documents", "/tmp")],
+         [True, True, True, True, False, False])
+verifier("lire : ~/Library en majuscules, refusé aussi",
+         lecture.lire_document(maison.upper() + "/LIBRARY/Mail/x.txt").startswith("Je ne lis pas les dossiers cachés"),
+         True)
 verifier("ouvrir : refusé pour une adresse web", ouvre_un_document("open https://exemple.fr/x.pdf"), False)
 
 # --- Du code dans ton Chrome --------------------------------------------------------------------------------
