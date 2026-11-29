@@ -1429,7 +1429,7 @@ chaque fois. Si tu veux qu'il te redemande, choisis un mode plus prudent (tablea
 | Éteindre, redémarrer le Mac, fermer ta session (outil `alimentation`) | tes apps se ferment. Après ton oui, il attend encore `JERVIS_ALIMENTATION_DELAI_S` secondes (10) : « annule » l'arrête. La veille, l'écran noir et le verrouillage, eux, partent tout de suite |
 | Une commande en administrateur (`commande_admin`) | c'est macOS qui demande : il te montre la commande et veut ton mot de passe, à chaque fois |
 | Ses gestes à l'écran dans WhatsApp (ajouter quelqu'un à un groupe…) | une fois par demande ; jamais Entrée, coller ni Envoyer (voir « Écrire dans un groupe »). Après une page ou un mail lus dans la conversation, la question le dit (« J'ai lu autre chose que WhatsApp… ») au lieu d'un refus d'office |
-| Après une page ou un mail lus : du code dans ton Chrome qui touche à tes sessions (cookies, stockage, identifiants, un mot de passe) ou parle à un autre site (`fetch`, un formulaire soumis…) | il pourrait emporter tes connexions. Le reste du code dans une page passe seul |
+| Après une page ou un mail lus : du code dans ton Chrome, sauf lire la page (titre, adresse, texte) ou la faire défiler | il pourrait lire tes sessions (cookies, identifiants) et les emporter vers un autre site. Il te montre le code. Le reste de Chrome (cliquer, remplir, lire la page) passe seul |
 
 | Ce qui est refusé d'office, sans question | Pourquoi |
 |---|---|
@@ -1437,8 +1437,8 @@ chaque fois. Si tu veux qu'il te redemande, choisis un mode plus prudent (tablea
 | Un numéro de carte dans ses outils, un clic sur « Payer »… quand les paiements sont coupés | voir « Payer » |
 
 **Moins de questions pour rien.** Juste après une page ou un mail, ce qui ne peut pas mal tourner passe sans
-question : relire l'adresse ou le titre de ses onglets (Chrome, Safari), poser un texte ou un fichier dans le
-presse-papiers, ouvrir un document (PDF, image, Word, Excel, audio, vidéo, dans Aperçu ou une autre visionneuse du
+question : relire l'adresse ou le titre de ses onglets (Chrome, Safari), poser un texte ou un document dans le
+presse-papiers (jamais un fichier à secrets, un dossier caché ni `~/Library` : collé sur un site, il partirait), ouvrir un document (PDF, image, Word, Excel, audio, vidéo, dans Aperçu ou une autre visionneuse du
 système, ou le montrer dans le Finder). Un document seulement : pas une page HTML, une app, un lien ni un chemin
 avec `;`, `$`, `|`. Ses agents de fond ne te demandent plus leur accord pour ce que la tâche demande (lire,
 chercher, créer un compte ou un brouillon, envoyer ce que tu as demandé) : `demander_accord` n'y sert que pour
@@ -1506,7 +1506,7 @@ Claude Code) : « Steve, va sur Doctolib et trouve-moi un créneau », « ouvre-
 - Si Chrome est fermé, il l'ouvre tout seul.
 - Par défaut il agit seul, y compris pour lancer du code dans une page ou envoyer un fichier du Mac sur un site ;
   il ne demande que pour payer (et paie seulement si `JERVIS_PAIEMENTS=oui`), et, juste après une page ou un mail
-  lus, pour du code qui touche à tes sessions. Il ne tape jamais de mot de passe.
+  lus, pour du code dans la page qui fait plus que la lire ou la faire défiler. Il ne tape jamais de mot de passe.
 - **Il lit la page en texte, pas en image** : il repère les boutons et les champs par leur nom (`find`,
   `read_page`), remplit et clique par leur référence, et ne prend une capture que pour ce qui se regarde (une
   carte, un graphique, un plan de salle), réduite de moitié (quatre fois moins de jetons). Plus rapide, et bien

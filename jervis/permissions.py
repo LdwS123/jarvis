@@ -266,22 +266,26 @@ CHROME_PERSO = "mcp__claude-in-chrome__"
 CHROME_A_CONFIRMER = {"javascript_tool", "file_upload", "upload_image"}
 
 
-# Du code dans ta page qui lit tes sessions (cookies, stockage, identifiants, un mot de passe) ou les envoie ailleurs
-# (fetch, XHR, WebSocket, un formulaire soumis) : après une page lue, même en autonome, c'est toi qui dis oui.
-CODE_PAGE_SENSIBLE = re.compile(
-    r"document\s*\.\s*cookie|localStorage|sessionStorage|indexedDB|\bcaches\s*\.|navigator\s*\.\s*credentials"
-    r"|\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|\.submit\s*\(|type\s*=\s*['\"]?password"
-    r"|\bpassword\b|window\s*\.\s*open\s*\(|\bimport\s*\(|new\s+Image\b|\.src\s*=",
-    re.IGNORECASE)
+# Du code dans ton Chrome connecté, après une page lue : il pourrait lire tes sessions (cookies, stockage, un mot de
+# passe) et les emporter (fetch, une image, location.href = …). Une liste noire se contourne (window['fe'+'tch']),
+# alors seul passe sans question le code qui ne fait que lire la page ou la faire défiler, en entier dans cette liste ;
+# tout autre code, même anodin, c'est toi qui dis oui (il te le montre).
+CODE_PAGE_LECTURE = re.compile(
+    r"\s*(?:return\s+)?(?:document\.title|(?:window\.)?location\.href|document\.documentElement\.scroll(?:Height|Top)"
+    r"|document\.body\.innerText(?:\.(?:slice|substring)\(\s*\d{1,7}\s*(?:,\s*\d{1,7}\s*)?\))?"
+    r"|window\.scroll(?:To|By)\(\s*-?\d{1,6}\s*,\s*-?\d{1,6}\s*\))\s*;?\s*")
 
 
 def code_page_sensible(outil: str, entree: dict[str, Any]) -> bool:
-    """Ce code lancé dans ton Chrome connecté touche-t-il à tes sessions ou parle-t-il à un autre site ?"""
+    """Du code lancé dans ton Chrome connecté qui fait autre chose que lire la page ou la faire défiler ?"""
     if not outil.startswith(CHROME_PERSO):
         return False
     action = nom_action(outil)
-    if action == "javascript_tool" or (action == "browser_batch" and "javascript_tool" in str(entree)):
-        return bool(CODE_PAGE_SENSIBLE.search(_texte_de(entree)))
+    if action == "browser_batch":
+        return "javascript_tool" in str(entree)  # du code dans un lot : toujours montré
+    if action == "javascript_tool":
+        code = entree.get("text", entree.get("code"))
+        return not (isinstance(code, str) and CODE_PAGE_LECTURE.fullmatch(code))
     return False
 
 
@@ -1199,9 +1203,11 @@ _ANODIN = re.compile(
     re.IGNORECASE)
 # Trois gestes de plus, sans question après une page lue (ils revenaient sans cesse) : mettre un fichier ou un texte
 # dans le presse-papiers, relire le titre ou l'adresse des onglets de Chrome ou Safari. D'un seul morceau, entre
-# apostrophes, sans rien d'autre : « … to get URL of tabs of windows » et rien qui clique, tape ou lance.
+# apostrophes, sans rien d'autre : « … to get URL of tabs of windows » et rien qui clique, tape ou lance. Un fichier
+# seulement s'il passe les contrôles de document_ordinaire (jamais ~/.ssh, un .env, un dossier caché) : collé sur un
+# site, il partirait avec. Un texte, lui, c'est ce qu'il pourrait déjà taper.
 _ANODIN_SCRIPT = re.compile(
-    r"""osascript\s+-e\s+'(?:set\s+the\s+clipboard\s+to\s+(?:\(\s*POSIX\s+file\s+"[^"'\\`$\n]+"\s*\)"""
+    r"""osascript\s+-e\s+'(?:set\s+the\s+clipboard\s+to\s+(?:\(\s*POSIX\s+file\s+"(?P<fichier>[^"'\\`$\n]+)"\s*\)"""
     r"""|"[^"'\\\n]{0,2000}")"""
     r"""|tell\s+application\s+"(?:Google\s+Chrome|Safari)"\s+to\s+get\s+(?:the\s+)?"""
     r"""\{?\s*(?:URL|title|name)(?:\s*,\s*(?:URL|title|name))*\s*\}?\s+of\s+"""
@@ -1218,6 +1224,27 @@ DOCUMENTS_A_OUVRIR = {
 }
 VISIONNEUSES = {"preview", "quicktime player", "textedit", "pages", "numbers", "keynote", "microsoft word",
                 "microsoft excel", "microsoft powerpoint", "google chrome", "safari", "music", "photos", "books"}
+
+
+def document_ordinaire(chemin: Path) -> bool:
+    """Un document à toi qu'il peut ouvrir ou poser dans le presse-papiers : chemin absolu, fichier ordinaire qui
+    existe, pas un lien, extension de DOCUMENTS_A_OUVRIR (le nom donné et la cible), hors des dossiers cachés, de
+    ~/Library et des fichiers à secrets."""
+    try:
+        vrai = chemin.resolve()
+        if not (chemin.is_absolute() and not chemin.is_symlink() and vrai.is_file()
+                and chemin.suffix.lower() in DOCUMENTS_A_OUVRIR and vrai.suffix.lower() in DOCUMENTS_A_OUVRIR):
+            return False
+    except (OSError, RuntimeError):
+        return False
+    for c in (chemin, vrai):
+        if FICHIERS_SECRETS.search(str(c)):
+            return False
+        if c.is_relative_to(Path.home()):
+            parties = c.relative_to(Path.home()).parts
+            if any(x.startswith(".") for x in parties) or (parties and parties[0].casefold() == "library"):
+                return False
+    return True
 
 
 def ouvre_un_document(commande: str) -> bool:
@@ -1241,13 +1268,7 @@ def ouvre_un_document(commande: str) -> bool:
         mots = mots[2:]
     if len(mots) != 1 or mots[0].startswith("-"):
         return False
-    chemin = Path(mots[0]).expanduser()
-    try:
-        vrai = chemin.resolve()
-        return (chemin.is_absolute() and not chemin.is_symlink() and vrai.is_file()
-                and chemin.suffix.lower() in DOCUMENTS_A_OUVRIR and vrai.suffix.lower() in DOCUMENTS_A_OUVRIR)
-    except (OSError, RuntimeError):
-        return False
+    return document_ordinaire(Path(mots[0]).expanduser())
 
 
 # « open » sur autre chose (un fichier, une app avec un document) : ce que macOS lance là ne passe pas par la cage.
@@ -1290,7 +1311,9 @@ def avec_chemin_app(commande: str) -> str:
 
 def commande_anodine(commande: str) -> bool:
     commande = commande.strip()
-    if commande and (_ANODIN_SCRIPT.fullmatch(commande) or ouvre_un_document(commande)):
+    if commande and (m := _ANODIN_SCRIPT.fullmatch(commande)):
+        return m["fichier"] is None or document_ordinaire(Path(m["fichier"]))
+    if commande and ouvre_un_document(commande):
         return True  # le presse-papiers, les onglets relus, un document à regarder
     if not commande or not _ANODIN.fullmatch(commande):
         return False
@@ -2491,9 +2514,9 @@ class Gardien:
                                             "sur tes apps, un fichier qui se lance tout seul ou un nouveau dépôt "
                                             "passent par toi : ce texte pourrait me les avoir dictés")
         if decision is Decision.OUI and mefiant and code_page_sensible(outil, entree):
-            decision = Decision.DEMANDER  # le reste du code dans la page passe seul, même après une page lue
-            autorisable, pourquoi = False, ("du code dans ton Chrome qui lit tes sessions ou parle à un autre site, "
-                                            "juste après un texte venu d'ailleurs")
+            decision = Decision.DEMANDER  # lire la page ou la faire défiler passe seul, même après une page lue
+            autorisable, pourquoi = False, ("du code dans ton Chrome (il pourrait lire tes sessions ou parler à un "
+                                            "autre site) juste après un texte venu d'ailleurs")
         action_dev = outil.split("__")[-1] if outil.startswith("mcp__jervis__") else ""
         if decision is Decision.OUI and mefiant and action_dev in DEV_DEMANDE_APRES_DEHORS:
             decision = Decision.DEMANDER  # arrêter un programme, ouvrir un projet dans une app : pas sous la dictée
