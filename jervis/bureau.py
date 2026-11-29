@@ -717,6 +717,13 @@ async def alimentation(args: dict[str, Any]) -> dict[str, Any]:
 ADMIN_SORTIE_MAX = 6000
 
 
+# Ce que la fenêtre de macOS montre doit être la commande entière : rien de caché (un retour chariot, une
+# écriture de droite à gauche, un espace de largeur nulle) et rien qui pousse la suite hors de la fenêtre.
+_INVISIBLE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
+ADMIN_LIGNES_MAX = 15
+ADMIN_TEXTE_MAX = 1500
+
+
 def _chaine(texte: str) -> str:
     return '"' + texte.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -742,6 +749,10 @@ async def commande_admin(args: dict[str, Any]) -> dict[str, Any]:
     pourquoi = " ".join(str(args.get("pourquoi") or "").split())[:160]
     if not commande:
         return _erreur("La commande ?")
+    if _INVISIBLE.search(commande) or commande.count("\n") >= ADMIN_LIGNES_MAX or len(commande) > ADMIN_TEXTE_MAX:
+        return _erreur(f"Ce que macOS lui montre doit être toute la commande, lisible : pas de caractère invisible ni de "
+                       f"contrôle, {ADMIN_LIGNES_MAX} lignes et {ADMIN_TEXTE_MAX} caractères au plus. Écris-la plus "
+                       "simplement (un script trop long : écris-le dans un fichier qu'il pourra lire, puis lance-le).")
     if not config.ADMIN:
         return _erreur("Les commandes en administrateur sont coupées (JERVIS_ADMIN=non).")
     code, sortie = await _lancer("/usr/bin/osascript", "-e", script_admin(commande, pourquoi),

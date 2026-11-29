@@ -225,6 +225,10 @@ PAIEMENTS = _env("PAIEMENTS", "non").lower() in {"oui", "on", "1"}
 COFFRE = _env("COFFRE", "oui").lower() not in {"non", "off", "0"}
 # Pendant combien de secondes la dernière page vue (son navigateur) sert à vérifier où il colle un secret.
 COFFRE_PAGE_S = int(_env("COFFRE_PAGE_S", "600"))
+# La fenêtre où tu tapes un mot de passe pour son coffre (demander_secret) : fermée sans réponse après ce délai.
+COFFRE_FENETRE_S = float(_env("COFFRE_FENETRE_S", "180"))
+# Le dépôt GitHub privé où outils/sauvegarder.command range tes réglages (« nom » ou « compte/nom »).
+SAUVEGARDE_DEPOT = _env("SAUVEGARDE_DEPOT", "jervis-sauvegarde")
 # Un IBAN ou un numéro de sécu qu'il lit (ta fiche de paie, un relevé, un mail) et qu'il ne connaît pas encore :
 # rangé tout seul dans le coffre (« iban trouvé », d'où il vient), pour qu'il puisse s'en servir sans que tu le
 # copies ; COFFRE_TROUVES_MAX au plus (au-delà : seulement masqué). « non » : seulement masqué, comme avant.

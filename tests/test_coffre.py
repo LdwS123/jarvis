@@ -551,6 +551,66 @@ verifier("gardien : son propre code", asyncio.run(gardien_code()), {
 verifier("la fenêtre : un texte AppleScript sans guillemet qui casse",
          proprio._chaine_applescript('a "b" \\c'), '"a \\"b\\" \\\\c"')
 
+# --- demander_secret : il le tape dans une fenêtre du Mac, Claude ne le voit jamais ---------------------------------
+fenetres: list[str] = []
+tape = ["Yh!oo-2026"]
+
+
+async def fausse_fenetre(texte):
+    fenetres.append(texte)
+    return tape[0]
+
+
+vraie_fenetre, coffre._fenetre = coffre._fenetre, fausse_fenetre
+demande = {"nom": "mot de passe yahoo", "sites": ["https://login.yahoo.com/", "yahoo.com", "fr"],
+           "identifiant": "koka@exemple.fr"}
+r = asyncio.run(coffre.demander_secret.handler(demande))
+verifier("demander_secret : rangé, sa valeur jamais rendue à Claude",
+         (r.get("is_error"), "Yh!oo-2026" in texte(r), trousseau.get("mot de passe yahoo"),
+          coffre.fiche("mot de passe yahoo")["sites"], "Yh!oo-2026" in str(coffre.fiches())),
+         (None, False, "Yh!oo-2026", ["login.yahoo.com", "yahoo.com"], False))
+verifier("demander_secret : la fenêtre dit le compte et les sites en toutes lettres",
+         ("koka@exemple.fr" in fenetres[-1], "LOGIN.YAHOO.COM, YAHOO.COM" in fenetres[-1],
+          "ne le voient jamais" in fenetres[-1]), (True, True, True))
+verifier("demander_secret : masqué ensuite partout", coffre.masquer("mdp Yh!oo-2026"), "mdp [🔒 mot de passe yahoo]")
+n = len(fenetres)
+verifier("demander_secret : déjà rangé → pas de fenêtre sans remplacer=true",
+         (asyncio.run(coffre.demander_secret.handler(demande)).get("is_error"), len(fenetres) - n), (True, 0))
+tape[0] = None
+verifier("demander_secret : Annuler → rien de rangé",
+         (asyncio.run(coffre.demander_secret.handler({"nom": "mot de passe gmail", "sites": ["google.com"]}))
+          .get("is_error"), coffre.fiche("mot de passe gmail")), (True, None))
+verifier("demander_secret : sans site → refusé, sans fenêtre",
+         (asyncio.run(coffre.demander_secret.handler({"nom": "mot de passe x", "sites": ["fr"]})).get("is_error"),
+          len(fenetres) - n), (True, 1))
+coffre._fenetre = vraie_fenetre
+
+
+async def gardien_demande():
+    vu = {}
+    g = Gardien(confirmer)
+    d = "mcp__jervis__demander_secret"
+    n = len(questions)
+    g.nouvelle_demande()
+    vu["devant son Mac"] = (await decide(g, d, demande))[0]
+    await g("WebFetch", {"url": "https://login.yahoo.com"}, FauxContexte())
+    vu["après la page de connexion (le site sous ses yeux)"] = (await decide(g, d, demande))[0]
+    g.nouvelle_demande()
+    g.a_distance = True
+    vu["depuis son téléphone"] = (await decide(g, d, demande))[0]
+    g.a_distance = False
+    g.nouvelle_demande(en_appel=True)
+    vu["pendant un appel"] = (await decide(g, d, demande))[0]
+    g.nouvelle_demande(mefiance=True)
+    vu["un agent"] = (await decide(g, d, demande))[0]
+    vu["questions"] = len(questions) - n
+    return vu
+
+
+verifier("gardien : demander_secret", asyncio.run(gardien_demande()), {
+    "devant son Mac": A, "après la page de connexion (le site sous ses yeux)": A, "depuis son téléphone": D,
+    "pendant un appel": D, "un agent": D, "questions": 0})
+
 # --- Ce que Claude lit au départ ---------------------------------------------------------------------------------
 vraie_memoire = outils.lire_memoire
 outils.lire_memoire = lambda: f"- Son IBAN : {IBAN}"
@@ -558,7 +618,8 @@ c = brain._consignes(ecran=False)
 outils.lire_memoire = vraie_memoire
 verifier("consignes : sa mémoire passe par le coffre", (IBAN in c, "[🔒 iban]" in c), (False, True))
 verifier("consignes : il sait se servir du coffre, et ne fait jamais dire un secret",
-         ("copier_secret" in c, "ranger_secret" in c, "ne la lui fais jamais dire" in c), (True, True, True))
+         ("copier_secret" in c, "ranger_secret" in c, "ne la lui fais jamais dire" in c, "demander_secret" in c),
+         (True, True, True, True))
 verifier("consignes : il remplit lui-même un document, et ne dit plus qu'il n'a pas le droit",
          ("remplir_document" in c, "cherche-la toi-même" in c, "fichier" in coffre.CONSIGNE,
           "Ne dis jamais « je n'ai pas le droit" in coffre.CONSIGNE), (True, True, False, True))

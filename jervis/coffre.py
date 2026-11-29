@@ -434,6 +434,17 @@ async def _trousseau_oublier(nom: str) -> None:
     await comptes._lancer("security", "delete-generic-password", "-s", SERVICE, "-a", nom)
 
 
+async def _fenetre(texte: str) -> str | None:
+    """Une fenêtre macOS au champ masqué (des points) : ce qu'il y tape, ou None (Annuler, fermée, pas de réponse).
+    `texte` est écrit par le code (noms et domaines validés), et mis entre guillemets AppleScript comme il faut."""
+    from .proprio import _chaine_applescript as chaine
+    script = (f'text returned of (display dialog {chaine(texte)} default answer "" with hidden answer '
+              f'with title {chaine("Coffre de " + config.PRENOM)} with icon caution buttons {{"Annuler", "Ranger"}} '
+              f'default button "Ranger" cancel button "Annuler" giving up after {int(config.COFFRE_FENETRE_S)})')
+    code, sortie = await comptes._lancer("osascript", "-e", script, delai=config.COFFRE_FENETRE_S + 15)
+    return sortie.strip() if not code and sortie.strip() else None
+
+
 async def _presse_papiers() -> str | None:
     code, sortie = await comptes._lancer("pbpaste")
     return None if code else sortie
@@ -517,6 +528,48 @@ async def ranger_secret(args: dict[str, Any]) -> dict[str, Any]:
     return _texte(f"Rangé dans son coffre sous « {nom} » ({GENRES[genre]} {f.get('indice', '')}), et retiré du "
                   f"presse-papiers. Sites : {ou}. Partout tu verras [🔒 {nom}] ; pour remplir un champ : "
                   "copier_secret, puis cmd+v.")
+
+
+@tool("demander_secret", "Il te manque un de ses mots de passe (ou un identifiant, un code secret) pour te connecter "
+      "à sa place : ouvre sur son Mac une fenêtre macOS au champ masqué où IL le tape, une seule fois. La valeur va "
+      "droit dans son coffre (son Trousseau) : ni toi ni Claude ne la voyez, tu ne lis que « rangé ». Ensuite, "
+      "copier_secret puis cmd+v, ce jour-là et les suivants, sans lui redemander. `nom` = « mot de passe yahoo » ; "
+      "`sites` = le ou les domaines exacts où il servira (login.yahoo.com, yahoo.com) : il ne sera collé que là ; "
+      "`identifiant` = le compte (son adresse), affiché dans la fenêtre pour qu'il sache lequel taper ; "
+      "`remplacer` = true pour changer une valeur déjà rangée. Seulement quand il est devant son Mac.",
+      {"type": "object",
+       "properties": {"nom": {"type": "string"}, "sites": {"type": "array", "items": {"type": "string"}},
+                      "identifiant": {"type": "string"}, "genre": {"type": "string"}, "remplacer": {"type": "boolean"}},
+       "required": ["nom", "sites"]})
+async def demander_secret(args: dict[str, Any]) -> dict[str, Any]:
+    nom = nom_valide(args.get("nom"))
+    if not nom:
+        return _erreur("`nom` : quelques mots simples (« mot de passe yahoo »), 40 caractères au plus.")
+    sites = sorted({d for s in (args.get("sites") or []) if (d := comptes.domaine(s)) and "." in d})[:3]
+    if not sites:
+        return _erreur("`sites` : le domaine exact où il servira (yahoo.com), pour qu'il ne soit collé que là.")
+    deja = fiche(nom)
+    if deja and args.get("remplacer") is not True:
+        return _erreur(f"« {nom} » est déjà dans son coffre ({deja.get('indice', '')}) : copier_secret pour t'en servir, "
+                       "ou remplacer=true s'il a changé.")
+    qui = comptes.identifiant_valide(args.get("identifiant"))
+    genre = args.get("genre") if args.get("genre") in GENRES else "mot de passe"
+    texte = (f"{config.PRENOM} a besoin de ton {nom}"
+             + (f" (compte {qui})" if qui else "") + f" pour se connecter à ta place sur {', '.join(sites).upper()}.\n\n"
+             f"Tape-le ici : il va droit dans ton Trousseau. {config.PRENOM} et Claude ne le voient jamais, et il ne "
+             f"sera collé que sur {', '.join(sites)}. Si ce site ne te dit rien, clique sur Annuler.")
+    valeur = await _fenetre(texte)
+    if not valeur:
+        return _erreur("Il n'a rien tapé (Annuler, ou la fenêtre est restée sans réponse) : rien n'est rangé. "
+                       "N'insiste pas, demande-lui s'il préfère se connecter lui-même.")
+    if len(valeur) > VALEUR_MAX or "\n" in valeur:
+        return _erreur("Ce qu'il a tapé ne ressemble pas à une donnée à ranger (trop long) : rien n'est rangé.")
+    if probleme := await enregistrer(nom, genre_de(valeur, genre), valeur,
+                                     sites + (deja.get("sites", []) if deja else [])):
+        return _erreur(f"Le Trousseau a refusé ({probleme}) : rien n'est rangé.")
+    return _texte(f"Rangé dans son coffre sous « {nom} » (sites : {', '.join(sites)}). Pour te connecter : clique dans "
+                  f"le champ mot de passe de la page, copier_secret (nom « {nom} », le domaine de la page), puis "
+                  "cmd+v. Ne lui redemande plus ce mot de passe.")
 
 
 @tool("lister_secrets", "Ce qu'il y a dans son coffre : le nom de chaque donnée sensible, son genre, un indice, et "
@@ -668,7 +721,7 @@ async def remplir_document(args: dict[str, Any]) -> dict[str, Any]:
                   "chaque valeur, c'est normal (elle y est bien).")
 
 
-OUTILS_COFFRE = [ranger_secret, lister_secrets, copier_secret, oublier_secret, remplir_document]
+OUTILS_COFFRE = [ranger_secret, demander_secret, lister_secrets, copier_secret, oublier_secret, remplir_document]
 
 CONSIGNE = """\
 - Ses données sensibles (IBAN, numéro de sécu, numéro fiscal, identifiants FranceConnect, impots.gouv, ameli,
@@ -682,7 +735,12 @@ CONSIGNE = """\
   Une donnée qui manque : cherche-la toi-même (ses fiches de paie, relevés, mails, documents) ; un IBAN ou un
   numéro de sécu que tu lis est rangé tout seul (« [🔒 iban trouvé] », lister_secrets dit d'où il vient : prends
   celui qui est à son nom ; la première fois, le gardien lui demande de le reconnaître). Seulement si tu ne la trouves nulle part : demande-lui de la copier (cmd+c), puis
-  ranger_secret ; ne la lui fais jamais dire ni écrire. Un numéro que tu lis en clair (numéro fiscal, Steuer-ID,
+  ranger_secret ; ne la lui fais jamais dire ni écrire.
+  Un mot de passe qui te manque pour te connecter à sa place (sa boîte Yahoo, un site) : demander_secret (une
+  fenêtre sur son Mac où il le tape une fois, toi tu ne le vois jamais), puis copier_secret et cmd+v. Ne lui dis
+  pas « connecte-toi toi-même » avant d'avoir essayé ça (s'il te parle depuis son téléphone, la fenêtre
+  ne s'ouvre pas : dis-lui que tu le feras quand il sera devant son Mac).
+  Un numéro que tu lis en clair (numéro fiscal, Steuer-ID,
   numéro client, numéro d'allocataire) : tu l'écris toi-même, dans un champ comme dans un document.
   Jamais dans un message, le corps d'un mail ni à voix haute ; s'il veut envoyer son IBAN à quelqu'un, mets-le
   dans un document (remplir_document) qu'il joint, ou dis-lui de le faire lui-même.

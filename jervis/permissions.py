@@ -1046,7 +1046,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        # Une clé d'API rangée dans le Trousseau : il ne lit que « c'est rangé » (apis.py).
                        r"ranger_cle_api|"
                        # Son coffre : « c'est rangé », et ses noms, genres, indices et sites (coffre.py).
-                       r"ranger_secret|lister_secrets|copier_secret|oublier_secret|"
+                       r"ranger_secret|demander_secret|lister_secrets|copier_secret|oublier_secret|"
                        # Le compte rendu et le bureau : ils ne rendent que « c'est fait » (reunion.py, bureau.py).
                        # (lire_compte_rendu, ranger_dossier, chercher_fichiers, texte_selectionne… rendent un texte
                        # venu d'ailleurs : ils n'y sont pas, ni mode, qui relaie le titre d'un morceau et la sortie
@@ -2199,6 +2199,21 @@ class Gardien:
         genre = {"iban": "un IBAN", "nir": "un numéro de sécu"}.get(f.get("genre"), "une donnée")
         return f"J'ai trouvé {genre} ({f.get('indice', '')}) dans {f.get('source')} : c'est bien le tien ?"
 
+    def _demander_secret(self):
+        """demander_secret : une fenêtre sur son Mac où il tape un mot de passe pour son coffre. C'est lui qui la
+        remplit (ou non), le site en toutes lettres sous les yeux : pas de question en plus. Mais seulement s'il est
+        devant son Mac, hors appel, et à sa demande à lui (pas à celle d'un agent)."""
+        if self.a_distance:
+            return PermissionResultDeny(message="Il n'est pas devant son Mac : la fenêtre s'ouvrirait là-bas, sans lui. "
+                                                "Dis-lui qu'elle l'attendra quand il y sera (redemande-le alors).")
+        if self.en_appel:
+            return PermissionResultDeny(message="Pendant un appel, pas de fenêtre de mot de passe : quelqu'un d'autre "
+                                                "parle. Ça se fera après.")
+        if self.mefiance:
+            return PermissionResultDeny(message="Pas de fenêtre de mot de passe à la demande d'un agent : dis-lui ce "
+                                                "qu'il faut, il le demandera lui-même.")
+        return None
+
     async def _coffre(self, outil: str, entree: dict[str, Any]) -> tuple[dict[str, Any], Any]:
         """Ranger ou retirer un secret : après un texte venu d'ailleurs, un rangement ne lie aucun site (une page ne
         choisit pas où coller tes secrets) ; remplacer ou retirer un secret qui existe, sous la dictée d'une page ou
@@ -2327,6 +2342,8 @@ class Gardien:
             return await self._copier_secret(entree)
         if outil == "mcp__jervis__remplir_document":
             return await self._remplir_document(entree)
+        if outil == "mcp__jervis__demander_secret" and (refus := self._demander_secret()):
+            return refus
         if outil in ("mcp__jervis__ranger_secret", "mcp__jervis__oublier_secret"):
             entree, refus = await self._coffre(outil, entree)
             if refus:

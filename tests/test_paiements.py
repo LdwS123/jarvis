@@ -212,6 +212,11 @@ verifier("consigne : faire connaître → règles du site, il dit qu'il est le c
          ("lister_publications" in c, "règles" in c, "créateur" in c, "Publie sans demander" in c),
          (True, True, True, True))
 verifier("consigne : pas de liens semés pour le référencement", "liens semés" in c, True)
+verifier("consigne : le code reçu, il le tape lui-même, sur le site qui l'a envoyé, jamais pour la banque",
+         ("c'est toi qui le tapes" in c, "site qui l'a\n     envoyé" in c, "Jamais un code\n     de sa banque" in c),
+         (True, True, True))
+verifier("consigne : une clé d'API d'un de ses sites à l'autre, par le presse-papiers, jamais recopiée",
+         ("clique « Copier » à côté de la clé" in c, "jamais lettre à lettre" in c), (True, True))
 verifier("consigne : aucun repère oublié", ("{payer}" in c, "{fiche}" in c), (False, False))
 verifier("outils : les trois nouveaux sont à lui", {"signaler_captcha", "noter_publication", "lister_publications"}
          <= {t.name for t in outils.OUTILS}, True)

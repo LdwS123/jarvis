@@ -858,6 +858,10 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    Messages, sur le Mac, et ne rend que le code. Pour ça : sur l'iPhone, Réglages → Apps → Messages → **Transfert
    de SMS** → ton Mac, et sur le Mac, **Accès complet au disque** pour Jervis (Réglages → Confidentialité et
    sécurité).
+   **Il le tape lui-même**, sans te le demander, mais seulement sur la page du site qui l'a envoyé (un code de
+   noreply@resend.com va sur resend.com) et jamais celui de ta banque ou d'un paiement. Pareil pour une clé
+   d'API à passer d'un de tes services à l'autre (Resend → Supabase) : « Copier » d'un côté, cmd+v de l'autre,
+   sans la recopier ailleurs.
 4. **Se connecter, il le fait seul** dès que sa tâche en a besoin, sans te demander (sauf pour payer). « Continuer avec Google » (ou Apple, GitHub, Microsoft…) d'abord : il choisit le
    compte déjà connecté dans ton Chrome, vérifie que la page est bien `accounts.google.com` (jamais une copie) et
    accorde l'accès que tu lui as demandé de donner (« connecte Oko à mon Gmail ») ; sans demande de ta part, seulement ton nom, ton mail et ta photo. Sinon le mot de passe qu'il a rangé dans
@@ -927,6 +931,12 @@ ton Trousseau macOS (`jervis-coffre`), et Claude ne lit que leur nom, « [🔒 i
   Une valeur rangée y devient son nom ; un IBAN, un numéro de sécu ou un numéro de carte inconnus (vérifiés par leur
   clé ou leur chiffre de contrôle : une date, un téléphone ou un numéro de commande passent) deviennent
   « [🔒 un IBAN] ».
+- **Un mot de passe pour qu'il se connecte à ta place** (ta boîte Yahoo, Resend…) : dis-lui « connecte-toi à
+  Yahoo ». S'il ne l'a pas, `demander_secret` ouvre sur ton Mac une fenêtre « Coffre de … » qui écrit en capitales
+  le site où il servira (« LOGIN.YAHOO.COM, YAHOO.COM ») ; tu le tapes une fois (masqué), il part dans ton
+  Trousseau, lié à ce site, et Claude ne le voit jamais. Ensuite il se connecte seul. Si le site affiché ne te dit
+  rien, clique sur Annuler : c'est peut-être une page piégée qui le lui a soufflé. Pas de fenêtre si tu lui parles
+  depuis ton téléphone, pendant un appel ou à la demande d'un de ses agents.
 - **Pour s'en servir**, il clique dans le champ, puis `copier_secret` met la valeur au presse-papiers (90 s au plus)
   et il colle. Le gardien vérifie d'abord le site : sans question seulement sur le site où tu l'as rangée (ou une de
   ses adresses, jamais plus large : « gouv.fr » ne vaut pas « impots.gouv.fr »), sa page ouverte dans son
@@ -1733,6 +1743,8 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_PAIEMENTS` | non | `oui` = il peut payer, après ton accord (montant et marchand) ; `non` = il s'arrête avant tout paiement et ses clics « Payer », « Acheter »… sont refusés. Un numéro de carte reste refusé dans ses outils dans les deux cas |
 | `JERVIS_COFFRE` | oui | `non` = plus de masquage : tes IBAN, numéros et secrets rangés partent tels quels chez Claude (voir « Son coffre ») |
 | `JERVIS_COFFRE_PAGE_S` | 600 | pendant combien de secondes la dernière page vue dans son navigateur sert à vérifier où il colle un secret |
+| `JERVIS_COFFRE_FENETRE_S` | 180 | combien de secondes la fenêtre où tu tapes un mot de passe pour son coffre reste ouverte |
+| `JERVIS_SAUVEGARDE_DEPOT` | jervis-sauvegarde | le dépôt GitHub privé de `outils/sauvegarder.command` (« nom » ou « compte/nom ») |
 | `JERVIS_COFFRE_TROUVES` | oui | `non` = un IBAN ou un numéro de sécu qu'il lit sans le connaître est seulement masqué, plus rangé tout seul (il te demandera de le copier) |
 | `JERVIS_COFFRE_TROUVES_MAX` | 20 | combien de données trouvées toutes seules il garde au plus dans son coffre |
 | `JERVIS_COFFRE_DOCUMENT_S` | 180 | le temps laissé au script de `remplir_document` avant qu'il soit arrêté |
@@ -1871,6 +1883,19 @@ Toute la suite d'un coup : `.venv/bin/python -m pytest` (chaque fichier tourne �
 
 Ce qu'il fait seul, ce qu'il te demande et ce qui est interdit se règle dans `jervis/permissions.py`.
 Ses outils maison (mémoire, écran, iMessage, Cursor, corbeille, autorisations…) sont dans `jervis/outils.py`.
+
+### Sauvegarder tes réglages (dépôt GitHub privé)
+
+`zsh outils/sauvegarder.command` (ou double-clic) range ses réglages dans un dépôt GitHub **privé** à toi
+(`jervis-sauvegarde`, créé la première fois ; il faut `gh auth login`), puis n'envoie que ce qui a changé. Y
+partent : tes réglages (langues, voix choisie, modes, rangement, autorisations, serveurs MCP), ce qu'il sait de toi
+(`memoire.md`, `lecons.md`, `lexique.md`, `objectifs.md`), sa voix apprise (`voix*.npy`, ton mot d'éveil
+entraîné), ses savoir-faire, ses programmes, la liste de ses comptes et de son coffre (les noms, jamais les
+valeurs) et son LaunchAgent. N'y vont jamais : tes mots de passe et les valeurs du coffre (ton Trousseau), les
+cookies de son navigateur, tes documents, vos conversations, son journal, les numéros de téléphone. Chaque fichier
+texte passe d'abord par le coffre (IBAN, numéro de sécu, carte, valeur rangée → « [🔒 …] ») ; un fichier où traîne
+une clé d'API ou un jeton reste sur le Mac, et il te dit lequel. Si le dépôt est public, il n'envoie rien. Pour
+tout remettre sur un Mac neuf : le `LISEZMOI.md` du dépôt.
 
 ## Vie privée
 

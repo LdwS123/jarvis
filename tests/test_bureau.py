@@ -437,7 +437,7 @@ verifier("admin : le script montre la commande et la raison, guillemets échapp�
 
 async def admin_outil() -> dict:
     sorties = iter([(0, "ok"), (1, "0:120: execution error: User canceled. (-128)"),
-                    (1, "0:120: execution error: launchctl: introuvable (1)")])
+                    (1, "0:120: execution error: launchctl: introuvable (1)"), (0, "ok")])
     vus: list[tuple] = []
 
     async def faux(*cmd, entree=None, delai=30):
@@ -447,7 +447,13 @@ async def admin_outil() -> dict:
     r = {"fait": texte(await bureau.commande_admin.handler({"commande": "pmset -g", "pourquoi": "voir"})),
          "annulé": texte(await bureau.commande_admin.handler({"commande": "pmset -g", "pourquoi": "voir"})),
          "échec": await bureau.commande_admin.handler({"commande": "launchctl x", "pourquoi": "voir"}),
-         "vide": await bureau.commande_admin.handler({"commande": " ", "pourquoi": "rien"})}
+         "vide": await bureau.commande_admin.handler({"commande": " ", "pourquoi": "rien"}),
+         # ce que la fenêtre de macOS montre doit être toute la commande : rien de caché, rien hors de la fenêtre
+         "cachés": [(await bureau.commande_admin.handler({"commande": c, "pourquoi": "voir"})).get("is_error")
+                    for c in ("pmset -g\rrm -rf /Library", "pmset -g\u202e", "pmset\u200b -g", "echo x\n" * 16,
+                              "echo " + "x" * 1500)],
+         "permis": texte(await bureau.commande_admin.handler({"commande": "cd /tmp &&\n\tpmset -g",
+                                                              "pourquoi": "voir"}))}
     config.ADMIN = False
     r["coupé"] = await bureau.commande_admin.handler({"commande": "pmset -g", "pourquoi": "voir"})
     config.ADMIN = True
@@ -458,13 +464,16 @@ async def admin_outil() -> dict:
 
 a = asyncio.run(admin_outil())
 verifier("admin : par osascript, avec le temps de taper le mot de passe",
-         a["lancés"], [("/usr/bin/osascript", "-e", max(30.0, config.ADMIN_DELAI_S))] * 3)
+         a["lancés"], [("/usr/bin/osascript", "-e", max(30.0, config.ADMIN_DELAI_S))] * 4)
 verifier("admin : fait", a["fait"], "Fait en administrateur.\nok")
 verifier("admin : tu as annulé la fenêtre", a["annulé"].startswith("Annulé"), True)
 verifier("admin : un échec, sans le code d'osascript", (a["échec"].get("is_error"), a["échec"]["content"][0]["text"]),
          (True, "La commande a échoué (en administrateur) :\nlaunchctl: introuvable"))
 verifier("admin : vide ou coupé, rien n'est lancé", (a["vide"].get("is_error"), a["coupé"].get("is_error"),
-                                                     len(a["lancés"])), (True, True, 3))
+                                                     len(a["lancés"])), (True, True, 4))
+verifier("admin : caractère caché, retour chariot, trop de lignes ou trop long → refusé, rien de lancé",
+         a["cachés"], [True] * 5)
+verifier("admin : retours à la ligne et tabulations permis", a["permis"], "Fait en administrateur.\nok")
 
 print(f"\n{'✅' if not echecs else '❌'} bureau : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)
