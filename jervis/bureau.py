@@ -655,6 +655,61 @@ async def sante_du_mac(_args: dict[str, Any]) -> dict[str, Any]:
     return _texte(bilan(await asyncio.to_thread(mesurer)))
 
 
+# --- Éteindre, redémarrer, mettre en veille -------------------------------------------------------------------
+# Sans sudo : macOS ferme les apps proprement (« Enregistrer ? ») et une app peut encore dire non. Veille, écran
+# noir et verrouillage partent tout de suite ; éteindre, redémarrer et fermer ta session te sont demandés
+# (permissions.ALIMENTATION_DEMANDEE, même en mode autonome), puis attendent ALIMENTATION_DELAI_S : « annule ».
+ALIMENTATION = {
+    "veille": ("pmset", "sleepnow"),
+    "ecran": ("pmset", "displaysleepnow"),
+    "verrouiller": 'tell application "System Events" to keystroke "q" using {control down, command down}',
+    "redemarrer": 'tell application "System Events" to restart',
+    "eteindre": 'tell application "System Events" to shut down',
+    "deconnecter": 'tell application "System Events" to log out',
+}
+_DIRE = {"veille": "Mise en veille.", "ecran": "Écran éteint.", "verrouiller": "Mac verrouillé.",
+         "redemarrer": "redémarre", "eteindre": "s'éteint", "deconnecter": "ferme ta session"}
+_EN_ATTENTE: dict[str, asyncio.Task] = {}  # l'arrêt programmé (un seul à la fois), le temps du délai
+
+
+async def _alimenter(action: str) -> tuple[int, str]:
+    geste = ALIMENTATION[action]
+    return await (_lancer(*geste) if isinstance(geste, tuple) else _applescript(geste))
+
+
+async def _plus_tard(action: str, delai: float) -> None:
+    await asyncio.sleep(delai)
+    _EN_ATTENTE.pop("arret", None)
+    await _alimenter(action)
+
+
+@tool("alimentation", "Le Mac lui-même : `action` = veille (le mettre en veille), ecran (éteindre l'écran), "
+      "verrouiller, redemarrer, eteindre, deconnecter (fermer la session), annuler (un arrêt programmé). Redémarrer, "
+      "éteindre et fermer la session lui sont demandés, puis partent après quelques secondes : dis-le-lui avant "
+      "(« Je redémarre dans 10 secondes, dis « annule » pour l'arrêter »). Jamais shutdown, reboot ni sudo par Bash.",
+      {"type": "object", "properties": {"action": {"type": "string", "enum": [*ALIMENTATION, "annuler"]}},
+       "required": ["action"]})
+async def alimentation(args: dict[str, Any]) -> dict[str, Any]:
+    action = str(args.get("action") or "")
+    if action == "annuler":
+        tache = _EN_ATTENTE.pop("arret", None)
+        if tache is None or tache.done():
+            return _texte("Rien n'était programmé.")
+        tache.cancel()
+        return _texte("Annulé : le Mac reste allumé.")
+    if action not in ALIMENTATION:
+        return _erreur("L'action : veille, ecran, verrouiller, redemarrer, eteindre, deconnecter ou annuler.")
+    if action in {"veille", "ecran", "verrouiller"}:
+        code, sortie = await _alimenter(action)
+        return _texte(_DIRE[action]) if code == 0 else _erreur(f"macOS a refusé ({sortie[:120]}).")
+    if (ancienne := _EN_ATTENTE.pop("arret", None)) is not None:
+        ancienne.cancel()  # le dernier demandé l'emporte
+    delai = max(0.0, config.ALIMENTATION_DELAI_S)
+    _EN_ATTENTE["arret"] = asyncio.create_task(_plus_tard(action, delai))
+    return _texte(f"Le Mac {_DIRE[action]} dans {delai:.0f} secondes (« annule » pour l'arrêter). Tes apps te "
+                  "demanderont d'enregistrer si besoin.")
+
+
 def surveiller_sante(annoncer: Callable[[str], None], arret: threading.Event | None = None) -> threading.Event:
     """Un fil qui mesure toutes les SANTE_INTERVALLE_MIN minutes et appelle `annoncer` pour chaque souci nouveau."""
     arret = arret or threading.Event()
@@ -778,4 +833,5 @@ async def ouvrir_fichier(args: dict[str, Any]) -> dict[str, Any]:
 
 
 OUTILS_BUREAU = [ranger_fenetres, mode, definir_mode, musique, texte_selectionne, ranger_dossier,
-                 noter_regle_rangement, annuler_rangement, sante_du_mac, chercher_fichiers, ouvrir_fichier]
+                 noter_regle_rangement, annuler_rangement, sante_du_mac, chercher_fichiers, ouvrir_fichier,
+                 alimentation]

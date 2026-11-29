@@ -156,7 +156,8 @@ def politique_autonome(outil: str, entree: dict[str, Any], apps_vues: Iterable[s
     decision = politique_confiance(outil, entree, apps_vues)
     if decision is not Decision.DEMANDER:
         return decision
-    if action in {"demander_accord", "attendre_validation"} or (config.PAIEMENTS and (ACTION_QUI_PAIE.search(action)
+    if action in {"demander_accord", "attendre_validation"} or (
+            action == "alimentation" and entree.get("action") in ALIMENTATION_DEMANDEE) or (config.PAIEMENTS and (ACTION_QUI_PAIE.search(action)
                                                              or ACTION_QUI_PAIE.search(str(entree.get("action", ""))))):
         return Decision.DEMANDER
     return Decision.OUI
@@ -391,6 +392,9 @@ DEV_EN_CAGE = {"lancer_tests", "serveur_de_dev", "lister_activite_github", "surv
 DEV_DEMANDE_APRES_DEHORS = {"liberer_port", "ouvrir_projet",
                             "processus"}  # (arrêter un processus de fond ; le lancer : Gardien._processus)
 DEV_A_CONFIRMER_PRUDENT = {"lancer_tests", "serveur_de_dev", "processus"}  # (en mode « toutes » seulement)
+# Le Mac lui-même (bureau.alimentation) : ce qui ferme tes apps se demande dans tous les modes, même autonome (tu peux
+# avoir un travail ouvert, un appel en cours) ; la veille, l'écran noir et le verrouillage se rattrapent d'un geste.
+ALIMENTATION_DEMANDEE = {"redemarrer", "eteindre", "deconnecter"}
 
 
 def chemins_a_jeter(entree: dict[str, Any]) -> list[str]:
@@ -408,6 +412,8 @@ def _maison(action: str, entree: dict[str, Any], a_confirmer: set[str]) -> Decis
         return Decision.DEMANDER
     if action == "repondeur" and entree.get("action") != "activer":
         return Decision.OUI
+    if action == "alimentation":  # veille, écran, verrou : tout de suite ; éteindre, redémarrer : toi d'abord
+        return Decision.DEMANDER if entree.get("action") in ALIMENTATION_DEMANDEE else Decision.OUI
     return Decision.DEMANDER if action in a_confirmer else Decision.OUI
 # Dans le navigateur : exécuter du code, envoyer un fichier, toucher aux cookies et sessions → il demande.
 # (Avant de payer, commander, envoyer… il doit aussi appeler demander_accord : voir brain.py.)
@@ -658,6 +664,11 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
     if outil in LECTURE_FICHIERS:
         return f"Je vais lire {Path(chemin_fichier(entree).split()[0]).name}, qui peut contenir des secrets. Je peux ?"
     action = nom_action(outil)
+    if action == "alimentation":
+        verbe = {"redemarrer": "redémarre le Mac", "eteindre": "éteins le Mac",
+                 "deconnecter": "ferme ta session"}.get(str(entree.get("action") or ""), "touche au Mac")
+        return (f"Je {verbe} dans {config.ALIMENTATION_DELAI_S:.0f} secondes : tes apps se ferment (elles te demanderont "
+                "d'enregistrer). Je peux ?")
     if action == "processus":  # (seul « arreter » passe par ici : lancer est demandé par Gardien._processus)
         return f"Je vais arrêter le processus de fond « {_processus_nom(entree)} ». Je peux ?"
     if action == "liberer_port":
@@ -840,9 +851,12 @@ def motif_interdit(outil: str, entree: dict[str, Any]) -> str:
     if outil != "Bash":
         return ""
     commande = str(entree.get("command", "")).strip()
+    if re.search(r"\b(shutdown|reboot)\b", commande) and not re.search(r"\b(sudo|rm\s+-rf|mkfs|diskutil)\b", commande):
+        return ("Pas de shutdown ni de reboot par une commande : utilise l'outil alimentation (redemarrer, eteindre, "
+                "deconnecter, veille), qui ferme les apps proprement et lui laisse dire « annule ».")
     if INTERDIT.search(commande):
-        return ("Le gardien interdit cette commande (sudo, rm -rf, formater un disque, éteindre ou redémarrer le "
-                "Mac). Ne la contourne pas : dis-lui en une phrase que tu ne peux pas le faire d'ici.")
+        return ("Le gardien interdit cette commande (sudo, rm -rf, formater un disque). Ne la contourne pas : "
+                "dis-lui en une phrase que tu ne peux pas le faire d'ici.")
     if SUPPRESSION_DIRECTE.search(commande):
         return ("Le gardien interdit de supprimer avec rm, rmdir, unlink ou find -delete. Utilise l'outil "
                 "mettre_a_la_corbeille avec les chemins complets : la corbeille se rattrape.")
@@ -993,7 +1007,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        # venu d'ailleurs : ils n'y sont pas, ni mode, qui relaie le titre d'un morceau et la sortie
                        # d'un raccourci.)
                        r"commencer_compte_rendu|finir_compte_rendu|definir_mode|ranger_fenetres|"
-                       r"noter_regle_rangement|annuler_rangement|ouvrir_fichier|"
+                       r"noter_regle_rangement|annuler_rangement|ouvrir_fichier|alimentation|"
                        # « C'est ouvert dans Cursor » : ouvrir_projet ne rend que l'app, ou le nom de tes dossiers.
                        r"ouvrir_projet|"
                        # Ses blocages et tes règles 📌 : ce qu'il a noté lui-même (plus bas).
@@ -1619,6 +1633,9 @@ def cible_de(outil: str, entree: dict[str, Any], apps_vues: Iterable[str] = ()) 
         return f"la conversation avec {nom} ({fil})" if nom else None
     if action == "repondeur":
         return None  # répondre seul à ta place : toujours ton oui, jamais une règle
+    if action == "alimentation":
+        geste = str(entree.get("action") or "")
+        return f"« {geste} » le Mac" if geste in ALIMENTATION_DEMANDEE else None
     if action in ENVOIS and str(entree.get("groupe") or "").strip():
         if any(str(entree.get(c) or "").strip() for c in _CHAMPS_CIBLE):
             return None  # un groupe et une personne à la fois : l'outil refuse, une règle n'a pas à le couvrir

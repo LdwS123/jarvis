@@ -28,6 +28,53 @@ corrections.
 > The full documentation is in French: [README.md](README.md) (your browser can translate it). The code is in
 > French too; the assistant itself answers in whatever language you speak to it.
 
+<p align="center"><img src="assets/tableau.png" alt="Steve's dashboard: the living ring in the middle with the clock and the STOP button, the Mac and its agents on the left, its systems and the conversation on the right, response times and Claude usage at the bottom" width="100%"></p>
+<p align="center"><sub>Its dashboard while it talks (the interface is in French; the data in the screenshot is made up).</sub></p>
+
+## Try saying
+
+> **"Steve, what's on my calendar this afternoon?"**: it reads your calendar and answers out loud.
+>
+> **"Summarize my new emails"**: three lines, most important first.
+>
+> **"Put Cursor on the left and Chrome on the right"**: done before it finishes the sentence.
+>
+> **"Compare three hosting providers for my project, and find me a train to Lyon on Friday"**: two background
+> agents run in parallel while you keep talking to it; it tells you when they're done.
+>
+> **"Run my project's tests"**: "214 tests, all green."
+>
+> **"Shut down the Mac"**: it asks first, waits 10 seconds, and "cancel" stops it.
+>
+> **"Stop."**: it goes quiet and drops what it was doing (or hit the big red button in the middle of the screen).
+
+<table>
+  <tr>
+    <td width="68%"><img src="assets/chat.png" alt="The full-screen chat: your whole history by day, where each message came from (voice or chat), suggested requests and the STOP button" width="100%"></td>
+    <td width="32%"><img src="assets/mobile.png" alt="The dashboard on a narrow screen: ring, STOP button and shortcuts first" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Type instead of talking: the whole history, by day, with STOP always there.</sub></td>
+    <td align="center"><sub>The same page on a narrow screen.</sub></td>
+  </tr>
+</table>
+
+## Why Steve
+
+| | A typical voice assistant | Steve |
+|---|---|---|
+| Acts in **any Mac app** (clicks, types, reads the screen) | a few built-in actions | ✅ |
+| Runs **several big tasks at once** in the background while you talk to it | ❌ | ✅ up to 5 agents |
+| Mail, calendar, Drive, browser, GitHub, your code | partly | ✅ |
+| **Learns from your corrections** and remembers them | ❌ | ✅ its notebook 📌 |
+| **Goes quiet during your calls** (Zoom, Meet, FaceTime…) | ❌ | ✅ |
+| Wake word, transcription and voice **on your Mac** | varies | ✅ your voice never leaves the Mac |
+| Shows **what it's doing, live**, with a STOP button | ❌ | ✅ |
+| Open, hackable, your own name for it ("Max" instead of "Steve") | ❌ | ✅ MIT license |
+
+And it stays under control: a guard checks every action (no `sudo`, no `rm -rf`, never a payment or a password),
+it asks before anything that can't be undone, and everything it does shows up on screen.
+
 ## What it does
 
 | | What it does | Where it runs |
@@ -121,6 +168,23 @@ Your voice never leaves the Mac: wake word, transcription, language detection an
 What you say (as text), and what it reads for you, goes to Claude so it can answer. See the French README for the
 full list, and [SECURITY.md](SECURITY.md) for its safety model (text from web pages, emails or other people is
 data, never an instruction; money is off by default; `sudo` and `rm` are always refused).
+
+## FAQ
+
+**How much does it cost?** Nothing beyond your Claude subscription (Pro or Max): no API key, no usage bill. The
+dashboard shows how much of your 5-hour window and your week you've used, and it warns you at 80 % and 95 %.
+
+**Does my voice go to the Internet?** No. Wake word, transcription, voice recognition and its own voice run on the
+Mac. Only the **text** of your request goes to Claude so it can think.
+
+**Does it work on an Intel Mac?** No: its local models (MLX) need Apple silicon (M1 or later).
+
+**Can I give it another name?** Yes: `JERVIS_PRENOM=Max`, or the settings page.
+
+**What if it does something stupid?** Say "stop" or press the red button: it goes quiet and drops what it's doing
+("and its agents" stops the background ones too). A guard checks every action: `sudo`, `rm -rf` and formatting a
+disk are refused, it never types a password, never pays (unless you turn that on), and it asks before anything
+that can't be undone (shutting down the Mac, sending something after reading a web page…).
 
 ## Contributing
 

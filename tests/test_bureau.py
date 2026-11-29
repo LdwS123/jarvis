@@ -299,6 +299,57 @@ verifier("ouvrir : jamais un script, ni hors de chez toi, ni un dossier caché",
          [r[k].get("is_error") for k in ("script", "dehors", "cache")], [True] * 3)
 verifier("ouvrir : un fichier absent", "n'existe pas" in texte(r["absent"]), True)
 
+
+# --- Le Mac lui-même : veille, écran, verrou tout de suite ; redémarrer après un délai qu'on peut annuler ----------
+async def alimentation() -> dict:
+    r: dict = {}
+    config.ALIMENTATION_DELAI_S = 0.2
+    lances.clear(), scripts.clear()
+    r["veille"] = texte(await bureau.alimentation.handler({"action": "veille"}))
+    r["verrou"] = texte(await bureau.alimentation.handler({"action": "verrouiller"}))
+    r["lances_veille"], r["scripts_verrou"] = list(lances), [s for s, _ in scripts]
+    scripts.clear()
+    r["annule_rien"] = texte(await bureau.alimentation.handler({"action": "annuler"}))
+    r["redemarrer"] = texte(await bureau.alimentation.handler({"action": "redemarrer"}))
+    r["annule"] = texte(await bureau.alimentation.handler({"action": "annuler"}))
+    await asyncio.sleep(0.4)
+    r["apres_annule"] = list(scripts)
+    r["eteindre"] = texte(await bureau.alimentation.handler({"action": "eteindre"}))
+    r["avant"] = list(scripts)
+    await asyncio.sleep(0.4)
+    r["apres"] = [s for s, _ in scripts]
+    r["inconnu"] = await bureau.alimentation.handler({"action": "formater"})
+    return r
+
+
+r = asyncio.run(alimentation())
+verifier("alimentation : la veille par pmset, tout de suite", (r["veille"], r["lances_veille"]),
+         ("Mise en veille.", [("pmset", "sleepnow")]))
+verifier("alimentation : verrouiller (ctrl+cmd+Q)", r["scripts_verrou"], [bureau.ALIMENTATION["verrouiller"]])
+verifier("alimentation : rien à annuler", r["annule_rien"], "Rien n'était programmé.")
+verifier("alimentation : redémarrer attend le délai, et « annule » l'arrête",
+         ("annule" in r["redemarrer"], r["annule"], r["apres_annule"]), (True, "Annulé : le Mac reste allumé.", []))
+verifier("alimentation : éteindre part après le délai, pas avant",
+         (r["avant"], r["apres"]), ([], [bureau.ALIMENTATION["eteindre"]]))
+verifier("alimentation : une action inconnue est refusée", r["inconnu"].get("is_error"), True)
+for mode in ("autonome", "confiance", "essentielles", "toutes"):
+    verifier(f"permissions ({mode}) : redémarrer, éteindre, fermer la session → il te demande",
+             [permissions.politique("mcp__jervis__alimentation", {"action": a}, mode=mode)
+              for a in ("redemarrer", "eteindre", "deconnecter")], [Decision.DEMANDER] * 3)
+    verifier(f"permissions ({mode}) : veille, écran, verrou → sans question",
+             [permissions.politique("mcp__jervis__alimentation", {"action": a}, mode=mode)
+              for a in ("veille", "ecran", "verrouiller", "annuler")], [Decision.OUI] * 4)
+verifier("permissions : la question dit ce qui se ferme",
+         permissions.decrire("mcp__jervis__alimentation", {"action": "redemarrer"}).startswith("Je redémarre le Mac dans"),
+         True)
+verifier("permissions : une règle 📌 vise ce geste-là", permissions.cible_de("mcp__jervis__alimentation",
+                                                                          {"action": "eteindre"}), "« eteindre » le Mac")
+verifier("permissions : shutdown par Bash reste refusé, et renvoie vers alimentation",
+         (permissions.politique("Bash", {"command": "shutdown -r now"}, mode="autonome"),
+          "alimentation" in permissions.motif_interdit("Bash", {"command": "shutdown -r now"}),
+          "alimentation" in permissions.motif_interdit("Bash", {"command": "sudo reboot"})),
+         (Decision.NON, True, False))
+
 # --- Permissions, consignes et branchement ------------------------------------------------------------------
 verifier("permissions : appliquer un rangement → il te demande",
          permissions._maison("ranger_dossier", {"dossier": "~/Downloads", "appliquer": True}, set()), Decision.DEMANDER)
@@ -315,7 +366,7 @@ verifier("outils : tous branchés", {t.name for t in bureau.OUTILS_BUREAU} <= no
 c = brain._consignes(ecran=False)
 verifier("consignes : il sait ranger d'abord en plan, et chercher puis ouvrir",
          all(m in c for m in ("ranger_dossier", "annuler_rangement", "chercher_fichiers", "ouvrir_fichier",
-                              "definir_mode", "sante_du_mac")), True)
+                              "definir_mode", "sante_du_mac", "alimentation")), True)
 
 print(f"\n{'✅' if not echecs else '❌'} bureau : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

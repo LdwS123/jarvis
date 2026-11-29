@@ -296,6 +296,14 @@ verifier("page : STOP, son petit frère dans le chat et celui du chat en grand",
          [m for m in ('id="b-stop"', 'id="stop-chat"', 'id="stop-salon"', 'id="b-stop-tout"', '"/stop/tout"')
           if m not in page], [])
 
+verifier("page : l'allumage et le radar s'effacent quand macOS réduit les animations",
+         [m for m in ("@keyframes entree", "@keyframes balayage", "body::after { display: none; }",
+                      "const eveil = calme ? 1", "if (!calme && conique)") if m not in page], [])
+verifier("page : un navigateur sans dégradé conique garde son anneau", 'typeof ctx.createConicGradient === "function"' in page,
+         True)
+verifier("README : ses captures sont dans le dépôt",
+         [n for n in ("tableau.png", "chat.png", "mobile.png") if not (Path(__file__).parents[1] / "assets" / n).is_file()], [])
+
 
 # --- 5 ter. STOP côté Steve : comme un « stop » tapé, sans bulle « toi » --------------------------------------------
 async def essai_stop(urgence):

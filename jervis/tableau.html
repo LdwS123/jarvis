@@ -403,7 +403,31 @@ body.occupe .ecrire .stop-chat { display: block; }
   .bas { display: flex; flex-direction: column; height: auto; gap: 26px; }
   .graphe { flex: none; height: 96px; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* --- L'allumage : à l'ouverture, les panneaux arrivent l'un après l'autre et un trait de lumière balaie l'écran. --- */
+.reglette, .scene > * > section, .faits, .coeur, .bas > section { animation: entree .8s cubic-bezier(.2, .7, .2, 1) both; }
+.reglette { animation-delay: .05s; }
+.scene > :first-child > section:nth-of-type(1), .faits { animation-delay: .25s; }
+.scene > :first-child > section:nth-of-type(2) { animation-delay: .35s; }
+.scene > :first-child > section:nth-of-type(3) { animation-delay: .45s; }
+.scene > :first-child > section:nth-of-type(4) { animation-delay: .55s; }
+.coeur { animation-name: eclosion; animation-duration: 1.1s; animation-delay: .1s; }
+.scene > :last-child > section:nth-of-type(1) { animation-delay: .3s; }
+.scene > :last-child > section:nth-of-type(2) { animation-delay: .4s; }
+.scene > :last-child > section:nth-of-type(3) { animation-delay: .5s; }
+.scene > :last-child > section:nth-of-type(4) { animation-delay: .6s; }
+.bas > section:nth-of-type(1) { animation-delay: .7s; }
+.bas > section:nth-of-type(2) { animation-delay: .8s; }
+.bas > section:nth-of-type(3) { animation-delay: .9s; }
+@keyframes entree { 0% { opacity: 0; transform: translateY(10px); filter: blur(3px); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes eclosion { 0% { opacity: 0; transform: scale(.94); } 100% { opacity: 1; transform: none; } }
+body::after {
+  content: ""; position: fixed; left: 0; right: 0; top: 0; height: 2px; z-index: 5; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(111, 224, 255, .85) 30%, #fff 50%, rgba(111, 224, 255, .85) 70%, transparent);
+  box-shadow: 0 0 18px 4px rgba(111, 224, 255, .45);
+  animation: balayage 1.4s cubic-bezier(.4, 0, .2, 1) .15s both;
+}
+@keyframes balayage { 0% { opacity: 0; transform: translateY(0); } 12% { opacity: 1; } 85% { opacity: .9; } 100% { opacity: 0; transform: translateY(100vh); } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } body::after { display: none; } }
 </style>
 </head>
 <body data-etat="demarre">
@@ -1280,12 +1304,16 @@ function rayon(angle, de, a, epaisseur, teinte) {
   ctx.lineWidth = epaisseur; ctx.strokeStyle = teinte; ctx.stroke();
 }
 
-let avant = 0;
+let avant = 0, debut = null, balai = 0;
+const conique = typeof ctx.createConicGradient === "function";
 function dessiner(t) {
   requestAnimationFrame(dessiner);
   if (t - avant < 32 || !cote) return;          // 30 images par seconde suffisent, et laissent le Mac à sa voix
   const dt = Math.min(.1, (t - avant) / 1000); avant = t;
   const e = ETATS[etat], R = cote / 2 - 4, HAUT = -Math.PI / 2, TOUR_COMPLET = 2 * Math.PI;
+  // L'allumage : la première seconde et demie, le cadran s'allume trait par trait et les arcs se déploient.
+  debut ??= t;
+  const eveil = calme ? 1 : 1 - Math.pow(1 - Math.min(1, (t - debut) / 1600), 3);
   for (let i = 0; i < 3; i++) couleur[i] += (e.couleur[i] - couleur[i]) * .12;
   if (!calme) phase += e.vitesse * dt;
   const [voix, micro] = histoire[0] || [0, 0];
@@ -1299,9 +1327,28 @@ function dessiner(t) {
   halo.addColorStop(0, rgba(couleur, .1 + .3 * niveau)); halo.addColorStop(1, rgba(couleur, 0));
   ctx.fillStyle = halo; ctx.fillRect(0, 0, cote, cote);
 
+  // Le balayage d'un radar : un pinceau de lumière fait le tour, plus vite quand il travaille.
+  if (!calme && conique) {
+    balai += dt * (.75 + (etat === "reflechit" ? 1.6 : etat === "parle" ? .6 : 0));
+    const pinceau = ctx.createConicGradient(balai, cote / 2, cote / 2);
+    pinceau.addColorStop(0, rgba(couleur, 0)); pinceau.addColorStop(.82, rgba(couleur, 0));
+    pinceau.addColorStop(.995, rgba(couleur, .13 * eveil)); pinceau.addColorStop(1, rgba(couleur, 0));
+    ctx.fillStyle = pinceau;
+    ctx.beginPath(); ctx.arc(cote / 2, cote / 2, R * .9, 0, TOUR_COMPLET); ctx.fill();
+    rayon(balai, R * .2, R * .9, 1, rgba(couleur, .35 * eveil));
+  }
+  if (eveil < 1) arc(R * (.25 + .75 * eveil), 0, TOUR_COMPLET, 2, rgba(C.glace, .7 * (1 - eveil)));   // l'onde du démarrage
+
+  // L'orbite : trois segments qui tournent lentement entre le cadran et l'anneau, un point au bout de l'un d'eux.
+  const orbite = calme ? 0 : t / 1000 * -.12;
+  for (let i = 0; i < 3; i++) arc(R * .925, orbite + i * TOUR_COMPLET / 3, orbite + i * TOUR_COMPLET / 3 + 1.6 * eveil, 1, rgba(C.trait, .55));
+  const bout = orbite + 1.6 * eveil, m = cote / 2;
+  ctx.beginPath(); ctx.arc(m + Math.cos(bout) * R * .925, m + Math.sin(bout) * R * .925, 2.2, 0, TOUR_COMPLET);
+  ctx.fillStyle = rgba(C.glace, .9 * eveil); ctx.fill();
+
   // Le cadran : 60 traits, la seconde en cours allumée, les précédentes en traîne.
   const d = new Date(), seconde = d.getSeconds() + d.getMilliseconds() / 1000;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < Math.ceil(60 * eveil); i++) {
     const age = (seconde - i + 60) % 60, cinq = i % 5 === 0;
     const traine = Math.max(0, 1 - age / 10);
     const teinte = age < 1 ? rgba(C.glace, 1) : rgba(traine > 0 ? C.cyan : C.trait, (cinq ? .6 : .32) + .5 * traine);
@@ -1320,12 +1367,12 @@ function dessiner(t) {
 
   // Les trois arcs : leur vitesse et leur couleur disent ce qu'il fait.
   ctx.shadowColor = rgba(couleur, .8); ctx.shadowBlur = 10;
-  for (let i = 0; i < 3; i++) arc(R * .58, phase + i * TOUR_COMPLET / 3, phase + i * TOUR_COMPLET / 3 + 1.5, 2.5, rgba(couleur, .9));
+  for (let i = 0; i < 3; i++) arc(R * .58, phase + i * TOUR_COMPLET / 3, phase + i * TOUR_COMPLET / 3 + 1.5 * eveil, 2.5, rgba(couleur, .9));
   ctx.shadowBlur = 0;
   ctx.lineCap = "butt";
   for (let i = 0; i < 36; i++) arc(R * .52, -phase * .6 + i * TOUR_COMPLET / 36, -phase * .6 + i * TOUR_COMPLET / 36 + .1, 5, rgba(couleur, i % 3 ? .22 : .5));
   ctx.lineCap = "round";
-  for (let i = 0; i < 2; i++) arc(R * .455, phase * 1.7 + i * Math.PI, phase * 1.7 + i * Math.PI + 2.3, 1.2, rgba(couleur, .6));
+  for (let i = 0; i < 2; i++) arc(R * .455, phase * 1.7 + i * Math.PI, phase * 1.7 + i * Math.PI + 2.3 * eveil, 1.2, rgba(couleur, .6));
   if (etat === "reflechit" && !calme) {   // une comète : il cherche
     for (let i = 0; i < 14; i++) arc(R * .58, phase * 2.4 - i * .07, phase * 2.4 - i * .07 + .08, 3.5, rgba(C.glace, .9 * (1 - i / 14)));
   }

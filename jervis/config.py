@@ -649,5 +649,8 @@ SANTE_CPU_MAX = float(_env("SANTE_CPU_MAX", "90"))   # une app à plus de 90 % d
 
 # --- Recherche dans tes fichiers, messages vocaux, règles -----------------------
 RECHERCHE_MAX = int(_env("RECHERCHE_MAX", "15"))      # résultats de chercher_fichiers
+# Éteindre, redémarrer, fermer ta session (outil alimentation) : après ton oui, il attend encore ce délai, le temps
+# de te le dire et que tu puisses dire « annule ». Tes apps te demandent d'enregistrer, comme d'habitude.
+ALIMENTATION_DELAI_S = float(_env("ALIMENTATION_DELAI_S", "10"))
 VOCAL_MAX_S = float(_env("VOCAL_MAX_S", "300"))       # un message vocal iPhone plus long : coupé à 5 min
 LECONS_PERMANENTES_MAX = int(_env("LECONS_PERMANENTES_MAX", "40"))  # tes règles « pour toujours » (📌)

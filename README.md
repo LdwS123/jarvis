@@ -15,8 +15,67 @@
   <a href="https://github.com/LdwS123/jarvis/stargazers"><img alt="Étoiles GitHub" src="https://img.shields.io/github/stars/LdwS123/jarvis?style=social"></a>
 </p>
 
+<h3 align="center">Un assistant vocal qui agit vraiment sur ton Mac.<br>Tu lui parles, il le fait.</h3>
+
+<p align="center">
+  <a href="#installer-depuis-github"><b>Installer</b></a> ·
+  <a href="#essaie-de-lui-dire">Exemples</a> ·
+  <a href="#pourquoi-steve">Pourquoi Steve</a> ·
+  <a href="#son-tableau-de-bord">Tableau de bord</a> ·
+  <a href="#ce-quil-sait-faire-en-plus">Tout ce qu'il sait faire</a> ·
+  <a href="#vie-privée">Vie privée</a> ·
+  <a href="#questions-fréquentes">FAQ</a>
+</p>
+
+<p align="center"><img src="assets/tableau.png" alt="Le tableau de bord de Steve : l'anneau vivant au centre avec l'heure et le bouton STOP, le Mac et ses agents à gauche, ses systèmes et la conversation à droite, ses temps de réponse et son usage de Claude en bas" width="100%"></p>
+<p align="center"><sub>Son tableau de bord, pendant qu'il parle. Les données de la capture sont inventées.</sub></p>
+
 Le projet s'appelle Jarvis ; l'assistant, lui, s'appelle **Steve** (c'est le mot qui le réveille).
 Le code vit dans le paquet Python `jervis`.
+
+## Essaie de lui dire
+
+> **« Steve, qu'est-ce que j'ai cet après-midi ? »** : il lit ton agenda et te répond à voix haute.
+>
+> **« Résume mes nouveaux mails »** : trois lignes, l'important en premier.
+>
+> **« Mets Cursor à gauche et Chrome à droite »** : c'est fait avant la fin de sa phrase.
+>
+> **« Compare trois hébergeurs pour mon projet, et trouve-moi un train pour Lyon vendredi »** : deux agents de fond
+> partent en parallèle, tu continues à lui parler, il te prévient quand c'est prêt.
+>
+> **« Lance les tests de mon projet »** : « 214 tests, tous verts. »
+>
+> **« Éteins le Mac »** : il te demande d'abord, attend 10 secondes, et « annule » l'arrête.
+>
+> **« Stop. »** : il se tait et lâche ce qu'il faisait (ou le gros bouton rouge, au centre de l'écran).
+
+<table>
+  <tr>
+    <td width="68%"><img src="assets/chat.png" alt="Le chat en grand : l'historique de vos échanges par jour, d'où venait chaque message (voix ou chat), des idées de demandes et le bouton STOP" width="100%"></td>
+    <td width="32%"><img src="assets/mobile.png" alt="Le tableau de bord sur un écran étroit : l'anneau, le bouton STOP et les raccourcis en premier" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Écris-lui au lieu de parler : tout l'historique, par jour, et le STOP toujours là.</sub></td>
+    <td align="center"><sub>La même page sur un écran étroit.</sub></td>
+  </tr>
+</table>
+
+## Pourquoi Steve
+
+| | Un assistant vocal classique | Steve |
+|---|---|---|
+| Agir dans **n'importe quelle app** du Mac (cliquer, taper, lire l'écran) | quelques gestes prévus | ✅ |
+| Faire **plusieurs grosses tâches à la fois**, en arrière-plan, pendant que tu lui parles | ❌ | ✅ jusqu'à 5 agents |
+| Mails, agenda, Drive, navigateur, GitHub, ton code | en partie | ✅ |
+| **Apprendre de tes corrections** et s'en souvenir | ❌ | ✅ son carnet 📌 |
+| **Se taire pendant tes appels** (Zoom, Meet, FaceTime…) | ❌ | ✅ |
+| Mot d'éveil, transcription et voix **sur ton Mac** | variable | ✅ ta voix ne sort jamais du Mac |
+| Te montrer **ce qu'il fait, en direct**, avec un bouton STOP | ❌ | ✅ |
+| Ouvert, modifiable, à ton nom (« Max » au lieu de « Steve ») | ❌ | ✅ licence MIT |
+
+Et il reste sous contrôle : un gardien filtre chacun de ses gestes (pas de `sudo`, pas de `rm -rf`, jamais de
+paiement ni de mot de passe), il te demande avant ce qui ne se rattrape pas, et tout ce qu'il fait s'affiche.
 
 **En un coup d'œil :** assistant vocal français toujours à l'écoute (mot d'éveil, transcription et voix locales sur puce Apple), qui agit sur le Mac, le navigateur, le mail et l'agenda, lance plusieurs agents de fond en parallèle et les montre sur un tableau de bord. Mots-clés : assistant vocal, voice assistant, wake word, agent IA, multi-agents, Claude Agent SDK, MLX, macOS, français.
 
@@ -1164,6 +1223,8 @@ retrouve.
 | « Non, les factures vont dans Documents/Factures » | il retient la règle de rangement pour toujours (`rangement.json`) |
 | « Annule le rangement » | tout revient à sa place, les dossiers créés vides sont retirés |
 | « Comment va le Mac ? » | disque, batterie, mémoire, ce qui travaille le plus (`sante_du_mac`) |
+| « Mets le Mac en veille », « éteins l'écran », « verrouille » | tout de suite (`alimentation`) |
+| « Redémarre le Mac », « éteins-le », « ferme ma session » | il te le demande, puis attend 10 s : « annule » l'arrête. Les apps se ferment proprement, sans `sudo` (`alimentation`) |
 | (tout seul) | il te **prévient** quand le disque passe sous 15 Go, la batterie sous 10 %, ou qu'une app mange le processeur depuis 10 min, une fois par jour et par souci |
 | « Retrouve le PDF du devis de mars » | il cherche **dans le contenu** de tes fichiers avec Spotlight, en local (`chercher_fichiers`), puis l'ouvre si tu veux (`ouvrir_fichier`) |
 
@@ -1337,10 +1398,11 @@ chaque fois. Si tu veux qu'il te redemande, choisis un mode plus prudent (tablea
 | L'argent | `demander_accord` avec le montant et le marchand, et seulement si tu as mis `JERVIS_PAIEMENTS=oui` ; sinon il ne paie jamais (voir « Payer : coupé par défaut ») |
 | Juste après un texte venu d'ailleurs (une page, un mail, la sortie d'une commande) : un script qui pilote une app, un fichier qui se lance tout seul, arrêter un programme, ouvrir un projet, écouter une réunion, un numéro lu dans ce texte | ce texte a pu le lui dicter. Ses commandes tournent alors dans une cage. `JERVIS_MEFIANCE=non` enlève ces questions et la cage (voir plus bas) |
 | Un numéro d'urgence | un appel ne se rattrape pas |
+| Éteindre, redémarrer le Mac, fermer ta session (outil `alimentation`) | tes apps se ferment. Après ton oui, il attend encore `JERVIS_ALIMENTATION_DELAI_S` secondes (10) : « annule » l'arrête. La veille, l'écran noir et le verrouillage, eux, partent tout de suite |
 
 | Ce qui est refusé d'office, sans question | Pourquoi |
 |---|---|
-| `sudo`, `rm` direct, formater un disque, éteindre ou redémarrer le Mac | irréversible : il passe par la corbeille, qui se rattrape |
+| `sudo`, `rm` direct, formater un disque, `shutdown`/`reboot` par une commande | irréversible : il passe par la corbeille, qui se rattrape, et par `alimentation` pour éteindre (les apps se ferment proprement) |
 | Un numéro de carte dans ses outils, un clic sur « Payer »… quand les paiements sont coupés | voir « Payer » |
 
 **Tout ce qu'un humain fait sur le Mac** lui est ouvert : cliquer, taper, glisser-déposer, sélectionner du texte,
@@ -1415,6 +1477,10 @@ Il les retrouve par leur nom.
 
 Un écran façon hologramme, dans une fenêtre à part : clique sur son icône dans la barre des menus →
 « Tableau de bord », ou dis « Steve, affiche ton tableau de bord ».
+
+À l'ouverture, il s'allume : un trait de lumière balaie l'écran, les panneaux arrivent l'un après l'autre, le
+cadran de l'anneau s'allume trait par trait et un balayage de radar fait le tour de l'anneau (plus vite quand il
+réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche d'un coup, sans mouvement.
 
 - **Au centre** : un anneau qui vit avec lui (en veille, il t'écoute, il réfléchit, il parle) et qui bouge avec
   sa voix et la tienne, l'heure et le calendrier du mois.
@@ -1810,6 +1876,34 @@ Ses outils maison (mémoire, écran, iMessage, Cursor, corbeille, autorisations�
   (sa voix locale ne parle que français) ; `JERVIS_VOIX_NEURONALE=non` les lit avec les voix du Mac à la place.
 - La page Réglages tourne sur ce Mac (127.0.0.1, avec un jeton). Elle lit l'état de ton compte Claude par
   `claude auth status` et n'en garde que « connecté » et le type d'abonnement : ni ton adresse, ni ton organisation.
+
+## Questions fréquentes
+
+**Combien ça coûte ?** Rien de plus que ton abonnement Claude (Pro ou Max) : pas de clé API, pas de facture à
+l'usage. Son tableau de bord te montre la part utilisée de ta fenêtre de 5 heures et de ta semaine, et il te
+prévient à 80 % puis 95 %.
+
+**Ma voix part-elle sur Internet ?** Non. Le mot d'éveil, la transcription, la reconnaissance de ta voix et sa
+voix à lui tournent sur le Mac. Seul le **texte** de ta demande part chez Claude, pour qu'il réfléchisse (le
+détail : [Vie privée](#vie-privée)).
+
+**Ça marche sur un Mac Intel ?** Non : ses modèles locaux (MLX) demandent une puce Apple (M1 ou plus récent).
+
+**Je peux l'appeler autrement ?** Oui : `JERVIS_PRENOM=Max`, ou la page Réglages. Il répond à ce nom et se
+présente avec.
+
+**Et s'il fait une bêtise ?** Dis « stop » ou appuie sur le bouton rouge : il se tait et lâche ce qu'il fait (« et
+ses agents » arrête aussi ceux de fond). Un gardien filtre chacun de ses gestes : `sudo`, `rm -rf` et formater un
+disque sont refusés, il ne tape jamais un mot de passe, ne paie jamais (sauf si tu l'ouvres), et il te demande
+avant ce qui ne se rattrape pas (éteindre le Mac, envoyer au nom de quelqu'un après avoir lu une page…). Tout est
+réglable : voir [Ce qu'il te demande encore](#ce-quil-te-demande-encore).
+
+**Il parle d'autres langues ?** Oui : français par défaut, et anglais, chinois, géorgien et une vingtaine
+d'autres (voir [Ses langues](#ses-langues-中文-english-ქართული)).
+
+**Il m'écoute tout le temps ?** Le micro tourne, mais ce qu'il entend reste sur le Mac et il n'en fait rien tant
+qu'il n'entend pas son nom (sauf un compte rendu de réunion que tu lui demandes, ou screenpipe si tu l'as branché).
+« Couper le micro » (tableau de bord ou barre des menus) le rend sourd jusqu'à ce que tu le rallumes.
 
 ## Contribuer
 
