@@ -420,9 +420,14 @@ async def gestes_whatsapp() -> dict:
     reponse["oui"] = True
     g.nouvelle_demande()
     await g("WebFetch", {"url": "https://exemple.fr"}, None)  # une page lue
-    o["après une page"] = (await g("mcp__mac__click", {"query": "Infos du groupe"}, None)).message
+    avant = len(questions)
+    o["après une page"] = nom(await g("mcp__mac__click", {"query": "Infos du groupe"}, None))
+    o["après une page : la question"] = questions[avant:]
+    reponse["oui"] = False
     g.nouvelle_demande()
     o["demande suivante, même conversation"] = nom(await g("mcp__mac__click", {"query": "Infos"}, None))
+    o["demande suivante : sa question"] = questions[-1].startswith("J'ai lu autre chose que WhatsApp")
+    reponse["oui"] = True
     g.conversation_neuve()
     g.nouvelle_demande()
     o["conversation neuve"] = nom(await g("mcp__mac__click", {"query": "Infos"}, None))
@@ -461,9 +466,14 @@ verifier("Messages : toujours fermé", w["messages"].startswith("Pas de Messages
 verifier("WhatsApp : aucun refus d'office ne pose de question", w["questions ensuite"], 1)
 verifier("WhatsApp : ton non vaut pour toute la demande (une seule question)",
          (w["non"], w["questions après non"]), (["PermissionResultDeny"] * 2, 3))  # (+1 : la demande sans frappe)
-verifier("WhatsApp : après une page lue, refusé sans question",
-         w["après une page"].startswith("Pas de gestes dans WhatsApp dans une conversation où tu as lu"), True)
-verifier("WhatsApp : … et pour toute la conversation", w["demande suivante, même conversation"], "PermissionResultDeny")
+verifier("WhatsApp : après une page lue, une question qui le dit (plus de refus d'office), et ton oui passe",
+         (w["après une page"], w["après une page : la question"]),
+         ("PermissionResultAllow",
+          ["J'ai lu autre chose que WhatsApp dans cette conversation (une page, un mail). Je prends quand même la "
+           "main sur WhatsApp à l'écran (cliquer, chercher, taper, sans rien envoyer). Je peux ?"]))
+verifier("WhatsApp : … reposée à la demande suivante de la conversation, et ton non refuse",
+         (w["demande suivante, même conversation"], w["demande suivante : sa question"]),
+         ("PermissionResultDeny", True))
 verifier("WhatsApp : une conversation neuve le rouvre (avec ton oui)", w["conversation neuve"], "PermissionResultAllow")
 verifier("WhatsApp : pendant un appel ou pour un agent, refusé",
          (w["pendant un appel"], w["un agent"]), ("PermissionResultDeny", "PermissionResultDeny"))

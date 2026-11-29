@@ -21,3 +21,6 @@ cryptography==50.0.2
 rumps==0.4.0
 # Le graphe de ce qu’il sait (facultatif : sans lui, memoire.md suffit). Empreintes : ollama pull embeddinggemma
 graphiti-core[falkordblite]==0.32.1
+# Lire un PDF, un Word, un Excel ou un PowerPoint en texte, tout en local (lire_document ; facultatif : sans lui,
+# pdftotext et textutil de macOS)
+markitdown[pdf,docx,xlsx,pptx]==0.1.9

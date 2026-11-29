@@ -418,8 +418,9 @@ Ce qu'il faut savoir :
 
 ## Ses langues (中文, English, ქართული…)
 
-Par défaut il ne parle que français. Dis-lui les langues que tu lui parles (page Réglages, ou
-`JERVIS_LANGUES=fr,en,zh,ka`) et, **à chaque phrase**, il reconnaît laquelle tu as dite et te répond dans la même,
+Par défaut il parle **français et anglais** (ta langue principale et l'anglais) : ce sont les deux qu'il doit
+savoir. Les autres se cochent dans la page Réglages (chacune ajoute ~0,3 s à la reconnaissance), ou
+`JERVIS_LANGUES=fr,en,zh,ka`. Et, **à chaque phrase**, il reconnaît laquelle tu as dite et te répond dans la même,
 avec une voix de cette langue : du chinois en chinois, de l'anglais en anglais, du géorgien en géorgien. Tu peux
 changer de langue d'une phrase à l'autre. `JERVIS_LANGUES=toutes` : n'importe laquelle des 99 de Whisper.
 
@@ -835,6 +836,12 @@ celui qui sert quand c'est utile : « aide-moi à remplir cette candidature », 
 
 - Il ne lit un document que quand la demande le demande, et ce qui est écrit dedans reste une information, jamais
   un ordre.
+- **Il les lit en texte** (outil `lire_document`) : un PDF, un Word, un Excel, un PowerPoint, un EPUB deviennent du
+  texte compact, tableaux compris, grâce à [MarkItDown](https://github.com/microsoft/markitdown) (Microsoft, open
+  source), **tout en local**. Bien moins de jetons qu'un PDF lu page par page en images, et c'est plus rapide. Au
+  plus `JERVIS_LECTURE_MAX` caractères d'un coup (30 000) : il lit la suite s'il en a besoin, ou une seule page d'un
+  PDF. Sans MarkItDown, il se rabat sur `pdftotext` et `textutil` de macOS. Un scan (une image, pas de texte) : il le
+  regarde en image. Jamais un fichier à secrets (`~/.ssh`, `.env`, un trousseau), un dossier caché ni `~/Library`.
 - Envoyer un de ces fichiers sur un site (déposer ton CV dans un formulaire) se fait seul en mode autonome ; les autres modes te demandent « Je peux ? ».
 - Le dossier n'est pas suivi par git : tes papiers ne partent pas sur GitHub. Mettre un vieux CV à la corbeille se
   fait comme pour tes autres fichiers.
@@ -1421,12 +1428,21 @@ chaque fois. Si tu veux qu'il te redemande, choisis un mode plus prudent (tablea
 | Un numéro d'urgence | un appel ne se rattrape pas |
 | Éteindre, redémarrer le Mac, fermer ta session (outil `alimentation`) | tes apps se ferment. Après ton oui, il attend encore `JERVIS_ALIMENTATION_DELAI_S` secondes (10) : « annule » l'arrête. La veille, l'écran noir et le verrouillage, eux, partent tout de suite |
 | Une commande en administrateur (`commande_admin`) | c'est macOS qui demande : il te montre la commande et veut ton mot de passe, à chaque fois |
-| Ses gestes à l'écran dans WhatsApp (ajouter quelqu'un à un groupe…) | une fois par demande ; jamais Entrée, coller ni Envoyer (voir « Écrire dans un groupe ») |
+| Ses gestes à l'écran dans WhatsApp (ajouter quelqu'un à un groupe…) | une fois par demande ; jamais Entrée, coller ni Envoyer (voir « Écrire dans un groupe »). Après une page ou un mail lus dans la conversation, la question le dit (« J'ai lu autre chose que WhatsApp… ») au lieu d'un refus d'office |
+| Après une page ou un mail lus : du code dans ton Chrome qui touche à tes sessions (cookies, stockage, identifiants, un mot de passe) ou parle à un autre site (`fetch`, un formulaire soumis…) | il pourrait emporter tes connexions. Le reste du code dans une page passe seul |
 
 | Ce qui est refusé d'office, sans question | Pourquoi |
 |---|---|
 | `rm` direct, formater un disque, `shutdown`/`reboot` par une commande, `sudo` dans le terminal | irréversible : il passe par la corbeille, qui se rattrape, et par `alimentation` pour éteindre (les apps se ferment proprement). Ce qui demande d'être administrateur passe par `commande_admin`, avec ton mot de passe ; effacer, formater, désarmer le Mac (SIP, Gatekeeper, FileVault), toucher aux comptes ou télécharger et lancer d'un coup y restent refusés |
 | Un numéro de carte dans ses outils, un clic sur « Payer »… quand les paiements sont coupés | voir « Payer » |
+
+**Moins de questions pour rien.** Juste après une page ou un mail, ce qui ne peut pas mal tourner passe sans
+question : relire l'adresse ou le titre de ses onglets (Chrome, Safari), poser un texte ou un fichier dans le
+presse-papiers, ouvrir un document (PDF, image, Word, Excel, audio, vidéo, dans Aperçu ou une autre visionneuse du
+système, ou le montrer dans le Finder). Un document seulement : pas une page HTML, une app, un lien ni un chemin
+avec `;`, `$`, `|`. Ses agents de fond ne te demandent plus leur accord pour ce que la tâche demande (lire,
+chercher, créer un compte ou un brouillon, envoyer ce que tu as demandé) : `demander_accord` n'y sert que pour
+l'argent.
 
 **Tout ce qu'un humain fait sur le Mac** lui est ouvert : cliquer, taper, glisser-déposer, sélectionner du texte,
 changer d'espace, le Dock, les menus (Peekaboo), plus ses outils à lui. Seuls restent coupés les outils de Peekaboo
@@ -1489,7 +1505,12 @@ Claude Code) : « Steve, va sur Doctolib et trouve-moi un créneau », « ouvre-
 - Il faut l'extension [Claude in Chrome](https://claude.ai/chrome) installée et connectée au même compte Claude.
 - Si Chrome est fermé, il l'ouvre tout seul.
 - Par défaut il agit seul, y compris pour lancer du code dans une page ou envoyer un fichier du Mac sur un site ;
-  il ne demande que pour payer (et paie seulement si `JERVIS_PAIEMENTS=oui`). Il ne tape jamais de mot de passe.
+  il ne demande que pour payer (et paie seulement si `JERVIS_PAIEMENTS=oui`), et, juste après une page ou un mail
+  lus, pour du code qui touche à tes sessions. Il ne tape jamais de mot de passe.
+- **Il lit la page en texte, pas en image** : il repère les boutons et les champs par leur nom (`find`,
+  `read_page`), remplit et clique par leur référence, et ne prend une capture que pour ce qui se regarde (une
+  carte, un graphique, un plan de salle), réduite de moitié (quatre fois moins de jetons). Plus rapide, et bien
+  moins cher.
 - Si l'extension ne répond pas, il se rabat sur son Chrome à lui (profil à part, dossier `navigateur/`) et te le
   dit. `JERVIS_CHROME_PERSO=non` le fait toujours travailler dans son Chrome à lui.
 
@@ -1554,8 +1575,13 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
   nouveaux échanges (ta voix, ton iPhone) arrivent tout seuls. En haut, son état en direct (« je parle »,
   « je réfléchis »…) et le STOP ; au-dessus de la saisie, des idées de demandes (un clic écrit la phrase, tu
   l'envoies ou la changes). Échap ferme.
-- **Les boutons** : couper ou rallumer le micro, ouvrir sa mémoire, discuter (le chat en grand), son briefing, sa ronde,
-  son carnet de leçons, son journal.
+- **Les raccourcis** (au-dessus de la saisie) : une demande d'un toucher, envoyée telle quelle (**Ma journée** :
+  agenda, mails importants et rappels ; **Mes mails** ; **Agenda** ; **Météo** ; **Mes agents**), ou un début de
+  phrase à finir (**Rappelle-moi…**, **Cherche…**, **Écris à…**). La rangée défile sur le côté sur un téléphone.
+  Ils se changent dans `jervis/tableau.html` (`data-dire` : envoyée, `data-remplir` : à finir).
+- **Les boutons** (deux rangées, sous l'anneau) : couper ou rallumer le micro, ouvrir sa mémoire, discuter (le chat
+  en grand), son briefing, sa ronde, son carnet de leçons, son journal, ses réglages, ton téléphone. Un bouton qui
+  attend le Mac tourne autour de sa pastille.
 
 La page est servie par Steve lui-même sur `http://127.0.0.1:8765` : elle n'existe que sur ce Mac, et tant qu'elle
 n'est pas ouverte elle ne lui coûte rien. Le chat passe par la même porte : rien de ce que tu tapes ne sort du Mac
@@ -1667,7 +1693,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_SEUIL_VAD` | 0.5 | baisse-le (0.3) s'il ne t'entend pas, monte-le (0.7) s'il réagit au bruit |
 | `JERVIS_PRENOM` | Steve | le nom auquel il répond et qu'il se donne (`Jarvis` = l'ancien) |
 | `JERVIS_LANGUE` | fr | ta langue principale : ses annonces, ses « Voyons… », sa voix de tous les jours (`en`, `zh`, `ka`, `es`…) |
-| `JERVIS_LANGUES` | ta langue principale | les langues que tu lui parles : `fr,en,zh,ka`, ou `toutes` (voir [Ses langues](#ses-langues-中文-english-ქართული)) |
+| `JERVIS_LANGUES` | ta langue principale et l'anglais | les langues que tu lui parles : `fr,en,zh,ka`, ou `toutes` (voir [Ses langues](#ses-langues-中文-english-ქართული)) |
 | `JERVIS_VOIX_ZH`, `JERVIS_VOIX_KA`, `JERVIS_VOIX_EN`… | une voix par langue | sa voix Microsoft dans cette langue (`zh-CN-XiaoxiaoNeural`, `ka-GE-EkaNeural`…) |
 | `JERVIS_REGLAGES` | `reglages.json` | le fichier de la page Réglages ; `non` = l'ignorer |
 | `JERVIS_TOUCHE_FN` | oui | la touche fn (🌐) le réveille sans dire son nom ; `non` l'éteint |
@@ -1756,6 +1782,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_TELEPHONE_PAROLE_MAX_S` | 60 | le bouton pour parler s'arrête seul au bout de ce temps |
 | `JERVIS_TELEPHONE_VOCAL_MAX` | 1200 | au-delà de ce nombre de caractères, sa voix lit le début de la réponse sur ton téléphone et te dit que la suite est à l'écran |
 | `JERVIS_TELEPHONE_MAC_MUET` | oui | quand tu lui parles sur ton téléphone, le Mac se tait et n'écoute pas son micro : il ne te répond qu'au téléphone (`non` : comme avant) |
+| `JERVIS_LECTURE_MAX` | 30000 | `lire_document` : au plus ce nombre de caractères d'un document d'un coup (la suite ensuite) ; plus petit = moins de jetons |
 | `JERVIS_TELEPHONE_APRES_S` | 8 | combien de secondes le Mac reste ainsi après sa réponse, le temps que ton téléphone commence à la lire |
 | `JERVIS_CONFIRMATIONS` | autonome | `autonome` = il fait tout seul, il ne demande que pour l'argent ; `confiance` = il confirme ce qui détruit, les secrets, le Terminal et ce qui ne vient pas de toi ; `essentielles` = en plus, chaque message envoyé ; `toutes` = avant chaque création ou modification |
 | `JERVIS_OUBLI_MIN` | 15 | après cette pause, conversation neuve (il garde sa mémoire et vos 3 derniers échanges) : moins cher et plus rapide. Elle est préparée en fond pendant la pause : ta phrase suivante n'attend plus les 2 s du /clear |
@@ -1779,7 +1806,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_COFFRE_TROUVES_MAX` | 20 | combien de données trouvées toutes seules il garde au plus dans son coffre |
 | `JERVIS_COFFRE_DOCUMENT_S` | 180 | le temps laissé au script de `remplir_document` avant qu'il soit arrêté |
 | `JERVIS_CODE_MOT_DE_PASSE` | oui | `non` = il modifie son propre code sans le mot de passe du Mac (voir « Il change son propre code ») |
-| `JERVIS_CODE_ACCES_MIN` | 30 | combien de minutes l'accord reste ouvert après le mot de passe du Mac |
+| `JERVIS_CODE_ACCES_MIN` | 60 | combien de minutes l'accord reste ouvert après le mot de passe du Mac |
 | `JERVIS_CONNECTEURS_FOND_S` | 10 | le temps qu'un agent attend ses connecteurs (Gmail, Agenda…) avant de démarrer sans eux |
 | `JERVIS_MEMOIRE_AUTO` | oui | `non` = il ne retient que ce que tu lui demandes |
 | `JERVIS_MODELE_MEMOIRE` | haiku | modèle qui relit les conversations pour la mémoire |

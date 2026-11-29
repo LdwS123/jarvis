@@ -50,7 +50,7 @@ CHAMPS = (
     Champ("LANGUE", "Ta langue principale", "Celle de ses consignes, de sa voix par défaut et de ses « Voyons… »."),
     Champ("LANGUES", "Les langues que tu lui parles",
           "Il reconnaît laquelle à chaque phrase et répond dans la même, avec la voix de cette langue. "
-          "Une seule : ses filtres anti-vidéo restent les plus stricts."),
+          "Le français et l'anglais d'office ; les autres, pour qui en a besoin (chacune ajoute ~0,3 s)."),
     Champ("VOIX_LOCALE", "Sa voix sur le Mac",
           "Pocket TTS : sans Internet, en français, anglais, allemand, espagnol, italien, portugais ou néerlandais. "
           "« non » : la voix Microsoft."),

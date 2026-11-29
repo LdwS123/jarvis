@@ -69,9 +69,10 @@ NOM = _env("NOM", _VARIANTES.get(PRENOM.casefold(), rf"\b{re.escape(PRENOM)}\b")
 # Ta langue principale (fr, en, zh, ka, es…) : celle de ses annonces, de sa voix de tous les jours.
 LANGUE = _env("LANGUE", "fr")
 # Toutes celles que tu lui parles : il reconnaît la langue de chaque phrase et te répond dans la même, avec une
-# voix de cette langue. « fr,en,zh,ka », ou « toutes ». Par défaut, la principale seule : une vidéo en anglais
-# ou en russe n'est alors jamais prise pour toi (avec plusieurs langues, ~0,3 s de plus par phrase).
-LANGUES = _env("LANGUES", LANGUE)
+# voix de cette langue. « fr,en,zh,ka », ou « toutes ». Par défaut, la principale et l'anglais (le français et
+# l'anglais si la principale est l'anglais) : les deux qu'il doit parler ; les autres se cochent dans Réglages. Une
+# vidéo en russe n'est alors jamais prise pour toi (une langue de plus que le français et l'anglais : ~0,3 s de plus).
+LANGUES = _env("LANGUES", "en,fr" if LANGUE == "en" else f"{LANGUE},en")
 # Ce qu'il dit quand il est prêt. (« Steve en ligne. », sans verbe, sa voix locale le disait de travers.)
 ANNONCE = _langues.annonce(LANGUE, PRENOM)
 
@@ -399,6 +400,10 @@ TELEPHONE_VOCAL_MAX = int(_env("TELEPHONE_VOCAL_MAX", "1200"))
 # il reste ainsi après sa réponse, le temps que le téléphone la lise. JERVIS_TELEPHONE_MAC_MUET=non : comme avant.
 TELEPHONE_MAC_MUET = _env("TELEPHONE_MAC_MUET", "oui").lower() not in {"non", "off", "0"}
 TELEPHONE_APRES_S = float(_env("TELEPHONE_APRES_S", "8"))
+
+# lire_document (lecture.py) : un PDF, un Word, un Excel en texte, tout en local ; au plus ce nombre de caractères
+# d'un coup (la suite avec debut=…). Plus petit : moins de jetons par document.
+LECTURE_MAX = int(_env("LECTURE_MAX", "30000"))
 
 # --- Voix -----------------------------------------------------------------
 # Sa voix de tous les jours : Pocket TTS (Kyutai), un modèle qui tourne sur le Mac (jervis/voix_locale.py).

@@ -157,22 +157,38 @@ body.arret-envoye .stop { animation: none; background: var(--alerte); color: var
 .stop-tout:hover, .stop-tout:focus-visible { color: var(--alerte); outline: none; }
 .stop-tout[hidden] { display: none; }
 
-.boutons { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
+/* Deux rangées équilibrées (5 puis 4), centrées sous l'anneau ; chaque bouton répond au toucher. */
+.boutons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 4px; padding-top: 10px;
+           max-width: calc(5 * 84px + 4 * 4px); margin-inline: auto; }
 .boutons button {
-  display: flex; flex-direction: column; align-items: center; gap: 7px; width: 80px;
+  display: flex; flex-direction: column; align-items: center; gap: 7px; width: 84px;
   background: none; border: 0; padding: 0; color: var(--brume); font: 12px/1.2 var(--texte); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .boutons .pastille {
-  width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%;
-  border: 1px solid var(--trait); color: var(--cyan); background: rgba(44, 127, 201, .08);
-  transition: border-color .15s, box-shadow .15s, background .15s;
+  position: relative; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--trait); color: var(--cyan);
+  background: radial-gradient(circle at 50% 30%, rgba(111, 224, 255, .14), rgba(44, 127, 201, .06) 70%);
+  transition: border-color .15s, box-shadow .15s, background .15s, transform .12s;
+}
+.boutons button:hover .pastille { transform: translateY(-2px); }
+.boutons button:active .pastille { transform: scale(.93); }
+/* En cours (le Mac n'a pas encore répondu) : un arc qui tourne autour de la pastille. */
+.boutons button:disabled .pastille::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  border: 1.5px solid transparent; border-top-color: var(--cyan); animation: tourne .8s linear infinite;
+}
+@keyframes tourne { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .boutons button:hover .pastille, .boutons button:active .pastille { transform: none; }
+  .boutons button:disabled .pastille::after { animation: none; border-color: var(--cyan); opacity: .5; }
 }
 .boutons svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .boutons button:hover { color: var(--glace); }
 .boutons button:hover .pastille { border-color: var(--cyan); box-shadow: 0 0 14px rgba(111, 224, 255, .35); background: rgba(111, 224, 255, .1); }
 .boutons button:focus-visible { outline: none; color: var(--glace); }
 .boutons button:focus-visible .pastille { outline: 2px solid var(--cyan); outline-offset: 3px; }
-.boutons button:disabled { opacity: .45; cursor: default; }
+.boutons button:disabled { opacity: .7; cursor: default; }
 .boutons .barre-oblique { display: none; }
 body.micro-coupe .boutons .barre-oblique { display: inline; }
 body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--brume); }
@@ -282,7 +298,22 @@ body.occupe .salon-etat i { animation: souffle 1.2s ease-in-out infinite; }
 }
 .question button.oui:hover, .question button.oui:focus-visible, .ecrire button:hover, .ecrire button:focus-visible { border-color: var(--cyan); color: var(--cyan); }
 .question button.non:hover, .question button.non:focus-visible { border-color: var(--alerte); color: var(--alerte); }
-.ecrire { flex: none; display: flex; gap: 8px; align-items: flex-end; margin-top: 12px; }
+/* Les raccourcis : une demande d'un toucher (envoyée telle quelle), ou un début de phrase à finir (« Rappelle-moi… »).
+   Une seule ligne qui défile sur le côté, jamais la page. */
+.raccourcis { flex: none; display: flex; gap: 6px; margin-top: 12px; overflow-x: auto; scrollbar-width: none;
+              -webkit-overflow-scrolling: touch; mask-image: linear-gradient(90deg, #000 92%, transparent); }
+.raccourcis::-webkit-scrollbar { display: none; }
+.raccourcis button {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 9px; border-radius: 999px;
+  border: 1px solid var(--filet); background: rgba(10, 35, 64, .45); color: var(--brume);
+  font: 12px/1.2 var(--texte); cursor: pointer; white-space: nowrap; transition: color .15s, border-color .15s, background .15s;
+}
+.raccourcis svg { width: 14px; height: 14px; fill: none; stroke: var(--cyan); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.raccourcis button:hover, .raccourcis button:focus-visible { color: var(--glace); border-color: var(--cyan); background: rgba(111, 224, 255, .08); outline: none; }
+.raccourcis button:active { transform: scale(.96); }
+.raccourcis button[data-remplir]::after { content: "…"; color: var(--brume); }
+.raccourcis button:disabled { opacity: .45; cursor: default; }
+.ecrire { flex: none; display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
 .ecrire textarea {
   flex: 1; min-width: 0; resize: none; max-height: 120px; padding: 8px 10px; border-radius: 6px;
   background: rgba(5, 17, 32, .7); border: 1px solid var(--filet); color: var(--glace); font: 13.5px/1.4 var(--texte);
@@ -722,6 +753,16 @@ body::after {
       <h2>Conversation <button type="button" class="tout-voir" id="tout-voir">Tout voir</button></h2>
       <div class="tours" id="fil" tabindex="0" aria-label="Vos derniers échanges"></div>
       <div class="direct" id="direct" aria-live="polite"></div>
+      <div class="raccourcis" id="raccourcis" role="group" aria-label="Raccourcis">
+        <button type="button" data-dire="Fais-moi le point de ma journée : mon agenda, mes mails importants et mes rappels."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>Ma journée</button>
+        <button type="button" data-dire="Quoi de neuf dans mes mails ? Seulement ce qui compte."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7 8 6 8-6"/></svg>Mes mails</button>
+        <button type="button" data-dire="Qu'est-ce que j'ai dans mon agenda aujourd'hui et demain ?"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>Agenda</button>
+        <button type="button" data-dire="Quel temps fait-il aujourd'hui, et demain ?"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.2A3.4 3.4 0 0 0 7 18z"/></svg>Météo</button>
+        <button type="button" data-dire="Où en sont mes agents de fond ?"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h3l2-5 4 10 2-5h5"/></svg>Mes agents</button>
+        <button type="button" data-remplir="Rappelle-moi "><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.5 1.5M5 4 3 6M19 4l2 2"/></svg>Rappelle-moi</button>
+        <button type="button" data-remplir="Cherche "><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Cherche</button>
+        <button type="button" data-remplir="Écris à "><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Écris à</button>
+      </div>
       <form class="ecrire" id="ecrire" autocomplete="off">
         <textarea id="message" rows="1" maxlength="4000" aria-label="Lui écrire"></textarea>
         <button type="button" class="stop-chat" id="stop-chat" aria-label="Arrêter" title="Arrêter (⌘ .)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg></button>
@@ -1778,6 +1819,17 @@ async function envoyer() {
 }
 
 $("ecrire").addEventListener("submit", e => { e.preventDefault(); envoyer(); });
+// Les raccourcis : data-dire part tout de suite (comme si tu l'avais tapé), data-remplir commence la phrase.
+for (const r of document.querySelectorAll("#raccourcis button")) {
+  r.addEventListener("click", () => {
+    if (saisie.disabled) return;
+    if (r.dataset.dire) { saisie.value = r.dataset.dire; ajuster(); return envoyer(); }
+    saisie.value = r.dataset.remplir;
+    ajuster();
+    saisie.focus();
+    saisie.setSelectionRange(saisie.value.length, saisie.value.length);
+  });
+}
 saisie.addEventListener("input", ajuster);
 saisie.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); envoyer(); }
