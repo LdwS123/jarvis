@@ -538,7 +538,7 @@ catalogue** (OpenRouter, Resend, Groq, ta console Google…), au site où il l'a
 doit être sur ce site, en https. Jamais à un domaine plus large (« co.uk ») ni à un hébergeur partagé (github.com,
 github.io, herokuapp…). Une clé qui dit son service à son début (`sk-or-` OpenRouter, `sk-ant-` Anthropic, `re_`
 Resend, `ghp_` GitHub, `sk_live_` Stripe…) ne se lie qu'à lui : une page piégée ne fait pas ranger pour son site ta
-clé restée dans le presse-papiers.
+clé restée dans le presse-papiers. Une clé déjà rangée pour un site ne se lie pas non plus à un deuxième.
 En mode autonome il la range seul ; dans les autres modes (`JERVIS_CONFIRMATIONS=confiance`…), il te demande d'abord,
 comme pour copier un mot de passe.
 
@@ -549,7 +549,10 @@ dans le Trousseau et l'écrit lui-même, sans la voir :
   prochain commit, et il te dit de l'ajouter au `.gitignore`. Jamais à travers un lien symbolique ;
 - ou dans les **secrets GitHub** du dépôt (`ou = github`, pour ses Actions) : `gh secret set` sur le dépôt de son
   `origin`, la valeur par l'entrée standard (jamais dans la ligne de commande).
-Il ne lit que « c'est fait ». Lire un `.env` ensuite lui demande toujours ton accord, comme tout fichier secret.
+Jamais sous un nom que le framework envoie aux visiteurs (`NEXT_PUBLIC_…`, `VITE_…`, `REACT_APP_…`, `PUBLIC_…`…) ni
+sous un nom qui change ce que lancent tes outils ou où ils se connectent (`PATH`, `NODE_OPTIONS`, `DYLD_…`, `PYTHON…`,
+`…_URL`, `…_HOST`). Il ne lit que « c'est fait ». Lire un `.env` ensuite lui demande toujours ton accord, comme tout
+fichier secret.
 
 `appeler_api` ne fait que lire : une requête GET (ou une requête GraphQL, les `mutation` et `subscription`
 refusées, et seulement vers une adresse GraphQL comme `…/graphql` : jamais un POST vers une API ordinaire), sans cookie, sous un nom générique. Une clé rangée n'est ajoutée que vers son site et ses sous-domaines, en

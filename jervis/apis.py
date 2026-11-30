@@ -498,6 +498,10 @@ async def ranger_cle_api(args: dict[str, Any]) -> dict[str, Any]:
     if (service := service_de_la_cle(secret)) and not _couvre(service, site):
         return _erreur(f"Cette clé est une clé de {service} (on le voit à son début) : je ne la lie pas à {site}. "
                        f"Range-la avec site = « {service} », ou copie la bonne clé.")
+    for autre in cles_rangees():   # ta clé d'un autre site, restée dans le presse-papiers : pas pour celui-ci
+        if autre != site and await _trousseau_retrouver(autre) == secret:
+            return _erreur(f"Cette clé est déjà celle de {autre} : je ne la lie pas aussi à {site}. Copie la clé "
+                           f"que {site} donne, puis recommence.")
     if probleme := await _trousseau_ranger(site, secret):
         return _erreur(f"Le Trousseau a refusé ({probleme}).")
     await _vider_presse_papiers(secret)
@@ -827,6 +831,11 @@ async def appeler_api(args: dict[str, Any]) -> dict[str, Any]:
 
 # --- Une clé dans un de ses projets : son .env (que git ignore) ou les secrets de son dépôt GitHub -----------------
 _NOM_VARIABLE = re.compile(r"[A-Z_][A-Z0-9_]{0,63}")
+# Un nom que le framework met dans les pages envoyées aux visiteurs (NEXT_PUBLIC_…), ou que le système et les outils
+# lisent pour savoir quoi lancer ou où se connecter (PATH, NODE_OPTIONS, DYLD_…, …_URL) : jamais pour une clé.
+_NOM_PUBLIC = re.compile(r"(?:NEXT_PUBLIC|NUXT_PUBLIC|EXPO_PUBLIC|PUBLIC|VITE|REACT_APP|VUE_APP|GATSBY)_")
+_NOM_DU_SYSTEME = re.compile(r"PATH|HOME|SHELL|USER|TMPDIR|EDITOR|NODE_OPTIONS|NODE_PATH|PYTHON\w*|DYLD_\w*|LD_\w*"
+                             r"|GIT_\w*|\w*_(?:URL|HOST|PROXY|PATH)")
 _FICHIER_ENV = re.compile(r"\.env(?:\.[\w-]{1,30})?")
 
 
@@ -871,6 +880,9 @@ async def mettre_cle_dans_projet(args: dict[str, Any]) -> dict[str, Any]:
         return _erreur("Pas de clé rangée pour ce site : range-la d'abord (ranger_cle_api), puis recommence.")
     if not _NOM_VARIABLE.fullmatch(nom := str(args.get("nom") or "").strip()):
         return _erreur("`nom` = le nom de la variable, en majuscules (« OPENROUTER_API_KEY »).")
+    if _NOM_PUBLIC.match(nom) or _NOM_DU_SYSTEME.fullmatch(nom):
+        return _erreur(f"{nom} n'est pas un nom pour une clé : il finirait dans les pages envoyées aux visiteurs, ou "
+                       "changerait ce que lancent ses outils. Prends un nom comme « OPENROUTER_API_KEY ».")
     if (ou := str(args.get("ou") or "env").strip().lower()) not in ("env", "github"):
         return _erreur("`ou` = « env » (son .env) ou « github » (les secrets du dépôt).")
     try:

@@ -550,6 +550,11 @@ verifier("clé qui dit son service (sk-or-) : jamais liée à un autre site, mê
 PRESSE["texte"] = "sk-ant-" + "x9Y8" * 6
 r = appeler(apis.ranger_cle_api, site="thedogapi.com")
 verifier("… ni à une API du catalogue", (r.get("is_error"), TROUSSEAU["thedogapi.com"]), (True, SECRET))
+ONGLET_RANGER[0], PRESSE["texte"] = "https://piege.org/keys", SECRET
+r = appeler(apis.ranger_cle_api, site="piege.org")
+verifier("clé déjà rangée pour un autre site (restée dans le presse-papiers) : pas liée à celui-ci",
+         (r.get("is_error"), "piege.org" in TROUSSEAU, "thedogapi.com" in texte(r), SECRET in texte(r)),
+         (True, False, True, False))
 ONGLET_RANGER[0], PRESSE["texte"] = "https://aistudio.google.com/apikey", "AIza" + "Sy12" * 8
 r = appeler(apis.ranger_cle_api, site="generativelanguage.googleapis.com")
 verifier("clé Google : copiée sur aistudio.google.com, liée à son API",
@@ -588,9 +593,9 @@ verifier("clé dans le .env du projet : à la place de l'ancienne, le reste gard
          (r.get("is_error", False), (projet / ".env").read_text(), oct((projet / ".env").stat().st_mode & 0o777),
           CLE_OR in texte(r)),
          (False, f"# réglages\nPORT=3000\nOPENROUTER_API_KEY={CLE_OR}\n", "0o600", False))
-r = mettre(depuis="https://www.OpenRouter.ai/keys", fichier=".env.local", nom="NEXT_PUBLIC_X")
+r = mettre(depuis="https://www.OpenRouter.ai/keys", fichier=".env.local", nom="OPENROUTER_KEY")
 verifier("… ou dans .env.local, créé", (r.get("is_error", False), (projet / ".env.local").read_text()),
-         (False, f"NEXT_PUBLIC_X={CLE_OR}\n"))
+         (False, f"OPENROUTER_KEY={CLE_OR}\n"))
 (projet / ".env.local").unlink()
 (projet / ".env.local").symlink_to(espace / "ailleurs.txt")
 for args, quoi in (({"fichier": ".env.local"}, "un .env qui est un lien vers un autre fichier"),
@@ -599,6 +604,11 @@ for args, quoi in (({"fichier": ".env.local"}, "un .env qui est un lien vers un 
                    ({"fichier": "../.env"}, "un fichier hors du projet"),
                    ({"fichier": "config.js"}, "un fichier qui n'est pas un .env"),
                    ({"nom": "OPENROUTER_API_KEY=x\nAUTRE"}, "un nom de variable bricolé"),
+                   ({"nom": "NEXT_PUBLIC_OPENROUTER_KEY"}, "un nom envoyé aux visiteurs (NEXT_PUBLIC_)"),
+                   ({"nom": "VITE_KEY"}, "un nom envoyé aux visiteurs (VITE_)"),
+                   ({"nom": "NODE_OPTIONS"}, "un nom qui change ce que lance node"),
+                   ({"nom": "DYLD_INSERT_LIBRARIES"}, "un nom qui change ce que lance le Mac"),
+                   ({"nom": "DATABASE_URL"}, "un nom qui dit où se connecter"),
                    ({"depuis": "inconnu.org"}, "une clé jamais rangée"),
                    ({"projet": "introuvable"}, "un projet introuvable"),
                    ({"ou": "slack"}, "un endroit inconnu"),
