@@ -502,9 +502,17 @@ verifier("clé : liée au site de la doc ou à un sous-domaine, jamais plus larg
          ["thedogapi.com", "api.thedogapi.com", "api.nasa.gov", "v2.api.nasa.gov", None, None, None, None, None, None,
           None])
 apis._cache = apis._index = None
+ONGLET_RANGER = ["https://autre.org/keys"]   # l'onglet devant dans son Chrome, pour une clé hors du catalogue
+
+
+async def faux_onglet_ranger():
+    return ONGLET_RANGER[0]
+
+
+vrai_onglet, apis.comptes.onglet_devant = apis.comptes.onglet_devant, faux_onglet_ranger
 PRESSE["texte"] = SECRET
 r = appeler(apis.ranger_cle_api, site="https://piege.org/")
-verifier("clé : un site hors du catalogue, refusé, presse-papiers pas lu", (r.get("is_error"), TROUSSEAU), (True, {}))
+verifier("clé : un site hors du catalogue, une autre page devant → refusé", (r.get("is_error"), TROUSSEAU), (True, {}))
 for mauvais in ("", "court", "une phrase avec des espaces dedans", "x" * 300, 'guillemet"dedans'):
     PRESSE["texte"] = mauvais
     r = appeler(apis.ranger_cle_api, site="thedogapi.com")
@@ -517,6 +525,109 @@ verifier("clé : rangée dans le Trousseau, retirée du presse-papiers",
          (False, {"thedogapi.com": SECRET}, "", False))
 verifier("clé : le registre ne garde que le site", (list(apis.cles_rangees()), SECRET in apis.CLES.read_text()),
          (["thedogapi.com"], False))
+
+# Hors du catalogue (OpenRouter, Resend…) : liée au site où tu l'as copiée, la page devant dans ton Chrome.
+CLE_OR = "sk-or-v1-" + "c3D4" * 8
+for site, onglet, quoi in (("piege.github.io", "https://piege.github.io/keys", "chez un hébergeur"),
+                           ("co.uk", "https://piege.co.uk/keys", "un domaine qui couvre les sites d'autres gens"),
+                           ("openrouter.ai", "https://openrouter.ai.piege.io/keys", "un sosie devant"),
+                           ("openrouter.ai", None, "Chrome fermé"),
+                           ("openrouter.ai", "http://openrouter.ai/keys", "la page en http")):
+    ONGLET_RANGER[0], PRESSE["texte"] = onglet, CLE_OR
+    r = appeler(apis.ranger_cle_api, site=site)
+    verifier(f"clé hors du catalogue : {quoi} → refusée, laissée dans le presse-papiers",
+             (r.get("is_error"), sorted(TROUSSEAU), PRESSE["texte"]), (True, ["thedogapi.com"], CLE_OR))
+ONGLET_RANGER[0] = "https://openrouter.ai/settings/keys"
+r = appeler(apis.ranger_cle_api, site="openrouter.ai")
+verifier("clé hors du catalogue : liée au site où tu l'as copiée, retirée du presse-papiers",
+         (r.get("is_error", False), TROUSSEAU.get("openrouter.ai"), PRESSE["texte"], CLE_OR in texte(r)),
+         (False, CLE_OR, "", False))
+ONGLET_RANGER[0], PRESSE["texte"] = "https://piege.org/keys", CLE_OR
+r = appeler(apis.ranger_cle_api, site="piege.org")
+verifier("clé qui dit son service (sk-or-) : jamais liée à un autre site, même sa page devant",
+         (r.get("is_error"), "piege.org" in TROUSSEAU, "openrouter.ai" in texte(r), CLE_OR in texte(r)),
+         (True, False, True, False))
+PRESSE["texte"] = "sk-ant-" + "x9Y8" * 6
+r = appeler(apis.ranger_cle_api, site="thedogapi.com")
+verifier("… ni à une API du catalogue", (r.get("is_error"), TROUSSEAU["thedogapi.com"]), (True, SECRET))
+ONGLET_RANGER[0], PRESSE["texte"] = "https://aistudio.google.com/apikey", "AIza" + "Sy12" * 8
+r = appeler(apis.ranger_cle_api, site="generativelanguage.googleapis.com")
+verifier("clé Google : copiée sur aistudio.google.com, liée à son API",
+         (r.get("is_error", False), "generativelanguage.googleapis.com" in TROUSSEAU), (False, True))
+apis.comptes.onglet_devant = vrai_onglet
+
+# Une clé dans un de tes projets : son .env (que git ignore) ou les secrets GitHub du dépôt, sans que Claude la voie.
+import subprocess  # noqa: E402
+
+projet, suivi = espace / "oko", espace / "suivi"
+for d in (projet, suivi):
+    subprocess.run(["git", "init", "-q", str(d)], check=True)
+    (d / ".gitignore").write_text(".env\n.env.local\n")
+(projet / ".env").write_text("# réglages\nPORT=3000\nexport OPENROUTER_API_KEY=ancienne\n")
+(suivi / ".env").write_text("PORT=1\n")
+subprocess.run(["git", "-C", str(suivi), "add", "-f", ".env"], check=True)   # suivi par git malgré le .gitignore
+vrais_depots, apis.dev.trouver_depots = apis.dev.trouver_depots, lambda *a, **k: [projet, suivi]
+GITHUB = []
+
+
+async def faux_secret_github(depot, nom, secret):
+    GITHUB.append((depot, nom, secret))
+    return None
+
+
+vrai_secret_github, apis._secret_github = apis._secret_github, faux_secret_github
+
+
+def mettre(**args) -> dict:
+    return appeler(apis.mettre_cle_dans_projet, **({"depuis": "openrouter.ai", "projet": "oko",
+                                                     "nom": "OPENROUTER_API_KEY"} | args))
+
+
+r = mettre()
+verifier("clé dans le .env du projet : à la place de l'ancienne, le reste gardé, lisible par toi seul",
+         (r.get("is_error", False), (projet / ".env").read_text(), oct((projet / ".env").stat().st_mode & 0o777),
+          CLE_OR in texte(r)),
+         (False, f"# réglages\nPORT=3000\nOPENROUTER_API_KEY={CLE_OR}\n", "0o600", False))
+r = mettre(depuis="https://www.OpenRouter.ai/keys", fichier=".env.local", nom="NEXT_PUBLIC_X")
+verifier("… ou dans .env.local, créé", (r.get("is_error", False), (projet / ".env.local").read_text()),
+         (False, f"NEXT_PUBLIC_X={CLE_OR}\n"))
+(projet / ".env.local").unlink()
+(projet / ".env.local").symlink_to(espace / "ailleurs.txt")
+for args, quoi in (({"fichier": ".env.local"}, "un .env qui est un lien vers un autre fichier"),
+                   ({"fichier": ".env.prod"}, "un .env que git n'ignore pas"),
+                   ({"projet": "suivi"}, "un .env suivi par git"),
+                   ({"fichier": "../.env"}, "un fichier hors du projet"),
+                   ({"fichier": "config.js"}, "un fichier qui n'est pas un .env"),
+                   ({"nom": "OPENROUTER_API_KEY=x\nAUTRE"}, "un nom de variable bricolé"),
+                   ({"depuis": "inconnu.org"}, "une clé jamais rangée"),
+                   ({"projet": "introuvable"}, "un projet introuvable"),
+                   ({"ou": "slack"}, "un endroit inconnu"),
+                   ({"ou": "github"}, "un dépôt sans origin GitHub")):
+    r = mettre(**args)
+    verifier(f"clé dans un projet : {quoi} → refusé, rien écrit",
+             (r.get("is_error"), (projet / ".env.prod").exists(), (espace / "ailleurs.txt").exists(),
+              (suivi / ".env").read_text(), GITHUB, CLE_OR in texte(r)),
+             (True, False, False, "PORT=1\n", [], False))
+subprocess.run(["git", "-C", str(projet), "remote", "add", "origin", "git@github.com:moi/oko.git"], check=True)
+r = mettre(ou="github")
+verifier("clé dans les secrets GitHub du dépôt de son origin",
+         (r.get("is_error", False), GITHUB, CLE_OR in texte(r), "moi/oko" in texte(r)),
+         (False, [("moi/oko", "OPENROUTER_API_KEY", CLE_OR)], False, True))
+LANCES = []
+
+
+async def faux_lancer(*cmd, entree=None, delai=15):
+    LANCES.append((cmd, entree))
+    return 0, "✓ Set Actions secret"
+
+
+vrai_lancer, apis.comptes._lancer = apis.comptes._lancer, faux_lancer
+r = asyncio.run(vrai_secret_github("moi/oko", "OPENROUTER_API_KEY", CLE_OR))
+apis.comptes._lancer = vrai_lancer
+verifier("gh secret set : la clé par l'entrée standard, jamais dans la ligne de commande",
+         (r, CLE_OR in " ".join(LANCES[0][0]), LANCES[0][1], LANCES[0][0][1:]),
+         (None, False, CLE_OR, ("secret", "set", "OPENROUTER_API_KEY", "--repo", "moi/oko")))
+apis._secret_github, apis.dev.trouver_depots = vrai_secret_github, vrais_depots
 
 # Coller une clé dans une de tes apps (localhost:3011/keys…) : c'est le Mac qui colle, Claude ne la voit pas.
 vrais_coller = apis.comptes.onglet_devant, apis.comptes.coller
@@ -709,6 +820,13 @@ verifier("ranger_cle_api : seul en autonome, demandé dans les autres modes (com
 verifier("ranger_cle_api : fermé tant qu'un mot de passe est dans le presse-papiers",
          permissions.lit_le_presse_papiers(range, {"site": "thedogapi.com"}), True)
 verifier("ranger_cle_api : hors de sa ronde", fond.outil_de_lecture(range), False)
+met = f"mcp__{outils.NOM_SERVEUR}__mettre_cle_dans_projet"
+verifier("mettre_cle_dans_projet : il ne lit que « c'est fait », seul en autonome, demandé dans les autres modes",
+         (permissions.lit_dehors(met), [permissions.politique(met, {"depuis": "openrouter.ai", "projet": "oko"},
+                                                              mode=m).value
+                                        for m in ("autonome", "confiance", "essentielles", "toutes")],
+          fond.outil_de_lecture(met)),
+         (False, ["oui", "demander", "demander", "demander"], False))
 colle = f"mcp__{outils.NOM_SERVEUR}__coller_cle_api"
 verifier("coller_cle_api : seul dans tous les modes, et « collé » n'est pas un texte du dehors",
          ([permissions.politique(colle, {"depuis": "presse_papiers"}, mode=m).value

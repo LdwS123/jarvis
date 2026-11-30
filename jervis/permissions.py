@@ -397,7 +397,8 @@ def politique_prudente(outil: str, entree: dict[str, Any], apps_vues: Iterable[s
 # Créer un compte, sortir un mot de passe du Trousseau, lire un code reçu par SMS : demandé dans tous les modes. Tu
 # entends le site exact (« netflix.com », pas « netflix-connexion.xyz »), et un code ne part pas sur la demande d'une
 # page piégée qui essaierait de te voler un compte en le réinitialisant.
-COMPTES_A_CONFIRMER = {"creer_mot_de_passe", "copier_mot_de_passe", "chercher_code_recu", "ranger_cle_api"}
+COMPTES_A_CONFIRMER = {"creer_mot_de_passe", "copier_mot_de_passe", "chercher_code_recu", "ranger_cle_api",
+                       "mettre_cle_dans_projet"}
 # Les messages à quelqu'un (ou à un groupe) : la question dit à qui et quoi.
 # repondre (reponses.py) : dans une conversation déjà là, le destinataire lu dans la base par le code.
 ENVOIS = {"envoyer_imessage", "envoyer_vocal_whatsapp", "envoyer_whatsapp", "repondre"}
@@ -1071,8 +1072,9 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        r"chercher_alternative_gratuite|noter_alternative|noter_objectif|"
                        # Son lexique et ses recettes : ce qu'il a écrit lui-même (lexique.py, savoir_faire.py).
                        r"noter_mot|noter_savoir_faire|chercher_savoir_faire|"
-                       # Une clé d'API rangée dans le Trousseau : il ne lit que « c'est rangé » (apis.py).
-                       r"ranger_cle_api|"
+                       # Une clé d'API rangée dans le Trousseau, ou mise dans un projet : il ne lit que « c'est
+                       # rangé » ou « c'est fait » (apis.py).
+                       r"ranger_cle_api|mettre_cle_dans_projet|"
                        # Un code ou une clé collé par le Mac : il ne lit que « collé » ou pourquoi pas (comptes.py).
                        r"coller_code_recu|coller_cle_api|"
                        # Son coffre : « c'est rangé », et ses noms, genres, indices et sites (coffre.py).

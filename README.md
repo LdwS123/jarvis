@@ -533,9 +533,23 @@ Il prend toujours une API sans clé quand il y en a une. Si seule une API à **c
 d'abord en une phrase s'il peut créer le compte (gratuit, jamais de paiement). Ensuite il clique « copier » sur la
 clé et `ranger_cle_api` la range dans ton Trousseau (service `jervis-api:<site>`, étiquette « (Steve) »), puis la
 retire du presse-papiers. Il ne la tape jamais et ne l'écrit nulle part ; `espace/cles_api.json` ne garde que le nom
-du site. La clé ne se lie qu'au site de la doc d'une API du catalogue (ou à un de ses sous-domaines), jamais à un domaine plus large ni à un hébergeur partagé (github.com, github.io, herokuapp…).
+du site. La clé se lie au site de la doc d'une API du catalogue (ou à un de ses sous-domaines) ; **hors du
+catalogue** (OpenRouter, Resend, Groq, ta console Google…), au site où il l'a copiée : l'onglet devant dans ton Chrome
+doit être sur ce site, en https. Jamais à un domaine plus large (« co.uk ») ni à un hébergeur partagé (github.com,
+github.io, herokuapp…). Une clé qui dit son service à son début (`sk-or-` OpenRouter, `sk-ant-` Anthropic, `re_`
+Resend, `ghp_` GitHub, `sk_live_` Stripe…) ne se lie qu'à lui : une page piégée ne fait pas ranger pour son site ta
+clé restée dans le presse-papiers.
 En mode autonome il la range seul ; dans les autres modes (`JERVIS_CONFIRMATIONS=confiance`…), il te demande d'abord,
 comme pour copier un mot de passe.
+
+**Une clé dans tes projets** (`mettre_cle_dans_projet`) : « mets ma clé OpenRouter dans oko ». Il prend la clé rangée
+dans le Trousseau et l'écrit lui-même, sans la voir :
+- dans le `.env` du projet (ou `.env.local`…, à sa racine), `OPENROUTER_API_KEY=…` à la place de l'ancienne ligne,
+  le reste gardé, le fichier lisible par toi seul (600). Seulement si git l'ignore : sinon la clé partirait au
+  prochain commit, et il te dit de l'ajouter au `.gitignore`. Jamais à travers un lien symbolique ;
+- ou dans les **secrets GitHub** du dépôt (`ou = github`, pour ses Actions) : `gh secret set` sur le dépôt de son
+  `origin`, la valeur par l'entrée standard (jamais dans la ligne de commande).
+Il ne lit que « c'est fait ». Lire un `.env` ensuite lui demande toujours ton accord, comme tout fichier secret.
 
 `appeler_api` ne fait que lire : une requête GET (ou une requête GraphQL, les `mutation` et `subscription`
 refusées, et seulement vers une adresse GraphQL comme `…/graphql` : jamais un POST vers une API ordinaire), sans cookie, sous un nom générique. Une clé rangée n'est ajoutée que vers son site et ses sous-domaines, en

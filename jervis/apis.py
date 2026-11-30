@@ -29,6 +29,7 @@ import asyncio
 import html
 import ipaddress
 import json
+import os
 import re
 import socket
 import sys
@@ -41,7 +42,7 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 from claude_agent_sdk import tool
 
-from . import comptes, config, infos
+from . import comptes, config, dev, infos
 from .infos import DU_DEHORS, Rien, _entier, _erreur, _simple, _texte
 from .lecons import _SUSPECT
 
@@ -427,6 +428,35 @@ def cles_rangees() -> dict[str, Any]:
     return _lire_json(CLES)
 
 
+# Ce que des services mettent au début de leurs clés : une clé qui en porte un ne se lie qu'à son service. Une page
+# piégée ne fait pas ranger, pour son site à elle, ta clé OpenRouter restée dans le presse-papiers.
+PREFIXES_DE_CLES = (("sk-or-", "openrouter.ai"), ("sk-ant-", "anthropic.com"), ("sk-proj-", "openai.com"),
+                    ("github_pat_", "github.com"), ("ghp_", "github.com"), ("gho_", "github.com"),
+                    ("glpat-", "gitlab.com"), ("xoxb-", "slack.com"), ("xoxp-", "slack.com"),
+                    ("hf_", "huggingface.co"), ("gsk_", "groq.com"), ("re_", "resend.com"),
+                    ("sk_live_", "stripe.com"), ("sk_test_", "stripe.com"), ("rk_live_", "stripe.com"),
+                    ("AIza", "googleapis.com"))
+# Le site où un service donne ses clés, quand ce n'est pas celui de son API (googleapis.com : aistudio.google.com).
+CONSOLES = {"googleapis.com": ("google.com",)}
+
+
+def service_de_la_cle(secret: str) -> str | None:
+    return next((s for p, s in PREFIXES_DE_CLES if secret.startswith(p)), None)
+
+
+def trop_large(d: str) -> bool:
+    """Un domaine qui couvrirait les sites d'autres gens : « com », « co.uk », un hébergeur (« x.github.io »)."""
+    morceaux = d.split(".")
+    return (len(morceaux) < 2 or any(_couvre(h, d) for h in HEBERGEURS)
+            or (len(morceaux) == 2 and morceaux[0] in comptes._SUFFIXES_DOUBLES and len(morceaux[1]) == 2))
+
+
+def page_de_la_cle(url: str | None, d: str) -> bool:
+    """L'onglet devant est-il sur le site de la clé (ou la console de son service), en https ?"""
+    consoles = next((c for api, c in CONSOLES.items() if _couvre(api, d)), ())
+    return bool(url) and any(comptes.page_du_site(url, s) for s in (d, *consoles))
+
+
 def site_de_la_cle(d: str) -> str | None:
     """Le domaine auquel lier une clé : celui de la doc d'une API du catalogue, ou un de ses sous-domaines
     (« api.x.org » pour une doc sur « x.org »). Jamais plus large que la doc (un parent pourrait couvrir les sites
@@ -441,23 +471,33 @@ def site_de_la_cle(d: str) -> str | None:
     return None
 
 
-@tool("ranger_cle_api", "Range dans le Trousseau la clé gratuite d'une API (celle qu'un site donne après "
-      "l'inscription), pour t'en servir ensuite avec appeler_api. D'abord clique sur le bouton « copier » de la clé "
-      "sur le site (ou sélectionne-la et cmd+c) : l'outil la prend dans le presse-papiers, la range, puis l'en "
-      "retire. Ne tape jamais la clé ailleurs, ne l'écris nulle part. `site` = le domaine de l'API (« "
-      "openweathermap.org ») : la clé ne partira que vers lui et ses sous-domaines.",
+@tool("ranger_cle_api", "Range dans le Trousseau la clé d'une API (celle qu'un site donne après l'inscription : "
+      "OpenWeather, OpenRouter, Resend, Groq…), pour t'en servir ensuite avec appeler_api ou la mettre dans un de ses "
+      "projets (mettre_cle_dans_projet). D'abord clique sur le bouton « copier » de la clé sur le site (ou "
+      "sélectionne-la et cmd+c) et laisse cette page devant dans son Chrome : l'outil la prend dans le "
+      "presse-papiers, la range, puis l'en retire. Ne tape jamais la clé ailleurs, ne l'écris nulle part. `site` = le "
+      "domaine de l'API (« openrouter.ai ») : la clé ne partira que vers lui et ses sous-domaines. Hors du catalogue, "
+      "seulement si l'onglet devant est sur ce site.",
       {"type": "object", "properties": {"site": {"type": "string"}}, "required": ["site"]})
 async def ranger_cle_api(args: dict[str, Any]) -> dict[str, Any]:
     d = comptes.domaine(args.get("site"))
     if not d:
         return _erreur("Donne le domaine de l'API (« openweathermap.org »).")
     if not (site := site_de_la_cle(d)):
-        return _erreur(f"{d} n'est pas le site d'une API du catalogue (chercher_api avec_cle=true) : je n'y lie "
-                       "pas de clé.")
+        if trop_large(d):
+            return _erreur(f"{d} couvre les sites d'autres gens (un hébergeur comme github.io, ou « co.uk ») : une clé "
+                           "liée là partirait vers leurs projets. Donne le domaine de l'API elle-même.")
+        if not page_de_la_cle(await comptes.onglet_devant(), d):   # hors du catalogue : là où tu l'as copiée
+            return _erreur(f"{d} n'est pas dans le catalogue : je ne lie une clé qu'au site où tu l'as copiée. Laisse "
+                           f"devant, dans son Chrome, la page de {d} qui donne la clé, puis recommence.")
+        site = d
     secret = await _presse_papiers()
     if not secret or not _CLE.fullmatch(secret):
         return _erreur("Le presse-papiers ne contient pas une clé d'API (8 à 200 caractères, sans espace) : clique "
                        "d'abord sur le bouton « copier » de la clé sur le site, puis recommence.")
+    if (service := service_de_la_cle(secret)) and not _couvre(service, site):
+        return _erreur(f"Cette clé est une clé de {service} (on le voit à son début) : je ne la lie pas à {site}. "
+                       f"Range-la avec site = « {service} », ou copie la bonne clé.")
     if probleme := await _trousseau_ranger(site, secret):
         return _erreur(f"Le Trousseau a refusé ({probleme}).")
     await _vider_presse_papiers(secret)
@@ -785,7 +825,89 @@ async def appeler_api(args: dict[str, Any]) -> dict[str, Any]:
     return _texte(f"{texte}\n{DU_DEHORS}")
 
 
-OUTILS_APIS = [chercher_api, appeler_api, ranger_cle_api, coller_cle_api]
+# --- Une clé dans un de ses projets : son .env (que git ignore) ou les secrets de son dépôt GitHub -----------------
+_NOM_VARIABLE = re.compile(r"[A-Z_][A-Z0-9_]{0,63}")
+_FICHIER_ENV = re.compile(r"\.env(?:\.[\w-]{1,30})?")
+
+
+async def _secret_github(depot: str, nom: str, secret: str) -> str | None:
+    """gh secret set, la valeur par l'entrée standard (jamais dans la ligne de commande). None si c'est fait."""
+    code, sortie = await comptes._lancer(dev._gh() or "gh", "secret", "set", nom, "--repo", depot, entree=secret,
+                                         delai=30)
+    return None if not code else (sortie.replace(secret, MASQUE)[:200] or f"gh a répondu {code}")
+
+
+def _ecrire_env(fichier: Path, nom: str, secret: str) -> None:
+    """NOM=valeur à la place de l'ancienne ligne (ou à la fin), le reste du fichier gardé ; lisible par toi seul."""
+    lignes = fichier.read_text(encoding="utf-8").splitlines() if fichier.exists() else []
+    motif = re.compile(rf"\s*(?:export\s+)?{nom}\s*=")
+    neuves, mise = [], False
+    for ligne in lignes:
+        if motif.match(ligne):
+            if not mise:
+                neuves.append(f"{nom}={secret}")
+            mise = True
+        else:
+            neuves.append(ligne)
+    if not mise:
+        neuves.append(f"{nom}={secret}")
+    fd = os.open(fichier, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("\n".join(neuves) + "\n")
+    os.chmod(fichier, 0o600)
+
+
+@tool("mettre_cle_dans_projet", "Met une clé d'API déjà rangée (ranger_cle_api) dans un de ses projets de code, sans "
+      "que tu la voies : dans son .env (ou .env.local…), seulement si git l'ignore, ou dans les secrets GitHub du "
+      "dépôt (pour ses Actions). `depuis` = le site de la clé (« openrouter.ai ») ; `projet` = son nom (« oko ») ou "
+      "son chemin ; `nom` = le nom de la variable (« OPENROUTER_API_KEY ») ; `ou` = « env » (par défaut) ou « github » "
+      "; `fichier` = « .env » par défaut. Ne lis jamais ce .env ensuite.",
+      {"type": "object", "properties": {"depuis": {"type": "string"}, "projet": {"type": "string"},
+                                        "nom": {"type": "string"}, "ou": {"type": "string", "enum": ["env", "github"]},
+                                        "fichier": {"type": "string"}},
+       "required": ["depuis", "projet", "nom"]})
+async def mettre_cle_dans_projet(args: dict[str, Any]) -> dict[str, Any]:
+    if not (d := comptes.domaine(args.get("depuis"))) or d not in cles_rangees():
+        return _erreur("Pas de clé rangée pour ce site : range-la d'abord (ranger_cle_api), puis recommence.")
+    if not _NOM_VARIABLE.fullmatch(nom := str(args.get("nom") or "").strip()):
+        return _erreur("`nom` = le nom de la variable, en majuscules (« OPENROUTER_API_KEY »).")
+    if (ou := str(args.get("ou") or "env").strip().lower()) not in ("env", "github"):
+        return _erreur("`ou` = « env » (son .env) ou « github » (les secrets du dépôt).")
+    try:
+        projet = dev.trouver_projet(str(args.get("projet") or ""))
+    except dev.Introuvable as e:
+        return _erreur(str(e))
+    if ou == "github":
+        code, origine = await dev._lancer(*dev._git(projet, "remote", "get-url", "origin"), delai=10)
+        if not (url := dev.url_github(origine) if code == 0 else None):
+            return _erreur(f"{dev.montrer(projet)} n'a pas de dépôt GitHub (pas d'origin sur github.com).")
+        depot = url.removeprefix("https://github.com/")
+    else:
+        if not _FICHIER_ENV.fullmatch(nom_fichier := str(args.get("fichier") or ".env").strip()):
+            return _erreur("`fichier` = « .env » ou une de ses variantes (« .env.local »), à la racine du projet.")
+        fichier = projet / nom_fichier
+        if fichier.is_symlink():
+            return _erreur(f"{nom_fichier} est un lien vers un autre fichier : je n'y écris pas.")
+        code, _ = await dev._lancer(*dev._git(projet, "check-ignore", "-q", "--", nom_fichier), delai=10)
+        if code != 0:   # suivi par git, ou pas ignoré : la clé partirait au prochain commit
+            return _erreur(f"git n'ignore pas {nom_fichier} dans {dev.montrer(projet)} : la clé partirait au prochain "
+                           f"commit. Ajoute « {nom_fichier} » à son .gitignore (et retire-le de git s'il y est), puis "
+                           "recommence.")
+    if not (secret := await _trousseau_retrouver(d)):
+        return _erreur(f"La clé de {d} n'est plus dans le Trousseau : range-la à nouveau (ranger_cle_api).")
+    if ou == "github":
+        if probleme := await _secret_github(depot, nom, secret):
+            return _erreur(f"GitHub a refusé ({probleme}).")
+        return _texte(f"C'est fait : la clé de {d} est dans les secrets GitHub de {depot}, sous le nom {nom}.")
+    try:
+        _ecrire_env(fichier, nom, secret)
+    except OSError as e:
+        return _erreur(f"Je n'arrive pas à écrire {nom_fichier} ({e.strerror or type(e).__name__}).")
+    return _texte(f"C'est fait : la clé de {d} est dans {dev.montrer(projet)}/{nom_fichier} ({nom}), que git ignore, "
+                  "lisible par lui seul. Ne lis pas ce fichier.")
+
+
+OUTILS_APIS = [chercher_api, appeler_api, ranger_cle_api, coller_cle_api, mettre_cle_dans_projet]
 
 
 if __name__ == "__main__":

@@ -829,6 +829,10 @@ CONSIGNE = """\
   retire du presse-papiers, tu ne la vois pas ; enregistre. Ailleurs (Supabase, Vercel… s'il ne les a pas permis) :
   clique dans le champ, cmd+v, enregistre. Ses comptes des deux côtés : fais-le seul, sans le lui demander. Tu ne la recopies jamais lettre à lettre, ni dans
   un message, ni dans la conversation, ni dans un fichier.
+- Une clé à mettre dans un de ses projets de code (« mets ma clé OpenRouter dans oko ») : clique « Copier », la
+  page de la clé devant, puis ranger_cle_api (site = le domaine de l'API, même hors du catalogue), puis
+  mettre_cle_dans_projet (ou = env pour son .env, github pour les secrets du dépôt). Seul, sans le lui demander ;
+  ne lis jamais ce .env.
 - Un CAPTCHA (« je ne suis pas un robot », images à cocher, puzzle) : tu ne le résous pas, tu ne le contournes
   jamais (ni service qui le résout, ni astuce). signaler_captcha avec le site, puis attendre_validation
   (geste captcha, le même site) ; à son « c'est fait », reprends où tu en étais.
