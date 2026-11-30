@@ -198,7 +198,7 @@ body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--b
 .fil h2 .tout-voir { order: 2; background: none; border: 0; padding: 0; color: var(--cyan); font: 12px/1 var(--texte); cursor: pointer; }
 .fil h2 .tout-voir:hover, .fil h2 .tout-voir:focus-visible { color: var(--glace); text-decoration: underline; outline: none; }
 .fil h2::after { order: 1; }
-/* --- « Ton Mac » : trois interrupteurs sous les boutons. Allumé : cyan, avec un voyant qui luit. --- */
+/* --- « Ton Mac » : ses touches sous les boutons. Allumé : cyan, avec un voyant qui luit. --- */
 .ton-mac { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; max-width: 640px; margin: 14px auto 0; }
 .ton-mac button {
   flex: 1 1 170px; max-width: 214px; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 11px;
@@ -223,6 +223,23 @@ body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--b
 :root[data-distant="oui"] .ton-mac { flex-direction: column; max-width: none; margin-top: 18px; }
 :root[data-distant="oui"] .ton-mac button { flex: none; max-width: none; min-height: 58px; padding: 10px 14px; font-size: 14px; }
 :root[data-distant="oui"] .ton-mac small { font-size: 12.5px; }
+/* Une touche et ses petites sœurs (− +, morceau suivant) ; « loin » : sur ton téléphone seulement. */
+.ton-mac .duo { flex: 1 1 170px; max-width: 214px; min-width: 0; display: flex; gap: 4px; }
+.ton-mac .duo > button:first-child { flex: 1; min-width: 0; max-width: none; }
+.ton-mac .mini { flex: 0 0 32px; max-width: 32px; padding: 0; gap: 0; justify-content: center; }
+.ton-mac .mini svg { width: 16px; height: 16px; }
+.ton-mac .loin { display: none; }
+:root[data-distant="oui"] .ton-mac .loin { display: flex; }
+:root[data-distant="oui"] .ton-mac .duo { flex: none; max-width: none; }
+:root[data-distant="oui"] .ton-mac .mini { flex: 0 0 54px; }
+.vue-mac img { display: block; width: 100%; height: auto; border: 1px solid var(--filet); border-radius: 8px; }
+.vue-mac pre { margin: 0; max-height: 38vh; overflow: auto; padding: 10px 12px; border: 1px solid var(--filet); border-radius: 6px;
+  background: rgba(5, 17, 32, .6); color: var(--glace); font: 13px/1.45 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vue-mac h3 { margin: 22px 0 0; font-size: 13px; font-weight: 500; color: var(--glace); }
+.vue-mac textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; border: 1px solid var(--filet); border-radius: 6px;
+  background: rgba(5, 17, 32, .6); color: var(--glace); font: 15px/1.4 var(--texte); }
+.vue-mac textarea:focus { outline: none; border-color: var(--cyan); }
+.vue-mac .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .fil h2 .nouveau { order: 3; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px 4px 7px; border: 1px solid var(--filet); border-radius: 999px;
                    background: rgba(5, 17, 32, .55); color: var(--cyan); font: 12px/1 var(--texte); cursor: pointer; }
 .fil h2 .nouveau svg, .salon-tete .nouveau svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -759,14 +776,38 @@ body::after {
         <span class="texte"><b>Rester éveillé</b><small id="s-eveil">Le Mac peut se mettre en veille</small></span>
         <i class="voyant" aria-hidden="true"></i>
       </button>
+      <button type="button" data-mac="verrouiller" title="Verrouille le Mac tout de suite (comme le menu Pomme) et éteint l'écran : tout continue de tourner derrière">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"/></svg>
+        <span class="texte"><b>Verrouiller</b><small id="s-verrou">Tout continue de tourner</small></span>
+      </button>
       <button type="button" data-mac="ecran" title="L'écran s'éteint tout de suite (et se verrouille si ton Mac demande le mot de passe) ; rien d'autre ne s'arrête">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M9 20.5h6M12 16.5v4M14.5 7.5a3 3 0 1 0 2 4.2 2.4 2.4 0 0 1-2-4.2z"/></svg>
         <span class="texte"><b>Éteindre l'écran</b><small id="s-ecran">Tout continue de tourner</small></span>
       </button>
+      <div class="duo" role="group" aria-label="Le son du Mac">
       <button type="button" data-mac="son" aria-pressed="false" title="Coupe ou rallume le son du Mac">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="ondes" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="muet" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
         <span class="texte"><b>Couper le son</b><small id="s-son">Son du Mac</small></span>
         <i class="voyant" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="mini" data-mac="volume-moins" aria-label="Baisser le volume" title="Baisser le volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <button type="button" class="mini" data-mac="volume-plus" aria-label="Monter le volume" title="Monter le volume (et rallumer le son)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+      </div>
+      <div class="duo" role="group" aria-label="La musique">
+      <button type="button" data-mac="musique" aria-pressed="false" title="Lecture ou pause dans Spotify ou Musique, s'il est ouvert (il n'ouvre rien de loin)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5.5l10-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>
+        <span class="texte"><b>Musique</b><small id="s-musique">Aucune musique ouverte</small></span>
+        <i class="voyant" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="mini" data-mac="musique-suivant" aria-label="Morceau suivant" title="Morceau suivant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l8 6-8 6zM17.5 6v12"/></svg></button>
+      </div>
+      <button type="button" class="loin" data-vue="ecran" title="Une photo de l'écran du Mac, à l'instant (elle ne va qu'ici, jamais à Claude)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M9 20.5h6M12 16.5v4M7.5 10.25s1.8-3 4.5-3 4.5 3 4.5 3-1.8 3-4.5 3-4.5-3-4.5-3z"/><circle cx="12" cy="10.25" r="1.1"/></svg>
+        <span class="texte"><b>Voir l'écran</b><small>Une photo, à l'instant</small></span>
+      </button>
+      <button type="button" class="loin" data-vue="presse" title="Lire le presse-papiers du Mac, ou y mettre un texte d'ici (un lien, un code) à coller avec ⌘V">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="4.5" width="13" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 13.5h6M9 17h3.5"/></svg>
+        <span class="texte"><b>Presse-papiers</b><small>Du Mac au téléphone, et retour</small></span>
       </button>
     </section>
     <!-- Sur ton téléphone seulement. -->
@@ -871,6 +912,17 @@ body::after {
       <button type="button" class="fermer" id="fermer-appairer" aria-label="Fermer (Échap)">Fermer</button>
     </header>
     <div class="appairer-corps" id="appairer-corps" aria-live="polite"></div>
+  </div>
+</div>
+
+<!-- Sur ton téléphone : l'écran du Mac (une photo) ou son presse-papiers. -->
+<div class="salon appairer vue-mac" id="vue-mac" role="dialog" aria-modal="true" aria-labelledby="titre-vue-mac" hidden>
+  <div class="cadre hud">
+    <header class="salon-tete">
+      <h2 id="titre-vue-mac">L'écran du Mac</h2>
+      <button type="button" class="fermer" id="fermer-vue-mac" aria-label="Fermer (Échap)">Fermer</button>
+    </header>
+    <div class="appairer-corps" id="vue-mac-corps" aria-live="polite"></div>
   </div>
 </div>
 
@@ -1891,7 +1943,7 @@ saisie.addEventListener("keydown", e => {
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && minuteurChat === null) suivreChat(); });
 
-// --- « Ton Mac » : rester éveillé, éteindre l'écran, couper le son (eveil.py), ici comme sur ton téléphone -----
+// --- « Ton Mac » : rester éveillé, verrouiller, l'écran, le son, la musique (eveil.py), ici comme sur ton téléphone
 function heureDe(secondes) { return new Date(secondes * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }
 function peindreMac(e) {
   const m = e.mac || {}, ev = m.eveil || {}, b = e.systeme?.batterie;
@@ -1905,18 +1957,112 @@ function peindreMac(e) {
   son.setAttribute("aria-pressed", String(m.son_coupe === true));
   son.querySelector(".ondes").style.display = m.son_coupe ? "none" : "";
   son.querySelector(".muet").style.display = m.son_coupe ? "" : "none";
-  $("s-son").textContent = m.son_coupe === true ? "Son coupé" : m.son_coupe === false ? "Son allumé" : "Son du Mac";
+  $("s-son").textContent = m.son_coupe === true ? "Son coupé" : (m.son_coupe === false ? "Son allumé" : "Son du Mac")
+    + (typeof m.volume === "number" ? ` · ${m.volume} %` : "");
+  const mu = m.musique;
+  document.querySelector('[data-mac="musique"]').setAttribute("aria-pressed", String(mu?.etat === "en lecture"));
+  $("s-musique").textContent = mu ? `${mu.appli} · ${mu.etat}` : "Aucune musique ouverte";
 }
-for (const bouton of document.querySelectorAll(".ton-mac button")) {
+const MOTS_MAC = { ecran: ["s-ecran", "Écran éteint", "Tout continue de tourner"],
+                   verrouiller: ["s-verrou", "Mac verrouillé", "Tout continue de tourner"] };
+for (const bouton of document.querySelectorAll(".ton-mac button[data-mac]")) {
   bouton.addEventListener("click", async () => {
-    const quoi = bouton.dataset.mac;
+    const quoi = bouton.dataset.mac, mots = MOTS_MAC[quoi];
     bouton.disabled = true;
     if (bouton.hasAttribute("aria-pressed")) bouton.setAttribute("aria-pressed", String(bouton.getAttribute("aria-pressed") !== "true"));
-    if (quoi === "ecran") $("s-ecran").textContent = "Écran éteint";
+    if (mots) $(mots[0]).textContent = mots[1];
     try { await fetch("/action/" + quoi, { method: "POST", headers: { "X-Jeton": JETON } }); } catch { }
     await instantane();
-    setTimeout(() => { bouton.disabled = false; if (quoi === "ecran") $("s-ecran").textContent = "Tout continue de tourner"; }, 1500);
+    setTimeout(() => { bouton.disabled = false; if (mots) $(mots[0]).textContent = mots[2]; },
+               bouton.classList.contains("mini") ? 250 : 1500);
   });
+}
+
+// Sur ton téléphone : une photo de l'écran du Mac, et son presse-papiers dans les deux sens (GET /capture,
+// GET et POST /presse-papiers, avec le jeton). La photo vit dans la page (blob:) et disparaît à la fermeture.
+const vueMac = $("vue-mac"), corpsVue = $("vue-mac-corps");
+let imageMac = null, retourVue = null;
+function ouvrirVue(quoi, bouton) {
+  retourVue = bouton;
+  vueMac.hidden = false;
+  $("titre-vue-mac").textContent = quoi === "ecran" ? "L'écran du Mac" : "Le presse-papiers du Mac";
+  $("fermer-vue-mac").focus();
+  (quoi === "ecran" ? voirEcran : voirPresse)();
+}
+function fermerVue() {
+  vueMac.hidden = true;
+  corpsVue.replaceChildren();   // ni la photo ni le texte ne restent dans la page
+  if (imageMac) { URL.revokeObjectURL(imageMac); imageMac = null; }
+  retourVue?.focus();
+}
+$("fermer-vue-mac").addEventListener("click", fermerVue);
+vueMac.addEventListener("click", e => { if (e.target === vueMac) fermerVue(); });
+function boutonVue(mot, quoi) {
+  const b = el("button", "relancer", mot);
+  b.type = "button";
+  b.addEventListener("click", quoi);
+  return b;
+}
+async function voirEcran() {
+  corpsVue.replaceChildren(el("p", "vide", "Je prends une photo de l'écran…"));
+  let image = null;
+  try {
+    const r = await fetch("/capture", { cache: "no-store", headers: { "X-Jeton": JETON }, signal: AbortSignal.timeout(20000) });
+    if (r.ok) image = await r.blob();
+  } catch { }
+  if (vueMac.hidden) return;
+  if (!image) {
+    return corpsVue.replaceChildren(el("p", "erreur", `Pas d'image : le Mac dort, ou ${PRENOM} ne répond pas.`), boutonVue("Réessayer", voirEcran));
+  }
+  if (imageMac) URL.revokeObjectURL(imageMac);
+  imageMac = URL.createObjectURL(image);
+  const img = el("img");
+  img.src = imageMac;
+  img.alt = "L'écran du Mac, à l'instant";
+  const pied = el("div", "actions");
+  pied.append(boutonVue("Actualiser", voirEcran), el("span", "aide", "À " + heureDe(Date.now() / 1000) + ", l'écran principal."));
+  corpsVue.replaceChildren(img, pied,
+    el("p", "aide", `Rien que ton fond d'écran ? Autorise ${PRENOM} dans Réglages Système › Confidentialité › Enregistrement de l'écran.`));
+}
+async function voirPresse() {
+  corpsVue.replaceChildren(el("p", "vide", "Je lis le presse-papiers du Mac…"));
+  let texte = null;
+  try {
+    const r = await fetch("/presse-papiers", { cache: "no-store", headers: { "X-Jeton": JETON }, signal: AbortSignal.timeout(8000) });
+    if (r.ok) texte = (await r.json()).texte;
+  } catch { }
+  if (vueMac.hidden) return;
+  const haut = [];
+  if (typeof texte !== "string") haut.push(el("p", "erreur", `${PRENOM} ne répond pas : réessaie dans un instant.`));
+  else if (!texte) haut.push(el("p", "vide", "Pas de texte dans le presse-papiers du Mac (une image ou un fichier ne passent pas)."));
+  else {
+    const pied = el("div", "actions");
+    pied.append(boutonCopier(texte, "Copier sur ce téléphone"), boutonVue("Relire", voirPresse));
+    haut.push(el("pre", "", texte), pied);
+  }
+  const zone = el("textarea");
+  zone.rows = 4;
+  zone.maxLength = 20000;
+  zone.placeholder = "Un lien, un code, une adresse… à coller ensuite sur le Mac (⌘V)";
+  zone.setAttribute("aria-label", "Texte à mettre dans le presse-papiers du Mac");
+  const envoyer = boutonVue("Mettre dans le presse-papiers du Mac", async () => {
+    if (!zone.value.trim()) return zone.focus();
+    envoyer.disabled = true;
+    let ok = false;
+    try {
+      const r = await fetch("/presse-papiers", { method: "POST", headers: { "X-Jeton": JETON, "Content-Type": "application/json" },
+                                                 body: JSON.stringify({ texte: zone.value }), signal: AbortSignal.timeout(8000) });
+      ok = r.ok;
+    } catch { }
+    envoyer.textContent = ok ? "Sur le Mac ✓ (⌘V pour coller)" : "Impossible : trop long, ou le Mac ne répond pas";
+    setTimeout(() => { if (ok && !vueMac.hidden) return voirPresse(); envoyer.disabled = false; envoyer.textContent = "Mettre dans le presse-papiers du Mac"; }, 1600);
+  });
+  const pied = el("div", "actions");
+  pied.append(envoyer);
+  corpsVue.replaceChildren(...haut, el("h3", "", "Envoyer au Mac"), zone, pied);
+}
+for (const bouton of document.querySelectorAll(".ton-mac button[data-vue]")) {
+  bouton.addEventListener("click", () => ouvrirVue(bouton.dataset.vue, bouton));
 }
 
 for (const bouton of document.querySelectorAll(".boutons button")) {
@@ -2074,6 +2220,7 @@ document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key === ".") { e.preventDefault(); arreter(); return; }
   if (e.key === "Escape" && enreg) { e.preventDefault(); finir(false); return; }   // Échap : ce que tu disais part à la poubelle
   if (e.key === "Escape" && !appairer.hidden) { fermerAppairer(); return; }
+  if (e.key === "Escape" && !vueMac.hidden) { fermerVue(); return; }
   if (e.key === "Escape") {
     if (salon.hidden) { if (!champ) arreter(); return; }
     if (document.activeElement === chercher && chercher.value) return;   // Échap vide d'abord la recherche

@@ -153,6 +153,8 @@ Double-clique `installer.command` (ou lance `./installer.command` dans le Termin
   d'ouvrir sa mémoire, vos conversations, ton briefing du matin, ton bilan du soir, le journal technique (`jervis.log`), et de quitter.
 - Après une mise à jour du code, relance `installer.command`.
 - Pour qu'il ne démarre plus tout seul : `./installer.command --retirer`.
+- Il fabrique aussi **Steve.app** (du nom que tu lui as donné), rangée dans `/Applications` : son tableau de bord
+  dans sa propre fenêtre, comme une vraie app (voir [Son tableau de bord](#son-tableau-de-bord)).
 - S'il démarre sans compte Claude connecté (déconnecté entre-temps, autre session du Mac), il ne démarre plus à
   moitié (il t'entendait sans pouvoir répondre) : l'icône passe à 🔑, il te le dit, ouvre la page Réglages sur
   *Se connecter*, et démarre tout seul dès que c'est fait.
@@ -1522,6 +1524,17 @@ Il les retrouve par leur nom.
 Un écran façon hologramme, dans une fenêtre à part : clique sur son icône dans la barre des menus →
 « Tableau de bord », ou dis « Steve, affiche ton tableau de bord ».
 
+**Steve.app** : le tableau de bord a sa propre app. ⌘Espace puis « Steve », ou garde-la dans le Dock ; ⌘Tab la
+retrouve, et « Tableau de bord » dans la barre des menus l'ouvre aussi. Si Steve ne tourne pas encore, elle l'attend
+(et lance `Jervis.app` s'il n'est pas lancé du tout). Elle ne parle qu'à Steve sur ce Mac (`127.0.0.1`) : le
+tableau et les Réglages s'ouvrent dedans, tout autre lien part dans ton navigateur ; pas de micro ni de caméra pour
+la page (Steve a le sien). Fermer la fenêtre ne l'arrête pas : un clic sur son icône la rouvre. Menus en français :
+⌘R recharger, ⌘0 / ⌘+ / ⌘− la taille du texte, ⌘, les Réglages, ⌃⌘F plein écran. `installer.command` la fabrique
+(il faut `swiftc`, des outils de développement d'Apple : `xcode-select --install`) ; pour la refaire seule, par
+exemple après avoir changé son nom ou son port : `zsh outils/construire_steve.sh`. Elle ne remplace jamais une app
+qui n'est pas la sienne (`JERVIS_APP_DOSSIER=~/Applications` pour la ranger ailleurs) ; l'ancienne version part
+à la corbeille. Sans elle, le tableau s'ouvre dans Chrome ou ton navigateur, comme avant.
+
 À l'ouverture, il s'allume : un trait de lumière balaie l'écran, les panneaux arrivent l'un après l'autre, le
 cadran de l'anneau s'allume trait par trait et un balayage de radar fait le tour de l'anneau (plus vite quand il
 réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche d'un coup, sans mouvement.
@@ -1582,7 +1595,7 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
 - **Les boutons** (deux rangées, sous l'anneau) : couper ou rallumer le micro, ouvrir sa mémoire, discuter (le chat
   en grand), son briefing, sa ronde, son carnet de leçons, son journal, ses réglages, ton téléphone. Un bouton qui
   attend le Mac tourne autour de sa pastille.
-- **Ton Mac** (trois grandes touches, sous les boutons) : utilisables du Mac comme de ton téléphone.
+- **Ton Mac** (sous les boutons) : utilisables du Mac comme de ton téléphone.
   - **Rester éveillé** : tu pars avec ton téléphone, le Mac reste allumé et joignable (Steve, ses agents, ton code
     qui tourne, ta session à distance). C'est `caffeinate`, l'outil d'Apple : l'écran peut s'éteindre, tout le
     reste tourne. Le voyant dit depuis quand (et jusqu'à quand) ; le choix survit à un redémarrage de Steve ou du
@@ -1591,7 +1604,20 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
     sur secteur avec un écran externe branché). Sur batterie, la touche te le rappelle.
   - **Éteindre l'écran** : tout de suite, rien d'autre ne s'arrête (le Mac se verrouille s'il demande ton mot de
     passe au réveil).
-  - **Couper le son** : coupe ou rallume le son du Mac (pratique s'il parle alors que tu es loin).
+  - **Couper le son** : coupe ou rallume le son du Mac (pratique s'il parle alors que tu es loin). À côté, **−** et
+    **+** baissent ou montent le volume de 10 (monter rallume le son) ; la touche affiche le volume.
+  - **Verrouiller** : le Mac se verrouille (⌃⌘Q, comme le menu Pomme) et l'écran s'éteint ; tout continue de tourner
+    derrière. Il faut autoriser Steve dans Réglages Système › Confidentialité › Accessibilité ; sans ça, l'écran
+    éteint verrouille quand même si ton Mac demande le mot de passe au réveil.
+  - **Musique** : ⏯ lecture / pause et ⏭ morceau suivant, dans Spotify ou Musique, **seulement s'il est déjà
+    ouvert** (rien n'est lancé de loin) ; la touche dit ce qui joue (en lecture, en pause).
+  - **Voir l'écran** (sur ton téléphone seulement) : une photo de l'écran du Mac, réduite, pour voir où en est un
+    téléchargement ou ce qui est resté ouvert. Elle ne va qu'à ta page (jamais à Claude) et n'est pas gardée ; une
+    bulle le note sur le Mac. Il faut autoriser Steve dans Réglages Système › Confidentialité › Enregistrement de
+    l'écran (sinon macOS ne montre que le fond d'écran).
+  - **Presse-papiers** (sur ton téléphone seulement), dans les deux sens : lire ce que le Mac a copié (« Copier sur
+    ce téléphone ») ou y mettre un texte (un lien, un code, une adresse) que tu colles ensuite avec ⌘V. Du texte
+    seulement, 20 000 caractères au plus.
 - **＋ Nouveau** (en haut de la conversation, et « Nouvelle conversation » dans le chat en grand) : il repart sur
   une conversation neuve, plus rapide (moins à relire), **sans rien oublier** : sa mémoire reste, et il garde un
   résumé de la précédente (« et la suite ? » marche). La colonne se vide ; l'historique, lui, garde tout.

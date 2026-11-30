@@ -34,6 +34,8 @@ if [[ "${1:-}" != "--sans-page" && ( "$CONNECTE" != "oui" || ! -f reglages.json 
 fi
 
 zsh outils/construire_app.sh
+# Son tableau de bord comme une vraie app (Dock, ⌘Tab, Spotlight) ; pas grave si ça rate.
+zsh outils/construire_steve.sh || echo "   (Steve.app pas fabriquée : le tableau s'ouvre dans ton navigateur, comme avant)"
 
 mkdir -p "$HOME/Library/LaunchAgents"
 cat > "$AGENT" <<PLIST
@@ -58,3 +60,4 @@ echo "   ⚠️  Ne lance pas lancer.command en même temps (deux Jervis se disp
 echo "   Pour l'enlever du démarrage : ./installer.command --retirer"
 echo "   Son nom, tes langues (中文, English, ქართული…), sa voix, ton compte Claude : menu de l'icône → Réglages…"
 echo "   (ou double-clique reglages.command)."
+echo "   Son tableau de bord a sa propre app : ⌘Espace puis son nom (garde-la dans le Dock si tu veux)."

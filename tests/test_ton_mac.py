@@ -1,14 +1,18 @@
-"""« Ton Mac » et « ＋ Nouveau » : rester éveillé, éteindre l'écran, couper le son (eveil.py), et une conversation
-neuve qui garde sa mémoire et le fil de la précédente (brain, chat, tableau).
+"""« Ton Mac » et « ＋ Nouveau » : rester éveillé, verrouiller, éteindre l'écran, le son et le volume, la musique, voir
+l'écran et le presse-papiers (eveil.py, tableau), Steve.app (outils/steve_app.swift), et une conversation neuve qui garde sa mémoire et le fil de la
+précédente (brain, chat, tableau).
 
     cd ~/Jervis && PYTHONPATH=. .venv/bin/python tests/test_ton_mac.py
 
-Rien ne touche au vrai Mac : caffeinate, ps, pmset et osascript sont remplacés par des faux, eveil.json est écrit
-dans un dossier temporaire.
+Rien ne touche au vrai Mac : caffeinate, ps, pmset, osascript, pbcopy, pbpaste et screencapture sont remplacés par
+des faux, eveil.json est écrit dans un dossier temporaire.
 """
 
 import asyncio
+import http.client
+import json
 import os
+import socket
 import tempfile
 import threading
 import time
@@ -40,7 +44,8 @@ lances: list[list[str]] = []
 vivants: dict[int, str] = {}  # pid → nom du programme
 tues: list[int] = []
 commandes: list[tuple[str, ...]] = []
-mac = {"muet": False, "osascript": True}
+mac = {"muet": False, "osascript": True, "volume": 40, "lecteur": "", "lecture": "paused", "gestes": [],
+       "presse": "", "image": b"\xff\xd8faux jpeg", "frappes": 0}
 prochain_pid = [4000]
 
 
@@ -59,11 +64,41 @@ def fausse_sortie(*commande: str) -> str:
         if not mac["osascript"]:
             return ""
         script = commande[2]
+        if script == "output volume of (get volume settings)":
+            return f"{mac['volume']}\n" if mac["volume"] is not None else "missing value\n"
+        if script.startswith("set volume output volume "):
+            mac["volume"] = int(script.rsplit(" ", 1)[1])
+            return ""
+        if "keystroke" in script:
+            mac["frappes"] += 1
+            return ""
+        if script.startswith('if application "Spotify"'):
+            return mac["lecteur"] + "\n"
+        if script.startswith("run script"):
+            assert f'tell application \\"{mac["lecteur"]}\\"' in script, script  # jamais une app fermée
+            if "player state" in script:
+                return mac["lecture"] + "\n"
+            mac["gestes"].append(script.split(" to ", 1)[1].rstrip('"'))
+            if "playpause" in script:
+                mac["lecture"] = "playing" if mac["lecture"] != "playing" else "paused"
+            return ""
         if script.startswith("set volume output muted"):
             mac["muet"] = script.endswith("true")
             return ""
         return "true\n" if mac["muet"] else "false\n"
+    if commande[0] == "pbpaste":
+        return mac["presse"]
+    if commande[0] == "screencapture":
+        if mac["image"]:
+            Path(commande[-1]).write_bytes(mac["image"])
+        return ""
     return ""
+
+
+def fausse_entree(commande: list[str], texte: str) -> bool:
+    commandes.append(tuple(commande))
+    mac["presse"] = texte
+    return True
 
 
 def faux_tuer(pid: int) -> None:
@@ -71,7 +106,7 @@ def faux_tuer(pid: int) -> None:
     vivants.pop(pid, None)
 
 
-eveil.LANCER, eveil.SORTIE, eveil.TUER = faux_lancer, fausse_sortie, faux_tuer
+eveil.LANCER, eveil.SORTIE, eveil.ENTREE, eveil.TUER = faux_lancer, fausse_sortie, fausse_entree, faux_tuer
 
 # --- Rester éveillé -----------------------------------------------------------------------------------
 config.EVEIL_HEURES = 0
@@ -130,6 +165,56 @@ mac["osascript"] = False
 verifier("son : illisible → None, rien n'est changé", (eveil.son_coupe(), eveil.couper_son()), (None, None))
 mac["osascript"] = True
 
+# --- Verrouiller, le volume, la musique --------------------------------------------------------------
+eveil.verrouiller()
+verifier("verrouiller : ⌃⌘Q puis l'écran éteint", (mac["frappes"], commandes[-1]), (1, ("pmset", "displaysleepnow")))
+mac["muet"], mac["volume"] = True, 40
+verifier("volume : lu", eveil.volume(), 40)
+verifier("volume : + monte de 10 et rallume le son", (eveil.changer_volume(10), mac["muet"]), (50, False))
+verifier("volume : − baisse", eveil.changer_volume(-10), 40)
+mac["muet"] = True
+verifier("volume : − ne rallume pas le son", (eveil.changer_volume(-10), mac["muet"]), (30, True))
+mac["volume"] = 95
+verifier("volume : jamais au-dessus de 100", eveil.changer_volume(10), 100)
+mac["volume"] = 4
+verifier("volume : jamais sous 0", eveil.changer_volume(-10), 0)
+mac["volume"] = None
+verifier("volume : illisible → None, rien n'est changé", (eveil.volume(), eveil.changer_volume(10)), (None, None))
+mac["volume"], mac["muet"] = 40, True  # comme avant ce bloc
+
+mac["lecteur"] = ""
+verifier("musique : aucune app ouverte → None", (eveil.musique_etat(), eveil.musique()), (None, None))
+verifier("musique : … et on n'a rien demandé à une app fermée", mac["gestes"], [])
+mac["lecteur"], mac["lecture"] = "Spotify", "paused"
+verifier("musique : Spotify en pause", eveil.musique_etat(), {"appli": "Spotify", "etat": "en pause"})
+verifier("musique : un toucher → lecture", eveil.musique(), {"appli": "Spotify", "etat": "en lecture"})
+verifier("musique : morceau suivant", (eveil.musique("suivant")["etat"], mac["gestes"]),
+         ("en lecture", ["playpause", "next track"]))
+verifier("musique : un geste inconnu ne part pas", (eveil.musique("supprimer"), len(mac["gestes"])), (None, 2))
+mac["lecteur"], mac["lecture"] = "Music", "playing"
+verifier("musique : l'app Musique, nommée en français", eveil.musique(), {"appli": "Musique", "etat": "en pause"})
+mac["lecteur"] = ""
+
+# --- Le presse-papiers et l'écran -------------------------------------------------------------------
+mac["presse"] = "https://exemple.org/café"
+verifier("presse-papiers : lu", eveil.presse_papiers(), "https://exemple.org/café")
+mac["presse"] = "x" * (eveil.PRESSE_MAX + 50)
+verifier("presse-papiers : coupé à PRESSE_MAX", len(eveil.presse_papiers()), eveil.PRESSE_MAX)
+verifier("presse-papiers : écrire", (eveil.vers_presse_papiers("code 4821"), mac["presse"], commandes[-1]),
+         (True, "code 4821", ("pbcopy",)))
+for nom, valeur in (("vide", ""), ("trop long", "x" * (eveil.PRESSE_MAX + 1)), ("pas du texte", ["a"])):
+    verifier(f"presse-papiers : {nom} → refusé, rien n'est écrit", (eveil.vers_presse_papiers(valeur), mac["presse"]),
+             (False, "code 4821"))
+dossiers_avant = set(Path(tempfile.gettempdir()).glob("jervis-ecran-*"))
+verifier("écran : la photo", eveil.capture_ecran(), mac["image"])
+verifier("écran : sans bruit, l'écran principal, en JPEG",
+         [c for c in commandes if c[0] == "screencapture"][-1][:5], ("screencapture", "-x", "-m", "-t", "jpg"))
+verifier("écran : réduite (sips)", [c for c in commandes if c[0] == "sips"][-1][:3], ("sips", "-Z", str(eveil.CAPTURE_COTE)))
+verifier("écran : rien ne reste sur le disque", set(Path(tempfile.gettempdir()).glob("jervis-ecran-*")) - dossiers_avant, set())
+mac["image"] = b""
+verifier("écran : rien de macOS → None", eveil.capture_ecran(), None)
+mac["image"] = b"\xff\xd8faux jpeg"
+
 # --- Le journal : « ＋ Nouveau » vide la colonne -------------------------------------------------------
 P = config.PRENOM
 lu = tableau.lire_journal(f"🧑 Toi : bonjour\n🤖 {P} : Salut.\n{chat.NOUVELLE_CONVERSATION}\n")
@@ -145,26 +230,78 @@ verifier("journal : sans marque, rien ne change", "neuf" in tableau.lire_journal
 # --- Les boutons du tableau de bord ------------------------------------------------------------------
 etat = types.SimpleNamespace(nom="veille", oreilles=None)
 ecran = tableau.Tableau(etat, {}, journal=dossier / "jervis.log")
-for nom in ("nouveau-chat", "eveil", "ecran", "son"):
+for nom in ("nouveau-chat", "eveil", "ecran", "son", "verrouiller", "volume-moins", "volume-plus", "musique",
+            "musique-suivant"):
     verifier(f"tableau : le bouton « {nom} » existe", callable(ecran.action(nom)), True)
     verifier(f"tableau : « {nom} » marche depuis ton téléphone", nom in tableau.ACTIONS_DISTANTES, True)
 for nom in ("memoire", "journal", "carnet", "reglages"):
     verifier(f"tableau : « {nom} » reste réservé au Mac", nom in tableau.ACTIONS_DISTANTES, False)
 eveil._ecrire({"voulu": False})
 verifier("tableau : « mac » dans ce que la page reçoit", ecran.instantane()["mac"],
-         {"eveil": {"eveille": False, "depuis": None, "jusqu_a": None}, "son_coupe": True})
+         {"eveil": {"eveille": False, "depuis": None, "jusqu_a": None}, "son_coupe": True, "volume": 40, "musique": None})
 ecran.action("eveil")()
 verifier("tableau : le bouton l'allume, la page le voit tout de suite", ecran.instantane()["mac"]["eveil"]["eveille"], True)
 ecran.action("son")()
 verifier("tableau : le bouton son", (mac["muet"], ecran.instantane()["mac"]["son_coupe"]), (False, False))
 ecran.action("eveil")()
 verifier("tableau : rééteint", ecran.instantane()["mac"]["eveil"]["eveille"], False)
+ecran.action("volume-plus")()
+verifier("tableau : + et la page voit le volume tout de suite", ecran.instantane()["mac"]["volume"], 50)
+ecran.action("volume-moins")()
+verifier("tableau : −", ecran.instantane()["mac"]["volume"], 40)
+mac["lecteur"], mac["lecture"] = "Spotify", "paused"
+ecran.action("musique")()
+verifier("tableau : la musique", ecran.instantane()["mac"]["musique"], {"appli": "Spotify", "etat": "en lecture"})
+mac["lecteur"] = ""
 verifier("tableau : « nouveau-chat » quand il n'écoute pas encore → rien", ecran.action("nouveau-chat")(), False)
 
 page = tableau.PAGE.read_text(encoding="utf-8")
 for morceau in ('data-mac="eveil"', 'data-mac="ecran"', 'data-mac="son"', 'id="s-eveil"', 'id="s-ecran"', 'id="s-son"',
-                'id="b-nouveau"', 'id="b-nouveau-salon"', '"/action/nouveau-chat"', "peindreMac(e);", 'id="message"'):
+                'id="b-nouveau"', 'id="b-nouveau-salon"', '"/action/nouveau-chat"', "peindreMac(e);", 'id="message"',
+                'data-mac="verrouiller"', 'data-mac="volume-moins"', 'data-mac="volume-plus"', 'data-mac="musique"',
+                'data-mac="musique-suivant"', 'data-vue="ecran"', 'data-vue="presse"', 'id="vue-mac"', '"/capture"',
+                '"/presse-papiers"', "URL.revokeObjectURL(imageMac)"):
     verifier(f"page : {morceau}", morceau in page, True)
+
+# --- Le serveur : voir l'écran et le presse-papiers, seulement avec le jeton ------------------------------
+with socket.socket() as s:
+    try:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    except OSError:
+        port = None
+if port is None or not ecran.demarrer(port):
+    print("   (serveur non testé : impossible d'ouvrir un port ici)")
+else:
+    def demander(methode: str, chemin: str, corps: bytes | None = None, **entetes: str):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request(methode, chemin, body=corps, headers={"Host": f"127.0.0.1:{port}", **entetes})
+        r = c.getresponse()
+        lu = r.read()
+        c.close()
+        return r, lu
+
+    jeton = {"X-Jeton": ecran.jeton}
+    for chemin in ("/capture", "/presse-papiers"):
+        verifier(f"serveur : {chemin} sans jeton → refusé", demander("GET", chemin)[0].status, 403)
+        verifier(f"serveur : {chemin} d'un autre site → refusé",
+                 demander("GET", chemin, Host="mechant.example", **jeton)[0].status, 403)
+    r, lu = demander("GET", "/capture", **jeton)
+    verifier("serveur : la photo de l'écran", (r.status, r.getheader("Content-Type"), r.getheader("Cache-Control"), lu),
+             (200, "image/jpeg", "no-store", mac["image"]))
+    mac["image"] = b""
+    verifier("serveur : pas d'image → 503", demander("GET", "/capture", **jeton)[0].status, 503)
+    mac["image"] = b"\xff\xd8faux jpeg"
+    mac["presse"] = "bonjour"
+    r, lu = demander("GET", "/presse-papiers", **jeton)
+    verifier("serveur : lire le presse-papiers", (r.status, json.loads(lu)), (200, {"texte": "bonjour"}))
+    verifier("serveur : écrire sans jeton → refusé",
+             demander("POST", "/presse-papiers", json.dumps({"texte": "x"}).encode())[0].status, 403)
+    r, _ = demander("POST", "/presse-papiers", json.dumps({"texte": "lien 🙂"}).encode(), **jeton)
+    verifier("serveur : écrire dans le presse-papiers", (r.status, mac["presse"]), (204, "lien 🙂"))
+    verifier("serveur : écrire du vide → 400",
+             demander("POST", "/presse-papiers", json.dumps({"texte": ""}).encode(), **jeton)[0].status, 400)
+    verifier("serveur : verrouiller avec le jeton", demander("POST", "/action/verrouiller", **jeton)[0].status, 204)
 
 # --- « ＋ Nouveau » : chat → boucle de Steve → cerveau ------------------------------------------------
 m = chat.Messagerie()
@@ -242,6 +379,50 @@ async def cerveau_neuf() -> None:
 
 
 asyncio.run(cerveau_neuf())
+
+
+# ---- Steve.app : le tableau de bord dans sa propre app ----
+# tableau.ouvrir() la préfère quand elle est installée (open -b), sinon Chrome ou le navigateur comme avant.
+lances: list[list[str]] = []
+vrai_run, vrai_popen = tableau.subprocess.run, tableau.subprocess.Popen
+installee = {"oui": True}
+tableau.subprocess.run = lambda cmd, **k: (lances.append(list(cmd)),
+                                           types.SimpleNamespace(returncode=0 if installee["oui"] else 1))[1]
+tableau.subprocess.Popen = lambda cmd, **k: lances.append(list(cmd))
+try:
+    app_ecran = tableau.Tableau(etat, {}, journal=dossier / "jervis.log")
+    verifier("steve.app : sans tableau en service, rien ne s'ouvre", (app_ecran.ouvrir(), lances), (False, []))
+    app_ecran.port = 8799
+    verifier("steve.app : installée, le tableau s'ouvre dedans", (app_ecran.ouvrir(), lances),
+             (True, [["open", "-b", "local.jervis.steve"]]))
+    lances.clear()
+    installee["oui"] = False
+    app_ecran.ouvrir()
+    verifier("steve.app : absente, on retombe sur Chrome ou le navigateur",
+             (lances[0], "http://127.0.0.1:8799/" in " ".join(lances[1])), (["open", "-b", "local.jervis.steve"], True))
+    lances.clear()
+    installee["oui"] = True
+    app_ecran.ouvrir("reglages")
+    verifier("steve.app : les Réglages gardent leur fenêtre (pas de open -b)",
+             (len(lances), "http://127.0.0.1:8799/reglages" in " ".join(lances[0])), (1, True))
+finally:
+    tableau.subprocess.run, tableau.subprocess.Popen = vrai_run, vrai_popen
+
+# Le code de l'app : elle ne parle qu'à ce Steve-ci et ne garde dedans que le tableau et les Réglages.
+racine = Path(__file__).resolve().parent.parent
+swift = (racine / "outils" / "steve_app.swift").read_text(encoding="utf-8")
+verifier("steve.app : seulement 127.0.0.1, sur son port",
+         ('url.host == "127.0.0.1" && url.port == port' in swift, 'URL(string: "http://127.0.0.1:\\(port)/")' in swift),
+         (True, True))
+verifier("steve.app : dedans, seulement / et /reglages", 'Set<String> = ["/", "/reglages"]' in swift, True)
+verifier("steve.app : ni micro ni caméra pour la page", "decisionHandler(.deny)" in swift, True)
+verifier("steve.app : la fenêtre fermée, l'app reste", "applicationShouldTerminateAfterLastWindowClosed" in swift, True)
+construire = (racine / "outils" / "construire_steve.sh").read_text(encoding="utf-8")
+verifier("steve.app : ne remplace jamais une app qui n'est pas la sienne",
+         ('ID="local.jervis.steve"' in construire, "n'est pas la nôtre : je n'y touche pas" in construire,
+          "rm -rf" in construire), (True, True, False))
+installe = (racine / "installer.command").read_text(encoding="utf-8")
+verifier("steve.app : installer.command la fabrique", "outils/construire_steve.sh" in installe, True)
 
 print(f"\n{'✅' if not echecs else '❌'} ton Mac : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

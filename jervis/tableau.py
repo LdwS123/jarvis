@@ -39,10 +39,14 @@ APPAIRAGE = Path(__file__).with_name("appairage.html")
 REGLES = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self'; media-src 'self' blob:; img-src 'self'; "
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 _PROXY = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Tailscale-User-Login", "Tailscale-Funnel-Request")
-# Depuis ton téléphone : le micro en pause, une conversation neuve, « Ton Mac » (rester éveillé, éteindre l'écran,
-# couper le son) et le × d'un agent. Le reste ouvre un fichier sur l'écran du Mac : il n'aurait rien à y voir.
-ACTIONS_DISTANTES = {"pause", "nouveau-chat", "eveil", "ecran", "son"}
-ACTIONS_MAC = {"eveil": eveil.rester_eveille, "ecran": eveil.eteindre_ecran, "son": eveil.couper_son}
+# Depuis ton téléphone : le micro en pause, une conversation neuve, « Ton Mac » (rester éveillé, verrouiller, éteindre
+# l'écran, le son et le volume, la musique) et le × d'un agent. Le reste ouvre un fichier sur l'écran du Mac : il
+# n'aurait rien à y voir. (Voir l'écran et le presse-papiers passent par GET /capture et /presse-papiers.)
+ACTIONS_MAC = {"eveil": eveil.rester_eveille, "verrouiller": eveil.verrouiller, "ecran": eveil.eteindre_ecran,
+               "son": eveil.couper_son, "volume-moins": lambda: eveil.changer_volume(-eveil.PAS_VOLUME),
+               "volume-plus": lambda: eveil.changer_volume(eveil.PAS_VOLUME), "musique": eveil.musique,
+               "musique-suivant": lambda: eveil.musique("suivant")}
+ACTIONS_DISTANTES = {"pause", "nouveau-chat", *ACTIONS_MAC}
 JOURNAL = config.DOSSIER / "jervis.log"
 FIN_DU_JOURNAL = 96 * 1024   # on ne relit que la fin du journal : assez pour une longue conversation
 TOURS = 20                   # les derniers tours de parole montrés dans la colonne (elle défile)
@@ -498,8 +502,10 @@ class Tableau:
 
     @staticmethod
     def _mac() -> dict[str, Any]:
-        """« Ton Mac » : gardé éveillé ou pas (depuis, jusqu'à), et son son coupé ou pas (None : on ne sait pas)."""
-        return {"eveil": eveil.etat(), "son_coupe": eveil.son_coupe()}
+        """« Ton Mac » : gardé éveillé ou pas (depuis, jusqu'à), son son coupé ou pas et son volume (None : on ne
+        sait pas), et la musique ouverte (None : aucune)."""
+        return {"eveil": eveil.etat(), "son_coupe": eveil.son_coupe(), "volume": eveil.volume(),
+                "musique": eveil.musique_etat()}
 
     def _ton_mac(self, nom: str) -> None:
         ACTIONS_MAC[nom]()
@@ -684,6 +690,18 @@ class Tableau:
                         self._repondre(200, fichier.read_bytes(), "audio/mp4")
                     else:
                         self._repondre(404)  # rien à dire, ou sa voix n'a pas pu : la page lit avec celle de l'iPhone
+                elif chemin in {"/capture", "/presse-papiers"}:  # l'écran du Mac, son presse-papiers : pour la page
+                    if not self._jeton_ok():                       # seulement (jamais pour Claude)
+                        self._repondre(403)
+                    elif chemin == "/capture":
+                        if ou == "telephone":
+                            chat.MESSAGERIE.ajouter("info", "📱 Ton téléphone a regardé l'écran du Mac.")
+                        if image := eveil.capture_ecran():
+                            self._repondre(200, image, "image/jpeg")
+                        else:
+                            self._repondre(503, "Pas d'image : le Mac dort, ou l'écran n'est pas autorisé.".encode())
+                    else:
+                        self._json({"texte": eveil.presse_papiers()})
                 elif chemin == "/pouls":
                     self._json(tableau.pouls())
                 elif chemin == "/etat":
@@ -787,6 +805,9 @@ class Tableau:
                         self._repondre(403)
                     else:
                         self._repondre(*reglages.traiter("POST", self.path, corps))
+                elif self.path == "/presse-papiers":  # du texte de ton téléphone, prêt à coller sur le Mac (⌘V)
+                    texte = self._lire_json(corps).get("texte", "")
+                    self._repondre(204 if eveil.vers_presse_papiers(texte) else 400)
                 elif m := re.fullmatch(r"/repondre/(\d{1,12})/(oui|non)", self.path):
                     self._repondre(204 if chat.MESSAGERIE.repondre(int(m[1]), m[2] == "oui") else 410)
                 elif (action := tableau.action(nom := self.path.removeprefix("/action/"))) is None:
@@ -809,11 +830,14 @@ class Tableau:
         return True
 
     def ouvrir(self, page: str = "") -> bool:
-        """Dans une fenêtre sans barre d'adresse si Chrome est là, sinon dans le navigateur par défaut.
-        `page` : « reglages » pour la page Réglages."""
+        """Dans son app (Steve.app, outils/construire_steve.sh) si elle est installée, sinon dans une fenêtre sans
+        barre d'adresse si Chrome est là, sinon dans le navigateur par défaut. `page` : « reglages » pour la page
+        Réglages."""
         if self.port is None:
             return False
         adresse = self.adresse + page
+        if not page and _ouvrir_app():
+            return True
         if Path("/Applications/Google Chrome.app").exists():
             subprocess.Popen(["open", "-na", "Google Chrome", "--args", f"--app={adresse}"])
         else:
@@ -833,6 +857,17 @@ def _souvenirs() -> dict[str, int]:
     jour = f'"quand": "{dt.date.today():%Y-%m-%d}'
     return {"faits": sum(l.startswith("- ") for l in lignes(outils.MEMOIRE)),
             "echanges_du_jour": sum(jour in l for l in lignes(outils.JOURNAL))}
+
+
+APP_ID = "local.jervis.steve"  # l'app du tableau de bord, si tu l'as fabriquée
+
+
+def _ouvrir_app() -> bool:
+    """Ouvre (ou montre) Steve.app. Faux si elle n'est pas installée : macOS ne la trouve pas."""
+    try:
+        return subprocess.run(["open", "-b", APP_ID], capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 _actif: Tableau | None = None  # le tableau en service (mode barre des menus), pour l'outil vocal

@@ -1,5 +1,6 @@
-"""Ton Mac, d'un toucher sur le tableau de bord ou sur ton téléphone : le garder éveillé, éteindre son écran, couper
-son son.
+"""Ton Mac, d'un toucher sur le tableau de bord ou sur ton téléphone : le garder éveillé, le verrouiller, éteindre son
+écran, son son et son volume, la musique, et depuis le téléphone voir son écran et passer du texte par son
+presse-papiers.
 
 « Rester éveillé » : tu pars avec ton téléphone, le Mac reste allumé et joignable (Steve, ses agents, ton code qui
 tourne, ta session à distance). C'est caffeinate, l'outil d'Apple : -i (pas de veille quand personne ne touche au
@@ -10,7 +11,11 @@ JERVIS_EVEIL_HEURES le coupe tout seul au bout de N heures (0 = quand tu l'étei
 Ce que caffeinate ne peut pas faire : capot fermé, le Mac s'endort quand même (macOS l'impose), sauf sur secteur avec
 un écran externe branché. Garde le capot ouvert, l'écran peut rester noir.
 
-Les commandes passent par LANCER, SORTIE et TUER, remplaçables dans les tests : rien ne touche au vrai Mac.
+Voir l'écran : une photo de l'écran principal, réduite, qui ne va qu'à la page (jamais à Claude) et n'est pas gardée
+sur le disque. Il faut autoriser Steve dans Réglages Système › Confidentialité › Enregistrement de l'écran (sinon
+macOS ne montre que le fond d'écran). Le presse-papiers : du texte seulement, PRESSE_MAX caractères au plus.
+
+Les commandes passent par LANCER, SORTIE, ENTREE et TUER, remplaçables dans les tests : rien ne touche au vrai Mac.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ import json
 import os
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -28,6 +34,10 @@ from . import config
 
 FICHIER = config.DOSSIER / "eveil.json"   # {"voulu": …, "pid": …, "depuis": …, "jusqu_a": …}
 _verrou = threading.Lock()
+PAS_VOLUME = 10        # un toucher sur − ou + : 10 points de volume
+PRESSE_MAX = 20_000    # caractères du presse-papiers, dans un sens comme dans l'autre
+CAPTURE_COTE = 1600    # la photo de l'écran, réduite à ce nombre de pixels sur son plus grand côté
+_UTF8 = {**os.environ, "LANG": "fr_FR.UTF-8", "LC_ALL": "fr_FR.UTF-8"}  # pbpaste / pbcopy gardent les accents
 
 
 def _lancer(commande: list[str]) -> int:
@@ -38,9 +48,17 @@ def _lancer(commande: list[str]) -> int:
 
 def _sortie(*commande: str) -> str:
     try:
-        return subprocess.run(commande, capture_output=True, text=True, timeout=3).stdout
-    except (OSError, subprocess.SubprocessError):
+        return subprocess.run(commande, capture_output=True, text=True, timeout=8, env=_UTF8).stdout
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return ""
+
+
+def _entree(commande: list[str], texte: str) -> bool:
+    """Donne `texte` à la commande (pbcopy). Vrai si elle a fini sans erreur."""
+    try:
+        return subprocess.run(commande, input=texte, text=True, capture_output=True, timeout=5, env=_UTF8).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def _tuer(pid: int) -> None:
@@ -50,7 +68,7 @@ def _tuer(pid: int) -> None:
         pass  # déjà fini
 
 
-LANCER, SORTIE, TUER = _lancer, _sortie, _tuer
+LANCER, SORTIE, ENTREE, TUER = _lancer, _sortie, _entree, _tuer
 
 
 def _lire(fichier: Path | None = None) -> dict[str, Any]:
@@ -153,3 +171,95 @@ def couper_son(oui: bool | None = None) -> bool | None:
         oui = not actuel
     SORTIE("osascript", "-e", f"set volume output muted {'true' if oui else 'false'}")
     return son_coupe()
+
+
+def volume() -> int | None:
+    """Le volume du Mac, de 0 à 100. None si on ne sait pas le lire (une sortie sans volume, un écran HDMI…)."""
+    texte = SORTIE("osascript", "-e", "output volume of (get volume settings)").strip()
+    return max(0, min(100, int(texte))) if texte.isdigit() else None
+
+
+def changer_volume(pas: int) -> int | None:
+    """Monte (pas > 0) ou baisse le volume ; monter rallume aussi le son s'il était coupé. Rend le nouveau volume."""
+    actuel = volume()
+    if actuel is None:
+        return None
+    nouveau = max(0, min(100, actuel + pas))
+    SORTIE("osascript", "-e", f"set volume output volume {nouveau}")
+    if pas > 0 and son_coupe():
+        couper_son(False)
+    return volume()
+
+
+def verrouiller() -> None:
+    """Verrouille le Mac (⌃⌘Q, comme le menu Pomme) et éteint l'écran ; tout continue de tourner derrière. Sans
+    l'accessibilité, l'écran éteint verrouille quand même si ton Mac demande le mot de passe au réveil."""
+    SORTIE("osascript", "-e", 'tell application "System Events" to keystroke "q" using {control down, command down}')
+    SORTIE("pmset", "displaysleepnow")
+
+
+# La musique : Spotify s'il est ouvert, sinon Musique, sinon rien (on n'ouvre pas d'app de loin). Le « run script »
+# n'est compilé que si l'app tourne : un Mac sans Spotify ne voit jamais de « Où est Spotify ? ».
+_ETATS_MUSIQUE = {"playing": "en lecture", "paused": "en pause", "stopped": "arrêtée"}
+_GESTES_MUSIQUE = {"lecture-pause": "playpause", "suivant": "next track"}
+
+
+def _lecteur() -> str | None:
+    texte = SORTIE("osascript", "-e", 'if application "Spotify" is running then return "Spotify"',
+                   "-e", 'if application "Music" is running then return "Music"', "-e", 'return ""').strip()
+    return texte if texte in {"Spotify", "Music"} else None
+
+
+def _demander_au_lecteur(appli: str, ordre: str) -> str:
+    return SORTIE("osascript", "-e", f'run script "tell application \\"{appli}\\" to {ordre}"').strip()
+
+
+def musique_etat() -> dict[str, str] | None:
+    """{"appli": "Spotify", "etat": "en lecture"}, ou None si aucune app de musique n'est ouverte."""
+    appli = _lecteur()
+    if appli is None:
+        return None
+    etat = _demander_au_lecteur(appli, "return player state as text")
+    return {"appli": "Musique" if appli == "Music" else appli, "etat": _ETATS_MUSIQUE.get(etat, "là")}
+
+
+def musique(geste: str = "lecture-pause") -> dict[str, str] | None:
+    """Lecture / pause (ou morceau suivant) dans l'app de musique ouverte. Rend son nouvel état, None sans musique."""
+    appli = _lecteur()
+    if appli is None or geste not in _GESTES_MUSIQUE:
+        return None
+    _demander_au_lecteur(appli, _GESTES_MUSIQUE[geste])
+    return musique_etat()
+
+
+def presse_papiers() -> str:
+    """Le texte du presse-papiers du Mac (vide s'il n'y a pas de texte : une image, un fichier), PRESSE_MAX au plus."""
+    return SORTIE("pbpaste")[:PRESSE_MAX]
+
+
+def vers_presse_papiers(texte: str) -> bool:
+    """Met ce texte dans le presse-papiers du Mac (⌘V pour le coller). Faux s'il est vide ou trop long."""
+    if not isinstance(texte, str) or not texte or len(texte) > PRESSE_MAX:
+        return False
+    return ENTREE(["pbcopy"], texte)
+
+
+def capture_ecran() -> bytes | None:
+    """Une photo de l'écran principal, en JPEG réduit, sans bruit d'appareil photo. Rien ne reste sur le disque.
+    None si macOS n'a rien donné (le Mac dort, ou pas d'autorisation du tout)."""
+    dossier = Path(tempfile.mkdtemp(prefix="jervis-ecran-"))
+    image = dossier / "ecran.jpg"
+    try:
+        SORTIE("screencapture", "-x", "-m", "-t", "jpg", str(image))
+        if not image.is_file() or image.stat().st_size == 0:
+            return None
+        SORTIE("sips", "-Z", str(CAPTURE_COTE), "-s", "formatOptions", "70", str(image))
+        return image.read_bytes()
+    except OSError:
+        return None
+    finally:
+        image.unlink(missing_ok=True)
+        try:
+            dossier.rmdir()
+        except OSError:
+            pass
