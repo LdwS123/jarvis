@@ -549,9 +549,9 @@ dans le Trousseau et l'écrit lui-même, sans la voir :
   prochain commit, et il te dit de l'ajouter au `.gitignore`. Jamais à travers un lien symbolique ;
 - ou dans les **secrets GitHub** du dépôt (`ou = github`, pour ses Actions) : `gh secret set` sur le dépôt de son
   `origin`, la valeur par l'entrée standard (jamais dans la ligne de commande).
-Jamais sous un nom que le framework envoie aux visiteurs (`NEXT_PUBLIC_…`, `VITE_…`, `REACT_APP_…`, `PUBLIC_…`…) ni
-sous un nom qui change ce que lancent tes outils ou où ils se connectent (`PATH`, `NODE_OPTIONS`, `DYLD_…`, `PYTHON…`,
-`…_URL`, `…_HOST`). Il ne lit que « c'est fait ». Lire un `.env` ensuite lui demande toujours ton accord, comme tout
+Seulement sous un nom de clé (qui finit par `_KEY`, `_TOKEN` ou `_SECRET`), donc jamais un nom qui change ce que
+lancent tes outils ou où ils se connectent (`PATH`, `NODE_OPTIONS`, `DYLD_…`, `BASH_ENV`, `…_URL`), et jamais avec un
+préfixe que le framework envoie aux visiteurs (`NEXT_PUBLIC_…`, `VITE_…`, `REACT_APP_…`, `PUBLIC_…`, `TAURI_…`…). Il ne lit que « c'est fait ». Lire un `.env` ensuite lui demande toujours ton accord, comme tout
 fichier secret.
 
 `appeler_api` ne fait que lire : une requête GET (ou une requête GraphQL, les `mutation` et `subscription`
