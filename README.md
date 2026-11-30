@@ -1667,7 +1667,9 @@ n'est pas ouverte elle ne lui coûte rien. Le chat passe par la même porte : ri
 avant d'arriver à Claude, comme ce que tu dis. Écrire, lire le chat et répondre Oui / Non demandent le jeton secret
 que seule la page reçoit (STOP aussi, `POST /stop` et `/stop/tout`) : un autre site ouvert dans ton navigateur ne
 peut ni lire ni écrire à ta place, ni le faire taire. Il en
-va de même pour l'historique (`GET /conversations`), lu dans `espace/conversations.jsonl` sur le Mac. La mise en
+va de même pour l'historique (`GET /conversations`), lu dans `espace/conversations.jsonl` sur le Mac. Ce jeton change
+à chaque démarrage de Steve : une page restée ouverte pendant un redémarrage se recharge seule pour prendre le
+nouveau (au plus une fois par minute), en gardant ce que tu étais en train d'écrire. La mise en
 forme est construite élément par élément (jamais de HTML recopié) et un lien n'est cliquable que s'il est en
 http(s) : un texte piégé lu dans un mail ou une page ne peut rien glisser dans le tableau de bord.
 

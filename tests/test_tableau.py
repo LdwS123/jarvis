@@ -361,6 +361,19 @@ verifier("historique : pas encore de fichier", tableau.lire_conversations(dossie
 
 # --- 5 ter. Le Markdown de ses réponses, lu par la page (node, s'il est là) ----------------------------------------
 html = (Path(tableau.__file__).parent / "tableau.html").read_text(encoding="utf-8")
+# Jeton périmé (Steve a redémarré, la page est restée ouverte) : elle se recharge seule, sans boucler, avec ton brouillon.
+verifier("jeton périmé : vu par le chat et par l'envoi", html.count("if (jetonPerime(r)) return;"), 2)
+if shutil.which("node"):
+    fonction = "function jetonPerime" + html.split("function jetonPerime", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+    script = ("let recharges = 0; const magasin = {};"
+              "const sessionStorage = { getItem: k => magasin[k] ?? null, setItem: (k, v) => { magasin[k] = v; } };"
+              "const location = { reload: () => recharges++ };"
+              "const document = { getElementById: () => ({ value: 'mon brouillon' }) };" + fonction +
+              "const r = [jetonPerime({ status: 200 }), jetonPerime({ status: 403 }), jetonPerime({ status: 403 })];"
+              "console.log(JSON.stringify([r, recharges, magasin['steve-brouillon']]));")
+    sortie = subprocess.run([shutil.which("node"), "-e", script], capture_output=True, text=True, timeout=20)
+    verifier("jeton périmé : un 403 recharge la page une fois (jamais en boucle) et garde le brouillon",
+             json.loads(sortie.stdout or "null"), [[False, True, False], 1, "mon brouillon"])
 module = html.split("// <markdown>", 1)[1].split("\n", 1)[1].split("// </markdown>", 1)[0]
 node = shutil.which("node")
 if not node:

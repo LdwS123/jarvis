@@ -1094,6 +1094,22 @@ body::after {
 "use strict";
 const PRENOM = document.documentElement.dataset.prenom;
 const JETON = document.documentElement.dataset.jeton;
+// Le jeton change à chaque démarrage de Steve : une page restée ouverte pendant un redémarrage n'a plus qu'un vieux
+// jeton, et tout lui revient en 403 (plus moyen d'écrire). Elle se recharge alors d'elle-même, une fois par minute au
+// plus (jamais en boucle), en gardant ce que tu étais en train d'écrire.
+function jetonPerime(r) {
+  if (r.status !== 403) return false;
+  let avant = 0;
+  try { avant = +sessionStorage.getItem("steve-recharge") || 0; } catch { }
+  if (Date.now() - avant < 60000) return false;
+  try {
+    sessionStorage.setItem("steve-recharge", String(Date.now()));
+    const brouillon = document.getElementById("message")?.value;
+    if (brouillon) sessionStorage.setItem("steve-brouillon", brouillon);
+  } catch { }
+  location.reload();
+  return true;
+}
 const $ = id => document.getElementById(id);
 const C = { trait: [44, 127, 201], cyan: [111, 224, 255], glace: [227, 246, 255], brume: [124, 157, 181],
             braise: [255, 178, 91], alerte: [255, 107, 122] };
@@ -2022,6 +2038,7 @@ async function suivreChat() {
   let delai = 900;
   try {
     const r = await fetch("/chat?depuis=" + versionChat, { cache: "no-store", headers: { "X-Jeton": JETON }, signal: AbortSignal.timeout(4000) });
+    if (jetonPerime(r)) return;
     if (!r.ok) throw new Error(r.status);
     const d = await r.json();
     if (d.v < versionChat) chat.clear();   // il a redémarré : on repart de sa numérotation
@@ -2058,7 +2075,9 @@ async function envoyer() {
   try {
     const r = await fetch("/ecrire", { method: "POST", headers: { "X-Jeton": JETON, "Content-Type": "application/json" },
                                        body: JSON.stringify({ texte }), signal: AbortSignal.timeout(4000) });
-    avisChat = r.ok ? "" : r.status === 503 ? `${PRENOM} n'écoute pas encore : réessaie dans un instant.` : `Pas envoyé (erreur ${r.status}).`;
+    if (jetonPerime(r)) return;
+    avisChat = r.ok ? "" : r.status === 403 ? `${PRENOM} a redémarré et ne reconnaît plus cette page : recharge-la (⌘R).`
+      : r.status === 503 ? `${PRENOM} n'écoute pas encore : réessaie dans un instant.` : `Pas envoyé (erreur ${r.status}).`;
     if (r.ok) {
       saisie.value = "";
       ajuster();
@@ -2075,6 +2094,11 @@ async function envoyer() {
 }
 
 $("ecrire").addEventListener("submit", e => { e.preventDefault(); envoyer(); });
+try {   // ce que tu écrivais avant un rechargement (jeton périmé) revient dans la case
+  const brouillon = sessionStorage.getItem("steve-brouillon");
+  if (brouillon && !saisie.value) { saisie.value = brouillon; ajuster(); }
+  sessionStorage.removeItem("steve-brouillon");
+} catch { }
 // Les raccourcis : data-dire part tout de suite (comme si tu l'avais tapé), data-remplir commence la phrase.
 for (const r of document.querySelectorAll("#raccourcis button")) {
   if (r.dataset.journee !== undefined) {   // « Ma journée » : son écran à lui, sans attendre Claude
