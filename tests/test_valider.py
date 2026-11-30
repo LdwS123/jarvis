@@ -160,7 +160,7 @@ r = asyncio.run(comptes.signaler_captcha.handler({"site": "exemple.fr"}))
 verifier("signaler_captcha l'envoie vers attendre_validation, geste et site donnés",
          "attendre_validation avec geste = « captcha » et site = « exemple.fr »" in texte(r), True)
 verifier("le geste est une liste fermée", comptes.attendre_validation.input_schema["properties"]["geste"]["enum"],
-         ["captcha", "macos", "telephone"])
+         ["captcha", "cle", "code", "macos", "telephone"])
 
 # --- 2. Ses recettes : une tâche longue réussie devient une recette, la suivante la reçoit dans son brief ------------
 tache = fond.Tache(1, "Inscrire Oko sur un annuaire", fond.datetime.now(), etapes=config.RECETTE_ETAPES)

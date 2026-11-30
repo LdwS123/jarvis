@@ -477,7 +477,8 @@ _DEPUIS_PRESSE_PAPIERS = {"presse_papiers", "presse-papiers", "pressepapiers", "
       "dans son Chrome, clique dans le champ de la clé, puis appelle-le. `depuis` = « presse_papiers » (tu viens de "
       "cliquer « Copier » à côté de la clé sur le site qui la donne) ou le domaine d'une clé déjà rangée "
       "(ranger_cle_api). Le Mac vérifie l'adresse de la page, colle (cmd+v) et retire la clé du presse-papiers ; "
-      "sur une autre page, il refuse. Ensuite, clique Enregistrer.",
+      "sur une autre page, il refuse. La première fois dans une app du Mac, il te dit d'appeler attendre_validation "
+      "(geste « cle ») : fais-le, puis rappelle-le. Ensuite, clique Enregistrer.",
       {"type": "object", "properties": {"depuis": {"type": "string"}}, "required": ["depuis"]})
 async def coller_cle_api(args: dict[str, Any]) -> dict[str, Any]:
     if not comptes.COLLER_SEUL:
@@ -490,6 +491,11 @@ async def coller_cle_api(args: dict[str, Any]) -> dict[str, Any]:
         permis = ", ".join(["localhost", "127.0.0.1", *comptes.CLES_VERS])
         return _erreur(f"{h} n'est pas une page où je colle une clé (seulement : {permis}). Si c'est bien un de ses "
                        "services, il peut l'ajouter à JERVIS_CLES_VERS ; sinon, dis-lui où elle devait aller.")
+    if not comptes.cle_sans_question(url):   # n'importe quel programme du Mac peut écouter sur localhost
+        app = comptes.origine(url)
+        return _texte(f"Je ne colle pas encore de clé dans {app} : n'importe quel programme lancé sur le Mac peut "
+                      f"écouter là. Appelle attendre_validation avec geste = « cle » et site = « {app} » : il vérifie "
+                      "que c'est bien son app, une fois pour toutes ; s'il dit oui, rappelle coller_cle_api.")
     depuis = str(args.get("depuis") or "").strip().lower()
     if depuis in _DEPUIS_PRESSE_PAPIERS:
         cle = await _presse_papiers()

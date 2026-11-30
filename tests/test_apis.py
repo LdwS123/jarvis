@@ -533,8 +533,24 @@ async def faux_coller(cle, url):
 
 
 apis.comptes.onglet_devant, apis.comptes.coller = faux_onglet, faux_coller
+apis.comptes.PAGES_POUR_CLES = espace / "pages_pour_cles.json"
 COPIEE = "re_" + "a1B2" * 6
 PRESSE["texte"] = COPIEE
+r = appeler(apis.coller_cle_api, depuis="presse_papiers")
+verifier("coller une clé : la première fois dans une app du Mac, il te fait vérifier que c'est la tienne",
+         (r.get("is_error", False), COLLEES, "geste = « cle » et site = « localhost:3011 »" in texte(r)),
+         (False, [], True))
+verifier("… la question, écrite par le code",
+         apis.comptes.texte_validation({"geste": "cle", "site": "localhost:3011"}),
+         "Je colle tes clés d'API dans ton app localhost:3011 ? Vérifie que c'est bien la tienne, celle que tu as lancée")
+verifier("… jamais pour un site du dehors ni une adresse bricolée",
+         [apis.comptes.texte_validation({"geste": "cle", "site": s})
+          for s in ("piege.io", "localhost:3011/x", "localhost.piege.io:80", "evil.com:3011")], [None] * 4)
+r = asyncio.run(apis.comptes.attendre_validation.handler({"geste": "cle", "site": "localhost:3011"}))
+verifier("… ton oui la garde (avec son port)", (apis.comptes._approuves(apis.comptes.PAGES_POUR_CLES),
+                                                "coller_cle_api" in texte(r)), (["localhost:3011"], True))
+verifier("… une autre app du Mac redemande", (apis.comptes.cle_sans_question("http://localhost:3011/keys"),
+                                              apis.comptes.cle_sans_question("http://localhost:4000/keys")), (True, False))
 r = appeler(apis.coller_cle_api, depuis="presse_papiers")
 verifier("coller une clé : du presse-papiers vers ton app sur le Mac, Claude ne la voit pas",
          (r.get("is_error", False), COLLEES, COPIEE in texte(r)), (False, [(COPIEE, "http://localhost:3011/keys")], False))

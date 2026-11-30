@@ -363,6 +363,16 @@ _ARGENT = re.compile(r"banque|bank|carte|card|paiement|payment|achat|purchase|vi
                      r"montant|amount|3-?d\s?secure|\b3ds\b|paypal|lydia|paylib|€|\$|£|\b(?:eur|usd|gbp)\b",
                      re.IGNORECASE)
 _SUFFIXES_DOUBLES = {"co", "com", "org", "net", "gov", "ac", "edu", "gouv"}   # « bbc.co.uk » → « bbc »
+# Le nom d'un site ne suffit pas : « Google » dans le SMS, c'est aussi google.xyz. Un code se colle donc seulement
+# sur un site sûr (approuvé une fois par toi, dans CODES_VERS ou un de tes comptes), ou si le SMS le lie à l'adresse
+# de la page (« @accounts.google.com #123456 », le format des codes à usage unique du web).
+CODES_VERS = tuple(d for d in (domaine(x) for x in config._env("CODES_VERS", "").split(",")) if d)
+SITES_POUR_CODES: Path = config.ESPACE / "sites_pour_codes.json"   # ceux que tu as approuvés (attendre_validation)
+# Une clé, dans une app du Mac : n'importe quel programme lancé chez toi peut écouter sur localhost. Chaque app
+# (« localhost:3011 ») est donc approuvée une fois par toi ; les sites de CLES_VERS, tu les as écrits toi-même.
+PAGES_POUR_CLES: Path = config.ESPACE / "pages_pour_cles.json"
+_ORIGINE_LOCALE = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\]|[a-z0-9-]+\.localhost)(?::\d{1,5})?")
+_CODE_LIE = re.compile(r"^@([a-z0-9.-]+)\s+#([a-z0-9]{4,10})\b", re.IGNORECASE | re.MULTILINE)
 
 _ONGLET_DEVANT = """
 if application "Google Chrome" is not running then return ""
@@ -437,15 +447,66 @@ def parle_du_site(texte: str, h: str) -> bool:
     return bool(re.search(rf"(?<![\w.-]){re.escape(cherche)}(?![\w-])", texte or "", re.IGNORECASE))
 
 
-def code_pour(h: str, minutes: int | None = None, base: Path | None = None) -> tuple[str, int] | None | str:
-    """(code, il y a combien de secondes) : le plus récent reçu par SMS qui nomme ce site, sans parler d'argent.
-    None s'il n'y en a pas ; un texte si la base est fermée."""
+def _approuves(chemin: Path | None = None) -> list[str]:
+    """Les sites (ou apps du Mac, pour les clés) où tu as dit oui une fois."""
+    chemin = chemin or SITES_POUR_CODES
+    valide = (lambda s: _ORIGINE_LOCALE.fullmatch(s)) if chemin == PAGES_POUR_CLES else (lambda s: domaine(s) == s)
+    try:
+        sites = json.loads(chemin.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [s for s in sites if isinstance(s, str) and valide(s)] if isinstance(sites, list) else []
+
+
+def approuver_pour_codes(site: str, chemin: Path | None = None) -> None:
+    """Tu as vérifié l'adresse : les codes reçus pour ce site (ou les clés, pour cette app) s'y collent désormais."""
+    chemin = chemin or SITES_POUR_CODES
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    chemin.write_text(json.dumps(sorted({*_approuves(chemin), site}), ensure_ascii=False), encoding="utf-8")
+
+
+def origine(url: str) -> str | None:
+    """« http://localhost:3011/keys » → « localhost:3011 » (l'app, avec son port)."""
+    try:
+        morceaux = urlsplit(url or "")
+        h, port = (morceaux.hostname or "").rstrip("."), morceaux.port
+    except ValueError:
+        return None
+    h = f"[{h}]" if ":" in h else h
+    return (f"{h}:{port}" if port else h) or None
+
+
+def cle_sans_question(url: str) -> bool:
+    """Un site de CLES_VERS (écrit par toi), ou une app du Mac que tu as approuvée une fois."""
+    h = hote(url)
+    if not h or not page_pour_cle(url):
+        return False
+    return origine(url) in _approuves(PAGES_POUR_CLES) if _local(h) else True
+
+
+def page_sure_pour_code(url: str) -> bool:
+    """Un site où tu as dit oui une fois, de CODES_VERS ou d'un de tes comptes (ou ton app sur le Mac)."""
+    h = hote(url)
+    sites = {*_approuves(), *CODES_VERS, *(c.get("site") for c in comptes())}
+    return bool(h) and (_local(h) or any(isinstance(d, str) and d and page_du_site(url, d) for d in sites))
+
+
+def code_pour(h: str, minutes: int | None = None, base: Path | None = None) -> tuple[str, int, bool] | None | str:
+    """(code, il y a combien de secondes, lié à l'adresse ?) : le plus récent reçu par SMS pour ce site, sans parler
+    d'argent. Un SMS lié à une adresse (« @google.com #123456 ») ne vaut que pour elle. None s'il n'y en a pas ; un
+    texte si la base est fermée."""
     recus = messages_recus(minutes, base)
     if isinstance(recus, str):
         return recus
     for texte, _qui, il_y_a in recus:
-        if (code := code_dans(texte)) and parle_du_site(texte, h) and not _ARGENT.search(texte):
-            return code, il_y_a
+        if _ARGENT.search(texte):
+            continue
+        if lie := _CODE_LIE.search(texte):
+            if page_du_site(f"https://{h}", lie[1].lower().rstrip(".").removeprefix("www.")):
+                return lie[2], il_y_a, True
+            continue   # lié à une autre adresse : jamais ailleurs, même si le nom y est
+        if (code := code_dans(texte)) and parle_du_site(texte, h):
+            return code, il_y_a, False
     return None
 
 
@@ -559,8 +620,10 @@ async def chercher_code_recu(args: dict[str, Any]) -> dict[str, Any]:
       "SMS pour CE site (inscription, connexion, création d'une clé d'API), sans que tu le voies : préfère-le à "
       "chercher_code_recu. Ouvre la page du site dans son Chrome, clique dans le champ du code, puis appelle-le : "
       "il lit l'adresse de l'onglet devant, prend dans Messages le dernier code dont le SMS nomme ce site, le colle "
-      "(cmd+v) et le retire du presse-papiers. Jamais un code de banque ni de paiement : il refuse. Ensuite, valide "
-      "le formulaire si le site ne le fait pas seul. Un code reçu par mail : lis-le dans Gmail.",
+      "(cmd+v) et le retire du presse-papiers. Jamais un code de banque ni de paiement : il refuse. Sur un site "
+      "qu'il n'a jamais approuvé, il te dit d'abord d'appeler attendre_validation (geste « code ») : fais-le, puis "
+      "rappelle-le. Ensuite, valide le formulaire si le site ne le fait pas seul. Un code reçu par mail : lis-le "
+      "dans Gmail.",
       {"type": "object", "properties": {"minutes": {"type": "integer"}}})
 async def coller_code_recu(args: dict[str, Any]) -> dict[str, Any]:
     if not COLLER_SEUL:
@@ -578,7 +641,11 @@ async def coller_code_recu(args: dict[str, Any]) -> dict[str, Any]:
         return _texte(f"Aucun code reçu par SMS pour {nom_du_site(h)} ces "
                       f"{args.get('minutes') or config.CODE_SMS_MINUTES} dernières minutes (un code de banque ou de "
                       "paiement n'est jamais pris). Attends un peu et réessaie, ou regarde dans Gmail.")
-    code, il_y_a = trouve
+    code, il_y_a, lie = trouve
+    if not (lie or page_sure_pour_code(url)):
+        return _texte(f"Je ne colle pas encore de code dans {h} : une page qui imite un site (google.xyz pour "
+                      f"google.com) le recevrait aussi. Appelle attendre_validation avec geste = « code » et site = "
+                      f"« {h} » : il vérifie l'adresse une fois pour toutes ; s'il dit oui, rappelle coller_code_recu.")
     if probleme := await coller(code, url):
         return _erreur(f"Pas collé : {probleme}.")
     return _texte(f"Code collé dans la page de {h} (reçu il y a {il_y_a // 60} min {il_y_a % 60} s). Valide le "
@@ -609,6 +676,9 @@ GESTES_A_VALIDER = {
     "captcha": "Un CAPTCHA t'attend sur {site} dans Chrome",
     "telephone": "{site} te demande sur ton téléphone si c'est bien toi : approuve la demande",
     "macos": "Une autorisation de macOS t'attend sur le Mac (une fenêtre, ou Réglages Système, Confidentialité)",
+    "cle": "Je colle tes clés d'API dans ton app {site} ? Vérifie que c'est bien la tienne, celle que tu as lancée",
+    "code": "Je colle tes codes reçus par SMS dans la page de {site} ? Vérifie que c'est bien l'adresse du vrai site, "
+            "pas un sosie",
 }
 
 
@@ -617,6 +687,9 @@ def texte_validation(args: dict[str, Any]) -> str | None:
     modele = GESTES_A_VALIDER.get(str(args.get("geste") or "").strip().lower())
     if modele is None or "{site}" not in modele:
         return modele
+    if str(args.get("geste") or "").strip().lower() == "cle":   # une app du Mac : « localhost:3011 »
+        app = str(args.get("site") or "").strip().lower()
+        return modele.format(site=app) if _ORIGINE_LOCALE.fullmatch(app) else None
     site = domaine(brut := str(args.get("site") or ""))
     if not site or "@" in brut or site.startswith("xn--") or ".xn--" in site:  # ni « moi@… », ni punycode
         return None
@@ -628,8 +701,9 @@ def texte_validation(args: dict[str, Any]) -> str | None:
       "une autorisation macOS à cocher. Il te dit « c'est fait » à voix haute ; s'il ne répond pas et n'est pas devant "
       "le Mac, la question part sur son iPhone (iMessage ou WhatsApp) et son « ok » là-bas te fait reprendre. `geste` "
       "= « captcha » (un CAPTCHA dans son Chrome), « telephone » (« c'est bien vous ? » à approuver sur son "
-      "téléphone) ou « macos » (une autorisation macOS) ; `site` = le domaine de la page (« canva.com »), pour "
-      "captcha et telephone. La phrase qu'il entend est écrite pour toi, rien d'autre. Un lien de confirmation, un "
+      "téléphone), « macos » (une autorisation macOS) « code » ou « cle » (quand coller_code_recu ou coller_cle_api te le dit) "
+      "; `site` = le domaine de la page (« canva.com »), pour captcha, telephone et code, l'app (« localhost:3011 ») "
+      "pour cle. La phrase qu'il entend est écrite pour toi, rien d'autre. Un lien de confirmation, un "
       "code reçu : tu les lis toi-même (Gmail, chercher_code_recu). Jamais pour un paiement (c'est demander_accord) "
       "ni pour une décision : c'est un « préviens-moi quand c'est fait ».",
       {"type": "object",
@@ -637,6 +711,14 @@ def texte_validation(args: dict[str, Any]) -> str | None:
        "required": ["geste"]})
 async def attendre_validation(args: dict[str, Any]) -> dict[str, Any]:
     # Arrivé ici, le gardien t'a posé la question et tu as dit oui (permissions.py) : c'est fait de ton côté.
+    geste = str(args.get("geste") or "").strip().lower()
+    if geste == "code" and texte_validation(args):
+        approuver_pour_codes(site := domaine(args.get("site")))
+        return _texte(f"Il a vérifié l'adresse : les codes reçus pour {site} s'y collent désormais. Rappelle "
+                      "coller_code_recu.")
+    if geste == "cle" and texte_validation(args):
+        approuver_pour_codes(app := str(args["site"]).strip().lower(), PAGES_POUR_CLES)
+        return _texte(f"Il a vérifié : ses clés se collent désormais dans {app}. Rappelle coller_cle_api.")
     return _texte("Il dit que c'est fait : regarde de nouveau la page (ou l'app) et reprends où tu en étais. Si c'est "
                   "encore bloqué, dis-lui ce que tu vois au lieu de recommencer en boucle.")
 
@@ -725,7 +807,8 @@ CONSIGNE = """\
   5. Ce code (connexion, inscription, validation, création d'une clé d'API), sans le lui demander : il te l'a
      autorisé une fois pour toutes, sur ses comptes à lui. Par SMS : la page du site ouverte dans son Chrome,
      clique dans le champ du code, puis coller_code_recu : le Mac le colle lui-même, tu ne le vois pas, et il
-     refuse un code de banque ou de paiement. Par mail : tape-le toi-même, seulement sur la page du site qui l'a
+     refuse un code de banque ou de paiement. Sur un site nouveau, il te dit de lui faire vérifier l'adresse
+     (attendre_validation, geste « code ») : une seule fois par site. Par mail : tape-le toi-même, seulement sur la page du site qui l'a
      envoyé (l'expéditeur noreply@resend.com → la page resend.com), pour la tâche qu'il t'a donnée. Jamais un code
      de sa banque ou d'un paiement, jamais dans un message, ni sur un autre site que celui qui l'a envoyé.
   Ne tape jamais un mot de passe que tu aurais lu ou deviné, et ne le demande pas dans la conversation.

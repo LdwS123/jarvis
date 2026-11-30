@@ -876,12 +876,18 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    après. Juste avant cmd+v, il revérifie d'un bloc la même page, Chrome devant et sa fenêtre : sinon rien ne part.
    Un SMS qui parle d'argent (banque, carte, paiement, achat, virement, 3-D Secure, un montant en €) n'est **jamais**
    pris. Claude ne reçoit que « Code collé » : pas de code à recopier, donc rien qu'une page piégée pourrait lui
-   faire envoyer ailleurs (c'est pour ça qu'il n'a plus à refuser). Un code reçu par mail, il le lit dans Gmail et
+   faire envoyer ailleurs (c'est pour ça qu'il n'a plus à refuser). Le nom ne suffit pas (« Google » dans le SMS,
+   c'est aussi google.xyz) : **la première fois sur un site**, il te demande de vérifier l'adresse (à voix haute ou
+   sur ton iPhone) et ne colle qu'après ton oui ; ensuite plus de question (gardé dans `espace/sites_pour_codes.json`).
+   Pas de question sur les sites de tes comptes, ceux de `JERVIS_CODES_VERS`, ou quand le SMS lie le code à
+   l'adresse de la page (« @accounts.google.com #123456 ») : un tel code n'est jamais collé ailleurs. Un code reçu par mail, il le lit dans Gmail et
    le tape seulement sur le site qui l'a envoyé.
    **Une clé d'API, pareil** (`coller_cle_api`) : il clique « Copier » à côté de la clé sur le site qui la donne,
    ouvre ton app dans ton Chrome, clique dans le champ, et le Mac colle la clé puis la retire du presse-papiers.
    Seulement dans tes apps sur le Mac (`localhost`, `127.0.0.1`, `*.localhost` : `localhost:3011/keys`…) ou un
-   site que tu as permis (`JERVIS_CLES_VERS=supabase.com,vercel.com`, en https) ; ailleurs, l'outil refuse. Il
+   site que tu as permis (`JERVIS_CLES_VERS=supabase.com,vercel.com`, en https) ; ailleurs, l'outil refuse. N'importe
+   quel programme lancé sur le Mac peut écouter sur `localhost` : **la première fois dans une app** (son port :
+   `localhost:3011`), il te demande si c'est bien la tienne, puis plus jamais (`espace/pages_pour_cles.json`). Il
    peut aussi y coller une clé déjà rangée par `ranger_cle_api` (`depuis` = son site). Ces deux outils marchent
    dans ton Chrome (pas dans son navigateur à lui), passent Chrome devant le temps de coller, et ne sont jamais
    donnés à ses agents de fond. `JERVIS_COLLER_SEUL=non` les coupe : il revient à `chercher_code_recu` et à cmd+v.
@@ -1870,6 +1876,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_MOT_DE_PASSE_LONGUEUR` | 20 | la longueur des mots de passe qu'il crée (de 12 à 64 ; il s'adapte si un site impose moins) |
 | `JERVIS_CODE_SMS_MINUTES` | 10 | jusqu'où il remonte dans tes SMS pour trouver un code de vérification |
 | `JERVIS_COLLER_SEUL` | oui | `non` = plus de `coller_code_recu` ni de `coller_cle_api` (le Mac qui colle un code SMS ou une clé sans que Claude les voie) |
+| `JERVIS_CODES_VERS` | (vide) | les sites où un code SMS se colle sans te faire vérifier l'adresse la première fois : `github.com,resend.com` |
 | `JERVIS_CLES_VERS` | (vide) | les sites, en plus de tes apps sur le Mac (localhost, 127.0.0.1), où il peut coller une clé d'API : `supabase.com,vercel.com` |
 | `JERVIS_PAIEMENTS` | non | `oui` = il peut payer, après ton accord (montant et marchand) ; `non` = il s'arrête avant tout paiement et ses clics « Payer », « Acheter »… sont refusés. Un numéro de carte reste refusé dans ses outils dans les deux cas |
 | `JERVIS_COFFRE` | oui | `non` = plus de masquage : tes IBAN, numéros et secrets rangés partent tels quels chez Claude (voir « Son coffre ») |

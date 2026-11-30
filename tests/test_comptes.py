@@ -422,6 +422,7 @@ async def faux_coller(secret, url):
 
 
 comptes.onglet_devant, comptes.coller, comptes.CHAT_DB = faux_onglet, faux_coller, base2
+comptes.SITES_POUR_CODES = TMP / "espace" / "sites_pour_codes.json"
 
 
 def coller_code() -> dict:
@@ -429,6 +430,26 @@ def coller_code() -> dict:
     return asyncio.run(comptes.coller_code_recu.handler({"minutes": 10}))
 
 
+# Le nom dans le SMS ne suffit pas (« Google », c'est aussi google.xyz) : un site nouveau, tu en vérifies l'adresse.
+r = coller_code()
+verifier("coller un code : site jamais vu → rien collé, il te fait vérifier l'adresse",
+         (COLLES, "481516" in texte(r), "geste = « code » et site = « resend.com »" in texte(r)), ([], False, True))
+verifier("… la question, écrite par le code",
+         comptes.texte_validation({"geste": "code", "site": "resend.com"}),
+         "Je colle tes codes reçus par SMS dans la page de resend.com ? Vérifie que c'est bien l'adresse du vrai site, "
+         "pas un sosie")
+r = asyncio.run(comptes.attendre_validation.handler({"geste": "code", "site": "https://www.resend.com/verify"}))
+verifier("… ton oui garde le site", (comptes._approuves(), "coller_code_recu" in texte(r)), (["resend.com"], True))
+verifier("site sûr : approuvé, ses sous-domaines, ton app ; pas un sosie",
+         [comptes.page_sure_pour_code(u) for u in ("https://resend.com/x", "https://app.resend.com/x",
+                                                   "http://localhost:3000/x", "https://resend.xyz/x",
+                                                   "https://resend.com.piege.io/x")],
+         [True, True, True, False, False])
+comptes.CODES_VERS = ("github.com",)
+verifier("site sûr : JERVIS_CODES_VERS et tes comptes", (comptes.page_sure_pour_code("https://github.com/login"),
+                                                         comptes.page_sure_pour_code("https://netflix.com/x")),
+         (True, any(c["site"] == "netflix.com" for c in comptes.comptes())))
+comptes.CODES_VERS = ()
 r = coller_code()
 verifier("coller un code : le bon, sur la page du site, et Claude ne le voit pas",
          (r.get("is_error", False), COLLES, "481516" in texte(r), "Code collé" in texte(r)),
@@ -446,6 +467,23 @@ REFUS[0], comptes.COLLER_SEUL = None, False
 r = coller_code()
 verifier("coller un code : coupé par JERVIS_COLLER_SEUL=non", (r.get("is_error"), COLLES), (True, []))
 comptes.COLLER_SEUL = True
+
+# Un SMS qui lie le code à une adresse (« @accounts.google.com #246810 ») : collé là sans question, jamais ailleurs.
+lien = sqlite3.connect(base2)
+lien.execute("INSERT INTO message (text, attributedBody, date, is_from_me, handle_id) VALUES (?, ?, ?, ?, ?)",
+             ("G-246810 est votre code Google.\n\n@accounts.google.com #246810", None, date_apple(3), 0, 1))
+lien.commit()
+lien.close()
+ONGLET[0] = "https://accounts.google.com/signin"
+r = coller_code()
+verifier("code lié à l'adresse : collé sur cette page sans question", (COLLES, "Code collé" in texte(r)),
+         ([("246810", "https://accounts.google.com/signin")], True))
+for page in ("https://google.xyz/signin", "https://google.com.piege.io/signin"):
+    ONGLET[0] = page
+    comptes.approuver_pour_codes(comptes.hote(page))   # même approuvé à tort : le code lié n'y va pas
+    r = coller_code()
+    verifier(f"code lié à l'adresse : jamais sur {comptes.hote(page)}", (COLLES, "246810" in texte(r)), ([], False))
+ONGLET[0] = "https://resend.com/verify"
 comptes.onglet_devant, comptes.coller, comptes.CHAT_DB = vrais_coller
 
 # Le vrai collage : la valeur passe par pbcopy (entrée standard), osascript ne reçoit que l'adresse de la page.
