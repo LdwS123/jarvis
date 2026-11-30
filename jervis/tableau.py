@@ -32,7 +32,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat, compteur, config, eveil, ligne, reglages, poche, voix_locale
+from . import chat, compteur, config, eveil, journee, ligne, reglages, poche, voix_locale
 
 PAGE = Path(__file__).with_name("tableau.html")
 APPAIRAGE = Path(__file__).with_name("appairage.html")
@@ -702,6 +702,12 @@ class Tableau:
                             self._repondre(503, "Pas d'image : le Mac dort, ou l'écran n'est pas autorisé.".encode())
                     else:
                         self._json({"texte": eveil.presse_papiers()})
+                elif chemin == "/journee":  # « Ma journée » : rappels, météo, batterie, rendez-vous (pour la page)
+                    if not self._jeton_ok():
+                        self._repondre(403)
+                    else:
+                        frais = urllib.parse.parse_qs(requete).get("frais") == ["1"]
+                        self._json({**journee.journee(frais=frais), "echanges": _souvenirs()["echanges_du_jour"]})
                 elif chemin == "/pouls":
                     self._json(tableau.pouls())
                 elif chemin == "/etat":
@@ -805,6 +811,12 @@ class Tableau:
                         self._repondre(403)
                     else:
                         self._repondre(*reglages.traiter("POST", self.path, corps))
+                elif self.path == "/journee/ville":  # la ville de ta météo (un nom vide l'oublie)
+                    trouvee = journee.choisir_ville(str(self._lire_json(corps).get("ville", "")))
+                    if trouvee is None:
+                        self._repondre(404)
+                    else:
+                        self._json({"nom": trouvee.get("nom")})
                 elif self.path == "/presse-papiers":  # du texte de ton téléphone, prêt à coller sur le Mac (⌘V)
                     texte = self._lire_json(corps).get("texte", "")
                     self._repondre(204 if eveil.vers_presse_papiers(texte) else 400)

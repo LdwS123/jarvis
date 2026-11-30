@@ -1588,10 +1588,29 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
   nouveaux échanges (ta voix, ton iPhone) arrivent tout seuls. En haut, son état en direct (« je parle »,
   « je réfléchis »…) et le STOP ; au-dessus de la saisie, des idées de demandes (un clic écrit la phrase, tu
   l'envoies ou la changes). Échap ferme.
-- **Les raccourcis** (au-dessus de la saisie) : une demande d'un toucher, envoyée telle quelle (**Ma journée** :
-  agenda, mails importants et rappels ; **Mes mails** ; **Agenda** ; **Météo** ; **Mes agents**), ou un début de
-  phrase à finir (**Rappelle-moi…**, **Cherche…**, **Écris à…**). La rangée défile sur le côté sur un téléphone.
-  Ils se changent dans `jervis/tableau.html` (`data-dire` : envoyée, `data-remplir` : à finir).
+- **Les raccourcis** (au-dessus de la saisie) : **Ma journée** ouvre son propre écran (ci-dessous) ; les autres
+  sont une demande d'un toucher, envoyée telle quelle (**Mes mails** ; **Agenda** ; **Météo** ; **Mes agents**), ou un
+  début de phrase à finir (**Rappelle-moi…**, **Cherche…**, **Écris à…**). La rangée défile sur le côté sur un
+  téléphone. Ils se changent dans `jervis/tableau.html` (`data-dire` : envoyée, `data-remplir` : à finir).
+- **Ma journée** : un écran de contrôle qui s'ouvre tout de suite, sans attendre Claude. À gauche, un cadran de
+  24 heures (minuit en haut) : la part de la journée déjà passée s'allume, l'arc orangé va du lever au coucher du
+  soleil, les rendez-vous sont des points orangés, les rappels datés d'aujourd'hui des points blancs (rouges s'ils
+  sont en retard) ; au centre, l'heure et ce qui vient ensuite. À droite, quatre panneaux : **Météo** (la
+  température, le ciel, la courbe des 12 heures qui viennent et la pluie), **Rendez-vous** (ceux de l'heure qui
+  vient, déjà relevés par ses agents de fond), **Rappels** (en retard, aujourd'hui, sans date, les deux jours qui
+  viennent) et **Ton Mac** (batterie, Rester éveillé, vos échanges du jour). **Le point complet** l'envoie à Claude
+  pour ton agenda entier et tes mails, en lui donnant la météo et les rappels déjà lus : il ne les relit pas, la
+  réponse arrive plus vite et coûte moins. **Actualiser** relit tout, Échap ferme.
+  - *Rapide* : tout est lu en parallèle (`jervis/journee.py`) et gardé un moment ; la page n'attend jamais plus de
+    `ATTENTE_S` (2,5 s) : ce qui traîne (Rappels quand l'app dort) arrive une seconde après, tout seul. Le survol
+    du bouton prépare déjà les données. Réglages en haut de `jervis/journee.py` : `CACHE_RAPPELS_S` (60 s),
+    `CACHE_METEO_S` (15 min), `ATTENTE_S`.
+  - *La météo* : la première fois, le panneau te demande ta ville (le bouton **Ville** la change, un nom vide
+    l'oublie). Elle est gardée dans `espace/journee.json`. Seuls son nom (une fois) puis ses coordonnées partent
+    chez Open-Meteo (gratuit, sans compte) ; rien d'autre ne sort du Mac.
+  - *Les rappels* : la première fois, macOS demande si Steve peut piloter **Rappels** ; sinon Réglages Système ›
+    Confidentialité et sécurité › Automatisation. L'app Rappels est refermée après si elle ne l'était pas.
+  - Comme tout le tableau, `/journee` ne répond qu'avec le jeton de la page.
 - **Les boutons** (deux rangées, sous l'anneau) : couper ou rallumer le micro, ouvrir sa mémoire, discuter (le chat
   en grand), son briefing, sa ronde, son carnet de leçons, son journal, ses réglages, ton téléphone. Un bouton qui
   attend le Mac tourne autour de sa pastille.
