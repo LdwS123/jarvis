@@ -19,6 +19,8 @@ from typing import Any, Callable
 
 from . import config
 
+# Écrit dans le journal par « ＋ Nouveau » : le tableau de bord vide sa colonne à partir de là (tableau.lire_journal).
+NOUVELLE_CONVERSATION = "🆕 Nouvelle conversation (il garde sa mémoire et le fil de la précédente)"
 TEXTE_MAX = 4000          # au-delà, ce n'est plus une demande tapée (un fichier collé par erreur…)
 
 
@@ -34,6 +36,9 @@ class Messagerie:
         # Appelé dans la boucle de Steve dès qu'un message arrive, avant la file : un « stop » tapé le fait taire
         # tout de suite, même s'il est en train de parler ou de finir autre chose. Faux = le message s'arrête là.
         self.urgence: Callable[[str], bool] | None = None
+        # « ＋ Nouveau » : une conversation neuve qui garde sa mémoire (Cerveau.nouvelle_conversation, une coroutine).
+        self.nouvelle_conversation: Callable[[], Any] | None = None
+        self._fond: set[asyncio.Future] = set()  # gardées ici le temps qu'elles tournent
 
     # --- côté Steve (la boucle asyncio) ---------------------------------------------------------------
 
@@ -164,6 +169,25 @@ class Messagerie:
             self.ajouter("info", "Je n'ai pas réussi à l'arrêter : redis « stop ».")
             return
         self.ajouter("info", "Arrêté.")
+
+    def nouveau_chat(self) -> bool:
+        """Le bouton « ＋ Nouveau » : une conversation neuve, sans rien oublier (s'il répond, après sa réponse).
+        Faux si Steve n'écoute pas."""
+        with self._verrou:
+            boucle = self._boucle
+        if boucle is None or self.nouvelle_conversation is None:
+            return False
+        boucle.call_soon_threadsafe(self._neuf)
+        self.ajouter("info", "Nouvelle conversation. Je garde ma mémoire et le fil de la précédente : "
+                             "demande-moi la suite quand tu veux.")
+        return True
+
+    def _neuf(self) -> None:
+        """Dans la boucle de Steve."""
+        if self.nouvelle_conversation is not None:
+            tache = asyncio.ensure_future(self.nouvelle_conversation())
+            self._fond.add(tache)
+            tache.add_done_callback(self._fond.discard)
 
     def repondre(self, n: int, oui: bool) -> bool:
         """Un clic sur Oui ou Non. Faux si la question n'attend plus."""

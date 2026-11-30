@@ -38,6 +38,9 @@ autorisations.json
 # Tes choix de la page Réglages (nom, langues, voix, modèle)
 reglages.json
 
+# « Rester éveillé » allumé ou pas (eveil.py)
+eveil.json
+
 # Ses chantiers en cours et ses alternatives gratuites notées
 objectifs.md
 alternatives.json

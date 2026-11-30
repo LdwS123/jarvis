@@ -1582,6 +1582,19 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
 - **Les boutons** (deux rangées, sous l'anneau) : couper ou rallumer le micro, ouvrir sa mémoire, discuter (le chat
   en grand), son briefing, sa ronde, son carnet de leçons, son journal, ses réglages, ton téléphone. Un bouton qui
   attend le Mac tourne autour de sa pastille.
+- **Ton Mac** (trois grandes touches, sous les boutons) : utilisables du Mac comme de ton téléphone.
+  - **Rester éveillé** : tu pars avec ton téléphone, le Mac reste allumé et joignable (Steve, ses agents, ton code
+    qui tourne, ta session à distance). C'est `caffeinate`, l'outil d'Apple : l'écran peut s'éteindre, tout le
+    reste tourne. Le voyant dit depuis quand (et jusqu'à quand) ; le choix survit à un redémarrage de Steve ou du
+    Mac (`eveil.json`). Aussi dans la barre des menus : « Garder le Mac éveillé ». `JERVIS_EVEIL_HEURES` le coupe
+    tout seul au bout de N heures. **Garde le capot ouvert** : capot fermé, macOS endort le Mac quand même (sauf
+    sur secteur avec un écran externe branché). Sur batterie, la touche te le rappelle.
+  - **Éteindre l'écran** : tout de suite, rien d'autre ne s'arrête (le Mac se verrouille s'il demande ton mot de
+    passe au réveil).
+  - **Couper le son** : coupe ou rallume le son du Mac (pratique s'il parle alors que tu es loin).
+- **＋ Nouveau** (en haut de la conversation, et « Nouvelle conversation » dans le chat en grand) : il repart sur
+  une conversation neuve, plus rapide (moins à relire), **sans rien oublier** : sa mémoire reste, et il garde un
+  résumé de la précédente (« et la suite ? » marche). La colonne se vide ; l'historique, lui, garde tout.
 
 La page est servie par Steve lui-même sur `http://127.0.0.1:8765` : elle n'existe que sur ce Mac, et tant qu'elle
 n'est pas ouverte elle ne lui coûte rien. Le chat passe par la même porte : rien de ce que tu tapes ne sort du Mac
@@ -1784,6 +1797,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_TELEPHONE_MAC_MUET` | oui | quand tu lui parles sur ton téléphone, le Mac se tait et n'écoute pas son micro : il ne te répond qu'au téléphone (`non` : comme avant) |
 | `JERVIS_LECTURE_MAX` | 30000 | `lire_document` : au plus ce nombre de caractères d'un document d'un coup (la suite ensuite) ; plus petit = moins de jetons |
 | `JERVIS_TELEPHONE_APRES_S` | 8 | combien de secondes le Mac reste ainsi après sa réponse, le temps que ton téléphone commence à la lire |
+| `JERVIS_EVEIL_HEURES` | 0 | « Rester éveillé » se coupe tout seul au bout de N heures (0 = seulement quand tu l'éteins) |
 | `JERVIS_CONFIRMATIONS` | autonome | `autonome` = il fait tout seul, il ne demande que pour l'argent ; `confiance` = il confirme ce qui détruit, les secrets, le Terminal et ce qui ne vient pas de toi ; `essentielles` = en plus, chaque message envoyé ; `toutes` = avant chaque création ou modification |
 | `JERVIS_OUBLI_MIN` | 15 | après cette pause, conversation neuve (il garde sa mémoire et vos 3 derniers échanges) : moins cher et plus rapide. Elle est préparée en fond pendant la pause : ta phrase suivante n'attend plus les 2 s du /clear |
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |

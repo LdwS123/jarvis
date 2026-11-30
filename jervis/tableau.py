@@ -32,15 +32,17 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat, compteur, config, ligne, reglages, poche, voix_locale
+from . import chat, compteur, config, eveil, ligne, reglages, poche, voix_locale
 
 PAGE = Path(__file__).with_name("tableau.html")
 APPAIRAGE = Path(__file__).with_name("appairage.html")
 REGLES = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self'; media-src 'self' blob:; img-src 'self'; "
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 _PROXY = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Tailscale-User-Login", "Tailscale-Funnel-Request")
-ACTIONS_DISTANTES = {"pause"}  # depuis ton téléphone : le micro en pause, et le × d'un agent ; le reste ouvre un
-                               # fichier sur l'écran du Mac, il n'aurait rien à y voir
+# Depuis ton téléphone : le micro en pause, une conversation neuve, « Ton Mac » (rester éveillé, éteindre l'écran,
+# couper le son) et le × d'un agent. Le reste ouvre un fichier sur l'écran du Mac : il n'aurait rien à y voir.
+ACTIONS_DISTANTES = {"pause", "nouveau-chat", "eveil", "ecran", "son"}
+ACTIONS_MAC = {"eveil": eveil.rester_eveille, "ecran": eveil.eteindre_ecran, "son": eveil.couper_son}
 JOURNAL = config.DOSSIER / "jervis.log"
 FIN_DU_JOURNAL = 96 * 1024   # on ne relit que la fin du journal : assez pour une longue conversation
 TOURS = 20                   # les derniers tours de parole montrés dans la colonne (elle défile)
@@ -139,8 +141,9 @@ def lire_chrono(total: str, detail: str) -> dict[str, Any] | None:
 _ECRITS = {"écrit": "chat", "iPhone": "iPhone", "téléphone": "téléphone"}  # « 🧑 Toi (…) » : d'où venait ta demande
 
 
-def lire_journal(texte: str) -> dict[str, list]:
-    """Les derniers tours de parole, ses dernières actions, ses dernières commandes et ses derniers temps de réponse."""
+def lire_journal(texte: str) -> dict[str, Any]:
+    """Les derniers tours de parole, ses dernières actions, ses dernières commandes et ses derniers temps de réponse.
+    Après « ＋ Nouveau » (chat.NOUVELLE_CONVERSATION), les tours repartent de zéro ; « neuf » : rien depuis."""
     echanges: list[dict[str, str]] = []
     commandes: list[dict[str, str]] = []
     outils: list[dict[str, Any]] = []
@@ -155,8 +158,12 @@ def lire_journal(texte: str) -> dict[str, list]:
         else:
             echanges.append({"qui": qui, "texte": phrase, **({"ecrit": True, "canal": canal} if ecrit else {})})
 
+    neuf = False
     for ligne in _COULEURS.sub("", texte).splitlines():
-        if m := _TOI.match(ligne):
+        if ligne.strip() == chat.NOUVELLE_CONVERSATION:
+            echanges.clear()
+            neuf = True
+        elif m := _TOI.match(ligne):
             tour("toi", m[2], ecrit=m[1] in _ECRITS, canal=_ECRITS.get(m[1], "chat"))
         elif ligne.startswith(lui_ecrit):
             origine = ligne[len(f"🤖 {config.PRENOM} ("):].split(") : ", 1)[0]
@@ -175,7 +182,8 @@ def lire_journal(texte: str) -> dict[str, list]:
                 outils.append({"nom": nom, "action": action, "fois": 1})
         elif (m := _CHRONO.match(ligne)) and (chrono := lire_chrono(m[1], m[2])):
             chronos.append(chrono)
-    return {"echanges": echanges[-TOURS:], "outils": outils[-6:], "commandes": commandes[-6:], "chronos": chronos[-24:]}
+    return {"echanges": echanges[-TOURS:], "outils": outils[-6:], "commandes": commandes[-6:], "chronos": chronos[-24:],
+            **({"neuf": True} if neuf and not echanges else {})}
 
 
 def fin_du_journal(chemin: Path = JOURNAL) -> str:
@@ -488,12 +496,26 @@ class Tableau:
                 "en_repos": bool(config.VOIX_DIRECTE) and not ligne.disponible(), "lignes": ligne.ouvertes(),
                 "locale": config.VOIX_LOCALE if voix_locale.prete() else None}
 
+    @staticmethod
+    def _mac() -> dict[str, Any]:
+        """« Ton Mac » : gardé éveillé ou pas (depuis, jusqu'à), et son son coupé ou pas (None : on ne sait pas)."""
+        return {"eveil": eveil.etat(), "son_coupe": eveil.son_coupe()}
+
+    def _ton_mac(self, nom: str) -> None:
+        ACTIONS_MAC[nom]()
+        with self._verrou:
+            self._garde.pop("mac", None)  # la page voit le nouvel état tout de suite
+
     def action(self, nom: str) -> Callable[[], None] | None:
         """Ce que fait un bouton : ceux de la barre (pause, mémoire…), ou « annuler-agent-3 » (le × d'un agent)."""
         if nom in self.actions:
             return self.actions[nom]
         if nom == "reglages":
             return lambda: self.ouvrir("reglages")
+        if nom == "nouveau-chat":
+            return chat.MESSAGERIE.nouveau_chat
+        if nom in ACTIONS_MAC:
+            return lambda: self._ton_mac(nom)
         if m := re.fullmatch(r"annuler-agent-(\d{1,6})", nom):
             taches = getattr(self.etat, "taches", None)
             if taches is not None:
@@ -547,6 +569,7 @@ class Tableau:
                 "usage": self._gardé("usage", 5, usage),
                 "systeme": self._gardé("systeme", 2, self._systeme),
                 "voix": self._voix(),
+                "mac": self._gardé("mac", 10, self._mac),
                 "souvenirs": self._gardé("souvenirs", 10, _souvenirs),
                 "agents": self._agents(), "bilan_agents": self._bilan_agents(),
                 "connecteurs": self._gardé("connecteurs", 5, self._connecteurs)}

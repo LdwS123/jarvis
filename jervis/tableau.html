@@ -198,6 +198,40 @@ body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--b
 .fil h2 .tout-voir { order: 2; background: none; border: 0; padding: 0; color: var(--cyan); font: 12px/1 var(--texte); cursor: pointer; }
 .fil h2 .tout-voir:hover, .fil h2 .tout-voir:focus-visible { color: var(--glace); text-decoration: underline; outline: none; }
 .fil h2::after { order: 1; }
+/* --- « Ton Mac » : trois interrupteurs sous les boutons. Allumé : cyan, avec un voyant qui luit. --- */
+.ton-mac { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; max-width: 640px; margin: 14px auto 0; }
+.ton-mac button {
+  flex: 1 1 170px; max-width: 214px; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 11px;
+  border: 1px solid var(--filet); border-radius: 12px; background: rgba(5, 17, 32, .55); color: var(--brume);
+  font: 12.5px/1.25 var(--texte); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: border-color .15s, box-shadow .2s, background .2s, transform .12s;
+}
+.ton-mac svg { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--cyan); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ton-mac .texte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ton-mac b { font-weight: 500; color: var(--glace); }
+.ton-mac small { font-size: 11.5px; color: var(--brume); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ton-mac .voyant { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--brume); transition: background .2s, box-shadow .2s; }
+.ton-mac button:hover, .ton-mac button:focus-visible { border-color: var(--cyan); background: rgba(111, 224, 255, .06); outline: none; }
+.ton-mac button:focus-visible { box-shadow: 0 0 0 2px rgba(111, 224, 255, .45); }
+.ton-mac button:active { transform: scale(.97); }
+.ton-mac button[aria-pressed="true"] { border-color: var(--cyan); background: rgba(111, 224, 255, .1); box-shadow: inset 0 0 18px rgba(111, 224, 255, .16); }
+.ton-mac button[aria-pressed="true"] .voyant { background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+.ton-mac button[aria-pressed="true"] small { color: var(--cyan); }
+.ton-mac button.attention small { color: var(--vigilance); }
+.ton-mac button:disabled { opacity: .65; cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .ton-mac button:active { transform: none; } }
+:root[data-distant="oui"] .ton-mac { flex-direction: column; max-width: none; margin-top: 18px; }
+:root[data-distant="oui"] .ton-mac button { flex: none; max-width: none; min-height: 58px; padding: 10px 14px; font-size: 14px; }
+:root[data-distant="oui"] .ton-mac small { font-size: 12.5px; }
+.fil h2 .nouveau { order: 3; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px 4px 7px; border: 1px solid var(--filet); border-radius: 999px;
+                   background: rgba(5, 17, 32, .55); color: var(--cyan); font: 12px/1 var(--texte); cursor: pointer; }
+.fil h2 .nouveau svg, .salon-tete .nouveau svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.fil h2 .nouveau:hover, .fil h2 .nouveau:focus-visible { color: var(--glace); border-color: var(--cyan); outline: none; }
+.salon-tete .nouveau { display: inline-flex; align-items: center; gap: 5px; background: none; border: 1px solid var(--filet); border-radius: 6px; color: var(--cyan);
+                       cursor: pointer; font: 13px/1 var(--texte); padding: 7px 11px; white-space: nowrap; }
+.salon-tete .nouveau:hover, .salon-tete .nouveau:focus-visible { color: var(--glace); border-color: var(--cyan); outline: none; }
+:is(.fil h2, .salon-tete) .nouveau:disabled { opacity: .55; cursor: progress; }
+:root[data-distant="oui"] .fil h2 .nouveau { min-height: 32px; padding: 0 12px 0 10px; font-size: 13px; }
 /* La conversation défile (molette, trackpad) ; elle colle au bas tant que tu n'es pas remonté la relire. */
 .tours {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px;
@@ -718,6 +752,23 @@ body::after {
         <span>Téléphone</span>
       </button>
     </nav>
+    <!-- « Ton Mac », sur le Mac et sur ton téléphone (eveil.py). -->
+    <section class="ton-mac" id="ton-mac" aria-label="Ton Mac">
+      <button type="button" data-mac="eveil" aria-pressed="false" title="Le Mac ne se met plus en veille : tu le joins depuis ton téléphone, ton code continue de tourner. Laisse le capot ouvert (l'écran, lui, peut s'éteindre).">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 10h12v3.5a5.5 5.5 0 0 1-5.5 5.5h-1a5.5 5.5 0 0 1-5.5-5.5zM16.5 11.5h1.25a2.25 2.25 0 0 1 0 4.5H16M8.5 3.5c-.9 1.1.9 2.2 0 3.3M12.5 3.5c-.9 1.1.9 2.2 0 3.3"/></svg>
+        <span class="texte"><b>Rester éveillé</b><small id="s-eveil">Le Mac peut se mettre en veille</small></span>
+        <i class="voyant" aria-hidden="true"></i>
+      </button>
+      <button type="button" data-mac="ecran" title="L'écran s'éteint tout de suite (et se verrouille si ton Mac demande le mot de passe) ; rien d'autre ne s'arrête">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M9 20.5h6M12 16.5v4M14.5 7.5a3 3 0 1 0 2 4.2 2.4 2.4 0 0 1-2-4.2z"/></svg>
+        <span class="texte"><b>Éteindre l'écran</b><small id="s-ecran">Tout continue de tourner</small></span>
+      </button>
+      <button type="button" data-mac="son" aria-pressed="false" title="Coupe ou rallume le son du Mac">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="ondes" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="muet" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+        <span class="texte"><b>Couper le son</b><small id="s-son">Son du Mac</small></span>
+        <i class="voyant" aria-hidden="true"></i>
+      </button>
+    </section>
     <!-- Sur ton téléphone seulement. -->
     <section class="maintenant hud" id="maintenant" aria-label="Maintenant">
       <h2>Maintenant</h2>
@@ -750,7 +801,7 @@ body::after {
       <ul id="commandes"></ul>
     </section>
     <section class="fil hud">
-      <h2>Conversation <button type="button" class="tout-voir" id="tout-voir">Tout voir</button></h2>
+      <h2>Conversation <button type="button" class="tout-voir" id="tout-voir">Tout voir</button><button type="button" class="nouveau" id="b-nouveau" title="Une conversation neuve : il garde sa mémoire et le fil de la précédente, et il répond plus vite (moins à relire)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nouveau</button></h2>
       <div class="tours" id="fil" tabindex="0" aria-label="Vos derniers échanges"></div>
       <div class="direct" id="direct" aria-live="polite"></div>
       <div class="raccourcis" id="raccourcis" role="group" aria-label="Raccourcis">
@@ -830,6 +881,7 @@ body::after {
       <span class="salon-etat" aria-hidden="true"><i></i><span id="salon-etat"></span></span>
       <button type="button" class="stop" id="stop-salon" title="Il se tait et lâche ce qu'il fait (⌘ .)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg><span>Stop</span></button>
       <input type="search" id="chercher" placeholder="Chercher dans vos conversations…" aria-label="Chercher dans vos conversations" autocomplete="off">
+      <button type="button" class="nouveau" id="b-nouveau-salon" title="Une conversation neuve : il garde sa mémoire et le fil de la précédente, et il répond plus vite (moins à relire)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nouvelle conversation</button>
       <button type="button" class="fermer" id="fermer-salon" aria-label="Fermer (Échap)">Fermer</button>
     </header>
     <div class="salon-fil" id="salon-fil" tabindex="0" aria-live="polite"></div>
@@ -1298,9 +1350,11 @@ const recoller = () => { if (filColle) $("fil").scrollTop = $("fil").scrollHeigh
 document.fonts?.ready.then(recoller);
 new ResizeObserver(recoller).observe($("fil"));   // la colonne change de taille quand les autres panneaux se remplissent
 
-function peindreFil(echanges) {
+function peindreFil({ echanges, neuf }) {
   const fil = $("fil");
-  if (!echanges.length) return fil.replaceChildren(el("p", "vide", `Rien pour l'instant. Dis « ${PRENOM} », puis ta question, ou écris-lui ci-dessous.`));
+  if (!echanges.length) return fil.replaceChildren(el("p", "vide", neuf
+    ? `Nouvelle conversation. ${PRENOM} garde sa mémoire et le fil de la précédente : demande-lui la suite.`
+    : `Rien pour l'instant. Dis « ${PRENOM} », puis ta question, ou écris-lui ci-dessous.`));
   const enBas = filColle;
   fil.replaceChildren(...echanges.map(t => {
     const tour = el("div", "tour " + t.qui + (t.ecrit ? " ecrit" : ""));
@@ -1480,7 +1534,8 @@ function peindre(e) {
   siChange("passe", e.systeme, noter);
   siChange("jauges", e.systeme, peindreJauges);
   peindreSystemes(e);
-  siChange("fil", e.echanges, peindreFil);
+  peindreMac(e);
+  siChange("fil", { echanges: e.echanges, neuf: !!e.neuf }, peindreFil);
   siChange("agents", e.agents || [], peindreAgents);
   siChange("bilan", e.bilan_agents || {}, peindreBilan);
   siChange("connecteurs", e.connecteurs || [], peindreConnecteurs);
@@ -1836,6 +1891,34 @@ saisie.addEventListener("keydown", e => {
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && minuteurChat === null) suivreChat(); });
 
+// --- « Ton Mac » : rester éveillé, éteindre l'écran, couper le son (eveil.py), ici comme sur ton téléphone -----
+function heureDe(secondes) { return new Date(secondes * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }
+function peindreMac(e) {
+  const m = e.mac || {}, ev = m.eveil || {}, b = e.systeme?.batterie;
+  const eveil = document.querySelector('[data-mac="eveil"]'), son = document.querySelector('[data-mac="son"]');
+  const surBatterie = !!(ev.eveille && b && !b.secteur);
+  eveil.setAttribute("aria-pressed", String(!!ev.eveille));
+  eveil.classList.toggle("attention", surBatterie);
+  $("s-eveil").textContent = !ev.eveille ? "Le Mac peut se mettre en veille"
+    : surBatterie ? `Sur batterie (${pourcent(b.part)} %) : branche-le`
+    : "Depuis " + heureDe(ev.depuis) + (ev.jusqu_a ? " · jusqu'à " + heureDe(ev.jusqu_a) : " · capot ouvert");
+  son.setAttribute("aria-pressed", String(m.son_coupe === true));
+  son.querySelector(".ondes").style.display = m.son_coupe ? "none" : "";
+  son.querySelector(".muet").style.display = m.son_coupe ? "" : "none";
+  $("s-son").textContent = m.son_coupe === true ? "Son coupé" : m.son_coupe === false ? "Son allumé" : "Son du Mac";
+}
+for (const bouton of document.querySelectorAll(".ton-mac button")) {
+  bouton.addEventListener("click", async () => {
+    const quoi = bouton.dataset.mac;
+    bouton.disabled = true;
+    if (bouton.hasAttribute("aria-pressed")) bouton.setAttribute("aria-pressed", String(bouton.getAttribute("aria-pressed") !== "true"));
+    if (quoi === "ecran") $("s-ecran").textContent = "Écran éteint";
+    try { await fetch("/action/" + quoi, { method: "POST", headers: { "X-Jeton": JETON } }); } catch { }
+    await instantane();
+    setTimeout(() => { bouton.disabled = false; if (quoi === "ecran") $("s-ecran").textContent = "Tout continue de tourner"; }, 1500);
+  });
+}
+
 for (const bouton of document.querySelectorAll(".boutons button")) {
   bouton.addEventListener("click", async () => {
     if (bouton.dataset.action === "conversations") return ouvrirSalon();
@@ -1972,6 +2055,16 @@ function fermerSalon() {
 }
 
 $("tout-voir").addEventListener("click", ouvrirSalon);
+// « ＋ Nouveau » : une conversation neuve. Il garde sa mémoire et le fil de la précédente (Cerveau.nouvelle_conversation) ;
+// la colonne repart à vide, l'historique reste dans « Tout voir ».
+async function nouveauChat(bouton) {
+  bouton.disabled = true;
+  try { await fetch("/action/nouveau-chat", { method: "POST", headers: { "X-Jeton": JETON } }); } catch { }
+  await instantane();
+  if (!DISTANT) $("message").focus();
+  setTimeout(() => { bouton.disabled = false; }, 1500);
+}
+for (const id of ["b-nouveau", "b-nouveau-salon"]) $(id).addEventListener("click", e => nouveauChat(e.currentTarget));
 $("fermer-salon").addEventListener("click", fermerSalon);
 salon.addEventListener("click", e => { if (e.target === salon) fermerSalon(); });
 // Le clavier : ⌘ . (ou Ctrl .) arrête partout ; Échap arrête quand le chat en grand est fermé et que tu n'écris

@@ -1102,9 +1102,10 @@ class Cerveau:
             self._journal(f"   \033[2m💰 {compteur.dollars(ecart['cout'])} · {relus / 1000:.0f} k jetons relus · "
                           f"aujourd'hui {compteur.dollars(compteur.aujourdhui())}\033[0m")
 
-    async def _repartir_a_neuf(self) -> str:
-        """Longue pause : on efface la conversation (/clear) pour ne plus relire toute la journée à chaque phrase.
-        Renvoie de quoi la reprendre : ce qu'il a appris depuis le démarrage et vos derniers échanges."""
+    async def _repartir_a_neuf(self, quand: str = "avant une pause") -> str:
+        """Longue pause (ou ton bouton « ＋ Nouveau ») : on efface la conversation (/clear) pour ne plus relire toute
+        la journée à chaque phrase. Renvoie de quoi la reprendre : ce qu'il a appris depuis le démarrage et vos
+        derniers échanges (`quand` : « avant une pause », « dans la conversation d'avant »)."""
         try:
             await self._client.query("/clear")
             async for message in self._client.receive_response():
@@ -1114,8 +1115,21 @@ class Cerveau:
             return ""
         self._totaux = compteur.Totaux()  # les totaux de Claude Code repartent de zéro
         self._gardien.conversation_neuve()  # ce qu'une page avait dicté n'est plus dans sa tête
-        self._journal("   \033[2m(conversation neuve après la pause : il garde sa mémoire)\033[0m")
-        return self._rappel("avant une pause")
+        self._journal("   \033[2m(conversation neuve : il garde sa mémoire)\033[0m")
+        return self._rappel(quand)
+
+    async def nouvelle_conversation(self) -> None:
+        """Ton bouton « ＋ Nouveau » : une conversation neuve, comme après une longue pause (/clear : moins à relire
+        à chaque phrase, plus rapide, moins d'abonnement). Il garde sa mémoire, ce qu'il a appris aujourd'hui et le
+        fil de vos derniers échanges, redonnés avec ta prochaine demande. S'il travaille, ça attend sa fin : on ne
+        coupe pas sa réponse."""
+        from .chat import NOUVELLE_CONVERSATION
+        async with self._verrou:
+            if self._client and not self._neuf_fait:  # déjà neuve (après une pause) : rien à effacer
+                self._neuf = await self._repartir_a_neuf("dans la conversation d'avant")
+                self._neuf_fait = True
+            self._reprise = None  # « continue » ne reprend pas une réponse de la conversation d'avant
+            self._journal(NOUVELLE_CONVERSATION)  # la colonne du tableau de bord repart à vide
 
     def _rappel(self, quand: str = "avant que tu redémarres") -> str:
         """De quoi reprendre le fil dans une conversation neuve : ce qu'il a appris et vos derniers échanges."""

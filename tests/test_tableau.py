@@ -250,7 +250,7 @@ etat.oreilles, oreilles.en_pause = oreilles, False
 e = ecran.instantane()
 verifier("instantané : ses clés", sorted(e), sorted(["prenom", "etat", "micro_en_pause", "echanges", "outils", "chronos",
                                                     "mediane", "usage", "systeme", "voix", "souvenirs", "agents", "commandes",
-                                                    "bilan_agents", "connecteurs"]))
+                                                    "bilan_agents", "connecteurs", "mac"]))
 verifier("instantané : sans agents, pas de bilan", e["bilan_agents"], {})
 verifier("instantané : ses outils connectés, pas encore vérifiés",
          [(c["nom"], c["statut"]) for c in e["connecteurs"]],

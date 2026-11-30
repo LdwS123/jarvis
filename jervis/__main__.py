@@ -1236,6 +1236,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
               "il parle avec la voix Microsoft.", flush=True)
     horloge = asyncio.create_task(programmateur.tourner())
     chat.MESSAGERIE.urgence = stop_ecrit
+    chat.MESSAGERIE.nouvelle_conversation = getattr(cerveau, "nouvelle_conversation", None)  # « ＋ Nouveau »
     chat.MESSAGERIE.brancher(asyncio.get_running_loop())
     # Tu prends ton téléphone pour lui parler : sa voix sur le Mac s'arrête (dans sa boucle, pas dans le serveur)
     poche.TAIRE_LE_MAC = lambda boucle=asyncio.get_running_loop(): boucle.call_soon_threadsafe(tts.taire)
@@ -1539,7 +1540,7 @@ def mode_barre() -> None:
     import rumps
     from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
 
-    from . import comptes, fond, lecons, lexique, outils, tableau
+    from . import comptes, eveil, fond, lecons, lexique, outils, tableau
 
     etat = Etat()
 
@@ -1578,6 +1579,7 @@ def mode_barre() -> None:
         chemin.touch(exist_ok=True)
         subprocess.Popen(["open", "-t", str(chemin)])
 
+    eveil.reprendre()  # « Rester éveillé » était allumé : il le reste après un redémarrage
     # Le tableau de bord a les mêmes boutons que ce menu (il les appelle depuis son propre fil).
     ecran = tableau.Tableau(etat, {
         "pause": basculer_pause,
@@ -1592,10 +1594,13 @@ def mode_barre() -> None:
         ecran.ouvrir()
 
     bouton_pause = rumps.MenuItem("Mettre le micro en pause", callback=basculer_pause)
+    bouton_eveil = rumps.MenuItem("Garder le Mac éveillé (pour le joindre de loin)",
+                                  callback=lambda item: setattr(item, "state", eveil.rester_eveille()))
     app.menu = [
         bouton_pause,
         rumps.MenuItem("Tableau de bord", callback=lambda _: ecran.ouvrir()),
         rumps.MenuItem("Réglages… (nom, langues, voix, compte Claude)", callback=lambda _: ecran.ouvrir("reglages")),
+        bouton_eveil,
         None,
         rumps.MenuItem("Ce qu'il sait de moi (mémoire)", callback=lambda _: ouvrir(outils.MEMOIRE)),
         rumps.MenuItem("Nos conversations", callback=lambda _: ouvrir(outils.JOURNAL)),
@@ -1626,6 +1631,8 @@ def mode_barre() -> None:
         titre = "Rallumer le micro" if etat.oreilles and etat.oreilles.en_pause else "Mettre le micro en pause"
         if bouton_pause.title != titre:  # la pause peut aussi venir du tableau de bord
             bouton_pause.title = titre
+        if bool(bouton_eveil.state) != (eveille := eveil.voulu()):  # le tableau de bord a pu le changer
+            bouton_eveil.state = eveille
 
     rumps.Timer(rafraichir, 0.3).start()
     threading.Thread(target=vivre, daemon=True).start()

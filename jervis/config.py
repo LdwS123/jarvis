@@ -400,6 +400,10 @@ TELEPHONE_VOCAL_MAX = int(_env("TELEPHONE_VOCAL_MAX", "1200"))
 # il reste ainsi après sa réponse, le temps que le téléphone la lise. JERVIS_TELEPHONE_MAC_MUET=non : comme avant.
 TELEPHONE_MAC_MUET = _env("TELEPHONE_MAC_MUET", "oui").lower() not in {"non", "off", "0"}
 TELEPHONE_APRES_S = float(_env("TELEPHONE_APRES_S", "8"))
+# « Rester éveillé » (« Ton Mac » sur le tableau de bord et ton téléphone, eveil.py) : le Mac ne se met plus en
+# veille, pour le joindre de loin (Steve, tes agents, ton code). EVEIL_HEURES : il se coupe seul au bout de ce
+# temps (0 = quand tu l'éteins). Capot fermé, macOS l'endort quand même (sauf secteur + écran externe).
+EVEIL_HEURES = float(_env("EVEIL_HEURES", "0"))
 
 # lire_document (lecture.py) : un PDF, un Word, un Excel en texte, tout en local ; au plus ce nombre de caractères
 # d'un coup (la suite avec debut=…). Plus petit : moins de jetons par document.
