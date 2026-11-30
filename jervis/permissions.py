@@ -1368,7 +1368,10 @@ _STEVE_FICHIERS: tuple[str, ...] = ("autorisations.json", "autorisations.tmp",  
                                     # ses processus de fond : une entrée glissée là (« relancer », une commande à
                                     # elle) serait relancée par le programmateur, hors cage et sans le Gardien
                                     "espace/processus.json",
-                                    "espace/coffre.json")  # les sites où coller tes secrets sans te demander
+                                    "espace/coffre.json",  # les sites où coller tes secrets sans te demander
+                                    # où le Mac colle tes codes et tes clés sans te demander : que par tes oui
+                                    "espace/sites_pour_codes.json", "espace/pages_pour_cles.json",
+                                    "espace/comptes.jsonl")
 # Dans la cage, ~/Jervis/.git est fermé en entier (objets, branches, index compris : rien d'y glisser pour plus tard)
 # et git y lit sans rien écrire (GIT_OPTIONAL_LOCKS=0 : git status marche). Tes commits se font hors cage.
 # Partout, dans tout dépôt, à toute profondeur (sous-modules, worktrees) : la config (core.fsmonitor, core.hooksPath
@@ -1937,6 +1940,18 @@ def vise_coffre(chemin: str) -> bool:
         return False
 
 
+def vise_approbations(chemin: str) -> bool:
+    """Ce chemin est-il un registre où le Mac colle sans te demander (sites pour les codes, apps pour les clés, tes
+    comptes) ? Une ligne glissée là par une page piégée ouvrirait la porte à un sosie. Sans casse, comme APFS."""
+    try:
+        vrai = Path(chemin).expanduser()
+        vrai = _plie(str((vrai if vrai.is_absolute() else config.ESPACE / vrai).resolve()))
+        return any(vrai == _plie(str(p.resolve()))
+                   for p in (comptes.SITES_POUR_CODES, comptes.PAGES_POUR_CLES, comptes.REGISTRE))
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 def vise_mcp_perso(chemin: str) -> bool:
     """Ce chemin est-il ~/Jervis/mcp.json (tes serveurs MCP à toi) ? Sans casse, comme APFS."""
     try:
@@ -2368,6 +2383,10 @@ class Gardien:
             if vise_coffre(chemin):
                 return PermissionResultDeny(message="Son coffre ne s'écrit que par ranger_secret, copier_secret et "
                                                     "oublier_secret, jamais à la main.")
+            if vise_approbations(chemin):
+                return PermissionResultDeny(message="Les sites et les apps où le Mac colle ses codes et ses clés, et "
+                                                    "ses comptes, ne s'écrivent que par ses oui (attendre_validation) "
+                                                    "et creer_mot_de_passe, jamais à la main.")
             if not proprio.son_code(chemin):
                 return None
             quoi = Path(chemin).name

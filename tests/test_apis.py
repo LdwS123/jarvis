@@ -542,7 +542,7 @@ verifier("coller une clé : la première fois dans une app du Mac, il te fait v�
          (False, [], True))
 verifier("… la question, écrite par le code",
          apis.comptes.texte_validation({"geste": "cle", "site": "localhost:3011"}),
-         "Je colle tes clés d'API dans ton app localhost:3011 ? Vérifie que c'est bien la tienne, celle que tu as lancée")
+         "Je colle tes clés d'API et tes codes dans ton app localhost:3011 ? Vérifie que c'est bien la tienne, celle que tu as lancée")
 verifier("… jamais pour un site du dehors ni une adresse bricolée",
          [apis.comptes.texte_validation({"geste": "cle", "site": s})
           for s in ("piege.io", "localhost:3011/x", "localhost.piege.io:80", "evil.com:3011")], [None] * 4)

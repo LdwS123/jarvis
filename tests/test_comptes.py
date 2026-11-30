@@ -423,6 +423,7 @@ async def faux_coller(secret, url):
 
 comptes.onglet_devant, comptes.coller, comptes.CHAT_DB = faux_onglet, faux_coller, base2
 comptes.SITES_POUR_CODES = TMP / "espace" / "sites_pour_codes.json"
+comptes.PAGES_POUR_CLES = TMP / "espace" / "pages_pour_cles.json"
 
 
 def coller_code() -> dict:
@@ -440,11 +441,20 @@ verifier("… la question, écrite par le code",
          "pas un sosie")
 r = asyncio.run(comptes.attendre_validation.handler({"geste": "code", "site": "https://www.resend.com/verify"}))
 verifier("… ton oui garde le site", (comptes._approuves(), "coller_code_recu" in texte(r)), (["resend.com"], True))
-verifier("site sûr : approuvé, ses sous-domaines, ton app ; pas un sosie",
+verifier("site sûr : approuvé, ses sous-domaines ; pas un sosie, ni une app du Mac jamais approuvée",
          [comptes.page_sure_pour_code(u) for u in ("https://resend.com/x", "https://app.resend.com/x",
-                                                   "http://localhost:3000/x", "https://resend.xyz/x",
-                                                   "https://resend.com.piege.io/x")],
-         [True, True, True, False, False])
+                                                   "https://resend.xyz/x", "https://resend.com.piege.io/x",
+                                                   "http://localhost:3000/x", "http://resend.localhost:3000/x")],
+         [True, True, False, False, False, False])
+ONGLET[0] = "http://resend.localhost:3000/verify"   # « resend » dans l'adresse, mais c'est le programme qui l'a choisi
+r = coller_code()
+verifier("app du Mac jamais approuvée : rien collé, il te fait vérifier que c'est la tienne",
+         (COLLES, "481516" in texte(r), "geste = « cle » et site = « resend.localhost:3000 »" in texte(r)),
+         ([], False, True))
+asyncio.run(comptes.attendre_validation.handler({"geste": "cle", "site": "resend.localhost:3000"}))
+r = coller_code()
+verifier("… après ton oui pour cette app : collé", COLLES, [("481516", "http://resend.localhost:3000/verify")])
+ONGLET[0] = "https://resend.com/verify"
 comptes.CODES_VERS = ("github.com",)
 verifier("site sûr : JERVIS_CODES_VERS et tes comptes", (comptes.page_sure_pour_code("https://github.com/login"),
                                                          comptes.page_sure_pour_code("https://netflix.com/x")),
@@ -485,6 +495,17 @@ for page in ("https://google.xyz/signin", "https://google.com.piege.io/signin"):
     verifier(f"code lié à l'adresse : jamais sur {comptes.hote(page)}", (COLLES, "246810" in texte(r)), ([], False))
 ONGLET[0] = "https://resend.com/verify"
 comptes.onglet_devant, comptes.coller, comptes.CHAT_DB = vrais_coller
+
+# Ces registres ne s'écrivent que par tes oui : ni Write/Edit, ni une commande dans la cage (après une page lue).
+from jervis import permissions  # noqa: E402
+verifier("registres de tes oui : fermés à Write/Edit (même en majuscules), pas le reste de espace/",
+         [permissions.vise_approbations(str(c)) for c in (comptes.SITES_POUR_CODES, comptes.PAGES_POUR_CLES,
+                                                          comptes.REGISTRE, str(comptes.SITES_POUR_CODES).upper(),
+                                                          comptes.SITES_POUR_CODES.parent / "notes.md")]
+         if str(comptes.SITES_POUR_CODES).upper() != str(comptes.SITES_POUR_CODES) else [],
+         [True, True, True, True, False])
+verifier("… et à la cage", {"espace/sites_pour_codes.json", "espace/pages_pour_cles.json", "espace/comptes.jsonl"}
+         <= set(permissions._STEVE_FICHIERS), True)
 
 # Le vrai collage : la valeur passe par pbcopy (entrée standard), osascript ne reçoit que l'adresse de la page.
 mac, REPONSE = [], [(0, "ok")]

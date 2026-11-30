@@ -485,10 +485,15 @@ def cle_sans_question(url: str) -> bool:
 
 
 def page_sure_pour_code(url: str) -> bool:
-    """Un site où tu as dit oui une fois, de CODES_VERS ou d'un de tes comptes (ou ton app sur le Mac)."""
+    """Un site où tu as dit oui une fois, de CODES_VERS ou d'un de tes comptes ; sur le Mac, une app que tu as
+    approuvée (n'importe quel programme peut écouter sur localhost, et « google.localhost », c'est lui qui le choisit)."""
     h = hote(url)
+    if not h:
+        return False
+    if _local(h):
+        return origine(url) in _approuves(PAGES_POUR_CLES)
     sites = {*_approuves(), *CODES_VERS, *(c.get("site") for c in comptes())}
-    return bool(h) and (_local(h) or any(isinstance(d, str) and d and page_du_site(url, d) for d in sites))
+    return any(isinstance(d, str) and d and page_du_site(url, d) for d in sites)
 
 
 def code_pour(h: str, minutes: int | None = None, base: Path | None = None) -> tuple[str, int, bool] | None | str:
@@ -643,6 +648,11 @@ async def coller_code_recu(args: dict[str, Any]) -> dict[str, Any]:
                       "paiement n'est jamais pris). Attends un peu et réessaie, ou regarde dans Gmail.")
     code, il_y_a, lie = trouve
     if not (lie or page_sure_pour_code(url)):
+        if _local(h):
+            return _texte(f"Je ne colle pas encore de code dans {origine(url)} : n'importe quel programme lancé sur le "
+                          f"Mac peut écouter là. Appelle attendre_validation avec geste = « cle » et site = "
+                          f"« {origine(url)} » : il vérifie que c'est bien son app ; s'il dit oui, rappelle "
+                          "coller_code_recu.")
         return _texte(f"Je ne colle pas encore de code dans {h} : une page qui imite un site (google.xyz pour "
                       f"google.com) le recevrait aussi. Appelle attendre_validation avec geste = « code » et site = "
                       f"« {h} » : il vérifie l'adresse une fois pour toutes ; s'il dit oui, rappelle coller_code_recu.")
@@ -676,7 +686,7 @@ GESTES_A_VALIDER = {
     "captcha": "Un CAPTCHA t'attend sur {site} dans Chrome",
     "telephone": "{site} te demande sur ton téléphone si c'est bien toi : approuve la demande",
     "macos": "Une autorisation de macOS t'attend sur le Mac (une fenêtre, ou Réglages Système, Confidentialité)",
-    "cle": "Je colle tes clés d'API dans ton app {site} ? Vérifie que c'est bien la tienne, celle que tu as lancée",
+    "cle": "Je colle tes clés d'API et tes codes dans ton app {site} ? Vérifie que c'est bien la tienne, celle que tu as lancée",
     "code": "Je colle tes codes reçus par SMS dans la page de {site} ? Vérifie que c'est bien l'adresse du vrai site, "
             "pas un sosie",
 }
@@ -718,7 +728,8 @@ async def attendre_validation(args: dict[str, Any]) -> dict[str, Any]:
                       "coller_code_recu.")
     if geste == "cle" and texte_validation(args):
         approuver_pour_codes(app := str(args["site"]).strip().lower(), PAGES_POUR_CLES)
-        return _texte(f"Il a vérifié : ses clés se collent désormais dans {app}. Rappelle coller_cle_api.")
+        return _texte(f"Il a vérifié : ses clés et ses codes se collent désormais dans {app}. Rappelle l'outil "
+                      "qui te l'a demandé (coller_cle_api ou coller_code_recu).")
     return _texte("Il dit que c'est fait : regarde de nouveau la page (ou l'app) et reprends où tu en étais. Si c'est "
                   "encore bloqué, dis-lui ce que tu vois au lieu de recommencer en boucle.")
 

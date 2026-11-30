@@ -880,8 +880,10 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    c'est aussi google.xyz) : **la première fois sur un site**, il te demande de vérifier l'adresse (à voix haute ou
    sur ton iPhone) et ne colle qu'après ton oui ; ensuite plus de question (gardé dans `espace/sites_pour_codes.json`).
    Pas de question sur les sites de tes comptes, ceux de `JERVIS_CODES_VERS`, ou quand le SMS lie le code à
-   l'adresse de la page (« @accounts.google.com #123456 ») : un tel code n'est jamais collé ailleurs. Un code reçu par mail, il le lit dans Gmail et
-   le tape seulement sur le site qui l'a envoyé.
+   l'adresse de la page (« @accounts.google.com #123456 ») : un tel code n'est jamais collé ailleurs. Dans une app
+   du Mac (`localhost:3000`), c'est la même question, une fois par app, que pour une clé (ci-dessous). Ces listes
+   (et `espace/comptes.jsonl`) ne s'écrivent que par tes oui, jamais par Claude à la main. Un code reçu par mail,
+   il le lit dans Gmail et le tape seulement sur le site qui l'a envoyé.
    **Une clé d'API, pareil** (`coller_cle_api`) : il clique « Copier » à côté de la clé sur le site qui la donne,
    ouvre ton app dans ton Chrome, clique dans le champ, et le Mac colle la clé puis la retire du presse-papiers.
    Seulement dans tes apps sur le Mac (`localhost`, `127.0.0.1`, `*.localhost` : `localhost:3011/keys`…) ou un
