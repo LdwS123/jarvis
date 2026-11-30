@@ -10,6 +10,9 @@ l'ISS, une race de chien, un verset, un Pokémon, le prix d'une action, un jeu d
     lisible (le JSON résumé, le HTML sans balises). Il lit la documentation de l'API avec WebFetch, puis l'appelle.
   - ranger_cle_api : pour une API qui demande une clé gratuite, il crée le compte, clique « copier » sur la clé, et
     la range dans ton Trousseau (jamais dans un fichier, jamais dans la conversation).
+  - coller_cle_api : colle une clé (celle qu'il vient de copier sur un site, ou une clé rangée) dans une de tes apps
+    ouverte dans ton Chrome : sur le Mac (localhost, 127.0.0.1) ou un site de JERVIS_CLES_VERS. C'est le Mac qui
+    colle, après avoir vérifié l'adresse de la page : Claude ne voit pas la clé.
 
 appeler_api ne fait que lire : GET, ou une requête GraphQL sans mutation, sans cookie. Il ne va jamais sur le Mac ni
 sur ton réseau (127.0.0.1, ta box, 192.168…, les .local) : chaque adresse, et chaque redirection, est vérifiée avant
@@ -466,6 +469,50 @@ async def ranger_cle_api(args: dict[str, Any]) -> dict[str, Any]:
                   "(et \"prefixe\": \"Bearer \" si la doc le dit).")
 
 
+_DEPUIS_PRESSE_PAPIERS = {"presse_papiers", "presse-papiers", "pressepapiers", "clipboard", ""}
+
+
+@tool("coller_cle_api", "Colle une clé d'API dans une de SES apps à lui, ouverte dans son Chrome, sans que tu la "
+      "voies : son app sur le Mac (localhost, 127.0.0.1) ou un site qu'il a permis (JERVIS_CLES_VERS). Ouvre la page "
+      "dans son Chrome, clique dans le champ de la clé, puis appelle-le. `depuis` = « presse_papiers » (tu viens de "
+      "cliquer « Copier » à côté de la clé sur le site qui la donne) ou le domaine d'une clé déjà rangée "
+      "(ranger_cle_api). Le Mac vérifie l'adresse de la page, colle (cmd+v) et retire la clé du presse-papiers ; "
+      "sur une autre page, il refuse. Ensuite, clique Enregistrer.",
+      {"type": "object", "properties": {"depuis": {"type": "string"}}, "required": ["depuis"]})
+async def coller_cle_api(args: dict[str, Any]) -> dict[str, Any]:
+    if not comptes.COLLER_SEUL:
+        return _erreur("Coller seul est coupé (JERVIS_COLLER_SEUL=non).")
+    url = await comptes.onglet_devant()
+    if not url or not (h := comptes.hote(url)):
+        return _erreur("Aucune page ouverte devant dans son Chrome : ouvre son app (son Chrome, pas ton navigateur à "
+                       "toi), clique dans le champ de la clé, puis recommence.")
+    if not comptes.page_pour_cle(url):
+        permis = ", ".join(["localhost", "127.0.0.1", *comptes.CLES_VERS])
+        return _erreur(f"{h} n'est pas une page où je colle une clé (seulement : {permis}). Si c'est bien un de ses "
+                       "services, il peut l'ajouter à JERVIS_CLES_VERS ; sinon, dis-lui où elle devait aller.")
+    depuis = str(args.get("depuis") or "").strip().lower()
+    if depuis in _DEPUIS_PRESSE_PAPIERS:
+        cle = await _presse_papiers()
+        if cle and cle in comptes._en_attente:   # un mot de passe ou un code qu'il vient de coller : pas une clé
+            return _erreur("Le presse-papiers contient un mot de passe, pas une clé : clique d'abord « Copier » à "
+                           "côté de la clé sur le site qui la donne.")
+        if not cle or not _CLE.fullmatch(cle):
+            return _erreur("Le presse-papiers ne contient pas une clé d'API (8 à 200 caractères, sans espace) : "
+                           "clique d'abord « Copier » à côté de la clé sur le site qui la donne, puis recommence.")
+        source = "le presse-papiers"
+    else:
+        if not (d := comptes.domaine(depuis)) or d not in cles_rangees():
+            return _erreur(f"Aucune clé rangée pour « {depuis[:60]} » : `depuis` = presse_papiers, ou le domaine "
+                           "d'une clé rangée avec ranger_cle_api.")
+        if not (cle := await _trousseau_retrouver(d)):
+            return _erreur(f"La clé de {d} n'est plus dans le Trousseau : range-la à nouveau (ranger_cle_api).")
+        source = f"la clé de {d}"
+    if probleme := await comptes.coller(cle, url):
+        return _erreur(f"Pas collée : {probleme}.")
+    return _texte(f"Collé ({source}) dans la page de {h}, et retiré du presse-papiers. Clique Enregistrer ; ne "
+                  "recopie jamais la clé ailleurs.")
+
+
 # --- Appeler une API ----------------------------------------------------------------------------------------
 
 class Interdit(Exception):
@@ -732,7 +779,7 @@ async def appeler_api(args: dict[str, Any]) -> dict[str, Any]:
     return _texte(f"{texte}\n{DU_DEHORS}")
 
 
-OUTILS_APIS = [chercher_api, appeler_api, ranger_cle_api]
+OUTILS_APIS = [chercher_api, appeler_api, ranger_cle_api, coller_cle_api]
 
 
 if __name__ == "__main__":

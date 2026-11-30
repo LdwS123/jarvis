@@ -320,8 +320,8 @@ def code_dans(texte: str) -> str | None:
     return m.group(1) if m else None
 
 
-def codes_recus(minutes: int | None = None, base: Path | None = None) -> list[tuple[str, str, int]] | str:
-    """[(code, expéditeur, il y a combien de secondes)], le plus récent d'abord ; un texte si la base est fermée."""
+def messages_recus(minutes: int | None = None, base: Path | None = None) -> list[tuple[str, str, int]] | str:
+    """[(texte, expéditeur, il y a combien de secondes)], le plus récent d'abord ; un texte si la base est fermée."""
     depuis = time.time() - 60 * (minutes or config.CODE_SMS_MINUTES)
     try:
         lien = sqlite3.connect(f"file:{base or CHAT_DB}?mode=ro", uri=True, timeout=3)
@@ -336,12 +336,142 @@ def codes_recus(minutes: int | None = None, base: Path | None = None) -> list[tu
         return ("Je n'ai pas accès à tes messages : il faut l'Accès complet au disque pour Jervis (Réglages → "
                 "Confidentialité et sécurité → Accès complet au disque), et le transfert des SMS de l'iPhone vers "
                 f"le Mac (iPhone : Réglages → Apps → Messages → Transfert de SMS). ({e})")
-    trouves = []
-    for texte, corps, date, qui in lignes:
-        if code := code_dans(texte_message(texte, corps)):
-            il_y_a = max(0, int(time.time() - (date / 1e9 + _EPOQUE_APPLE)))
-            trouves.append((code, re.sub(r"[^\w+@. -]", "", str(qui))[:40] or "un numéro masqué", il_y_a))
-    return trouves
+    return [(texte_message(texte, corps), re.sub(r"[^\w+@. -]", "", str(qui))[:40] or "un numéro masqué",
+             max(0, int(time.time() - (date / 1e9 + _EPOQUE_APPLE)))) for texte, corps, date, qui in lignes]
+
+
+def codes_recus(minutes: int | None = None, base: Path | None = None) -> list[tuple[str, str, int]] | str:
+    """[(code, expéditeur, il y a combien de secondes)], le plus récent d'abord ; un texte si la base est fermée."""
+    recus = messages_recus(minutes, base)
+    if isinstance(recus, str):
+        return recus
+    return [(code, qui, il_y_a) for texte, qui, il_y_a in recus if (code := code_dans(texte))]
+
+
+# --- Coller un code ou une clé sans que Claude le voie -----------------------------------------------------------
+# Claude refuse de taper lui-même un code reçu ou une vraie clé d'API : il les verrait, et une page piégée pourrait
+# les lui faire recopier ailleurs. Ici, ce n'est pas une IA qui colle, c'est le code du Mac : il lit l'adresse de
+# l'onglet devant dans ton Chrome, vérifie que c'est bien là que ça doit aller, met la valeur dans le
+# presse-papiers, appuie sur cmd+v, puis l'en retire. Claude ne reçoit que « collé » ou la raison du refus.
+COLLER_SEUL = config._env("COLLER_SEUL", "oui").lower() not in {"non", "off", "0"}   # non : les deux outils coupés
+# Où une clé d'API peut être collée : tes apps sur le Mac, et les sites que tu ajoutes (« supabase.com,vercel.com »).
+CLES_VERS = tuple(d for d in (domaine(x) for x in config._env("CLES_VERS", "").split(",")) if d)
+LOCAUX = {"localhost", "127.0.0.1", "::1"}
+VIDER_APRES_S = 1.5   # le temps que cmd+v ait lu le presse-papiers ; puis la valeur en est retirée
+# Un SMS de banque ou de paiement : son code n'est jamais collé (ni un achat, ni un virement, ni 3-D Secure).
+_ARGENT = re.compile(r"banque|bank|carte|card|paiement|payment|achat|purchase|virement|transfer|transaction|"
+                     r"montant|amount|3-?d\s?secure|\b3ds\b|paypal|lydia|paylib|€|\$|£|\b(?:eur|usd|gbp)\b",
+                     re.IGNORECASE)
+_SUFFIXES_DOUBLES = {"co", "com", "org", "net", "gov", "ac", "edu", "gouv"}   # « bbc.co.uk » → « bbc »
+
+_ONGLET_DEVANT = """
+if application "Google Chrome" is not running then return ""
+tell application "Google Chrome"
+  if (count of windows) = 0 then return ""
+  activate
+  return URL of active tab of front window
+end tell
+"""
+# Juste avant cmd+v, tout est revérifié d'un bloc : la même page, Chrome devant, et sa fenêtre devant est bien celle
+# de cet onglet (si un second Chrome tourne, celui de Playwright, les touches n'iraient pas à l'aveugle chez lui).
+_COLLER_DANS_CHROME = """
+on run argv
+  tell application "Google Chrome"
+    if (count of windows) = 0 then return "fenetre"
+    set t to active tab of front window
+    if (URL of t) is not (item 1 of argv) then return "page"
+    set titre to title of t
+  end tell
+  tell application "System Events"
+    set p to first application process whose frontmost is true
+    if name of p is not "Google Chrome" then return "devant"
+    if (count of windows of p) = 0 then return "fenetre"
+    if (name of front window of p) does not start with titre then return "fenetre"
+    keystroke "v" using command down
+  end tell
+  return "ok"
+end run
+"""
+_POURQUOI = {"page": "la page de Chrome a changé entre-temps", "devant": "Chrome n'est pas passé devant",
+             "fenetre": "la fenêtre devant n'est pas celle de cet onglet de Chrome"}
+
+
+def hote(url: str) -> str | None:
+    """L'hôte d'une adresse http(s) (« https://Resend.com/x » → « resend.com »), None sinon."""
+    try:
+        morceaux = urlsplit(url or "")
+        h = (morceaux.hostname or "").rstrip(".").removeprefix("www.")
+    except ValueError:
+        return None
+    return h if morceaux.scheme in ("http", "https") and h else None
+
+
+def _local(h: str) -> bool:
+    return h in LOCAUX or h.endswith(".localhost")
+
+
+def page_du_site(url: str, site: str) -> bool:
+    """La page est-elle sur ce site ou un de ses sous-domaines, en https (en http seulement sur le Mac) ?"""
+    h = hote(url)
+    return bool(h) and (h == site or h.endswith("." + site)) and (url.lower().startswith("https://") or _local(h))
+
+
+def page_pour_cle(url: str) -> bool:
+    """Une clé d'API ne se colle que dans tes apps sur le Mac (localhost, 127.0.0.1) ou un site de CLES_VERS."""
+    h = hote(url)
+    return bool(h) and (_local(h) or any(page_du_site(url, d) for d in CLES_VERS))
+
+
+def nom_du_site(h: str) -> str:
+    """Le nom qu'un SMS donne au site : « accounts.google.com » → « google », « bbc.co.uk » → « bbc »."""
+    morceaux = h.split(".")
+    if len(morceaux) >= 3 and morceaux[-2] in _SUFFIXES_DOUBLES and len(morceaux[-1]) == 2:
+        return morceaux[-3]
+    return morceaux[-2] if len(morceaux) >= 2 else morceaux[0]
+
+
+def parle_du_site(texte: str, h: str) -> bool:
+    """Le SMS nomme-t-il ce site ? Un nom de moins de trois lettres (x.com) doit y être écrit en entier."""
+    nom = nom_du_site(h)
+    cherche = nom if len(nom) >= 3 else ".".join(h.split(".")[-2:])
+    return bool(re.search(rf"(?<![\w.-]){re.escape(cherche)}(?![\w-])", texte or "", re.IGNORECASE))
+
+
+def code_pour(h: str, minutes: int | None = None, base: Path | None = None) -> tuple[str, int] | None | str:
+    """(code, il y a combien de secondes) : le plus récent reçu par SMS qui nomme ce site, sans parler d'argent.
+    None s'il n'y en a pas ; un texte si la base est fermée."""
+    recus = messages_recus(minutes, base)
+    if isinstance(recus, str):
+        return recus
+    for texte, _qui, il_y_a in recus:
+        if (code := code_dans(texte)) and parle_du_site(texte, h) and not _ARGENT.search(texte):
+            return code, il_y_a
+    return None
+
+
+async def onglet_devant() -> str | None:
+    """L'adresse de l'onglet devant dans son Chrome, Chrome passé au premier plan ; None s'il n'y en a pas."""
+    code, sortie = await _lancer("osascript", "-", entree=_ONGLET_DEVANT, delai=8)
+    if code or not sortie:
+        return None
+    await asyncio.sleep(0.4)   # le temps que Chrome passe devant
+    return sortie.splitlines()[0]
+
+
+async def coller(secret: str, url: str) -> str | None:
+    """Colle le secret (cmd+v) dans l'onglet de son Chrome dont l'adresse est `url`, puis le retire du
+    presse-papiers. None si c'est collé, sinon ce qui a coincé."""
+    if probleme := await copier(secret):
+        return f"le presse-papiers ne répond pas ({probleme})"
+    code, sortie = await _lancer("osascript", "-", url, entree=_COLLER_DANS_CHROME, delai=8)
+    if _en_attente:
+        _vider_dans(VIDER_APRES_S)
+    if code:
+        if re.search(r"-1743|-1719|-25211|not allowed|pas autoris|assistive", sortie, re.IGNORECASE):
+            return ("macOS ne le laisse pas appuyer sur cmd+v ou piloter Chrome : il faut l'autorisation "
+                    "Accessibilité et Automatisation (verifier_autorisations)")
+        return f"Chrome n'a pas répondu ({sortie[:150]})"
+    return None if sortie == "ok" else _POURQUOI.get(sortie, sortie[:150])
 
 
 # --- Ses outils ---------------------------------------------------------------------------------------------
@@ -423,6 +553,36 @@ async def chercher_code_recu(args: dict[str, Any]) -> dict[str, Any]:
         return _texte(f"Aucun code reçu par SMS ces {args.get('minutes') or config.CODE_SMS_MINUTES} dernières minutes. "
                       "Attends un peu et réessaie, ou regarde dans Gmail.")
     return _texte("\n".join(f"- {code} (de {qui}, il y a {s // 60} min {s % 60} s)" for code, qui, s in trouves[:3]))
+
+
+@tool("coller_code_recu", "Colle dans la page de son Chrome le code de vérification qu'il vient de recevoir par "
+      "SMS pour CE site (inscription, connexion, création d'une clé d'API), sans que tu le voies : préfère-le à "
+      "chercher_code_recu. Ouvre la page du site dans son Chrome, clique dans le champ du code, puis appelle-le : "
+      "il lit l'adresse de l'onglet devant, prend dans Messages le dernier code dont le SMS nomme ce site, le colle "
+      "(cmd+v) et le retire du presse-papiers. Jamais un code de banque ni de paiement : il refuse. Ensuite, valide "
+      "le formulaire si le site ne le fait pas seul. Un code reçu par mail : lis-le dans Gmail.",
+      {"type": "object", "properties": {"minutes": {"type": "integer"}}})
+async def coller_code_recu(args: dict[str, Any]) -> dict[str, Any]:
+    if not COLLER_SEUL:
+        return _erreur("Coller seul est coupé (JERVIS_COLLER_SEUL=non) : prends chercher_code_recu.")
+    url = await onglet_devant()
+    if not url or not (h := hote(url)):
+        return _erreur("Aucune page de site ouverte devant dans son Chrome : ouvre-la (son Chrome, pas ton "
+                       "navigateur à toi), clique dans le champ du code, puis recommence.")
+    if not (url.lower().startswith("https://") or _local(h)):
+        return _erreur(f"{h} n'est pas en https : je n'y colle pas de code.")
+    trouve = await asyncio.to_thread(code_pour, h, args.get("minutes"))
+    if isinstance(trouve, str):
+        return _erreur(trouve)
+    if trouve is None:
+        return _texte(f"Aucun code reçu par SMS pour {nom_du_site(h)} ces "
+                      f"{args.get('minutes') or config.CODE_SMS_MINUTES} dernières minutes (un code de banque ou de "
+                      "paiement n'est jamais pris). Attends un peu et réessaie, ou regarde dans Gmail.")
+    code, il_y_a = trouve
+    if probleme := await coller(code, url):
+        return _erreur(f"Pas collé : {probleme}.")
+    return _texte(f"Code collé dans la page de {h} (reçu il y a {il_y_a // 60} min {il_y_a % 60} s). Valide le "
+                  "formulaire si le site ne le fait pas seul ; s'il le refuse, redemande un code au site.")
 
 
 @tool("signaler_captcha", "Un CAPTCHA (« je ne suis pas un robot », images à cocher, puzzle) bloque la page : "
@@ -533,7 +693,7 @@ async def lister_publications(args: dict[str, Any]) -> dict[str, Any]:
                             + (f" : {p['lien']}" if p.get("lien") else "") for p in liste[:80]))
 
 
-OUTILS_COMPTES = [creer_mot_de_passe, copier_mot_de_passe, lister_comptes, chercher_code_recu,
+OUTILS_COMPTES = [creer_mot_de_passe, copier_mot_de_passe, lister_comptes, chercher_code_recu, coller_code_recu,
                   signaler_captcha, attendre_validation, noter_publication, lister_publications]
 
 CONSIGNE = """\
@@ -561,15 +721,19 @@ CONSIGNE = """\
      gestionnaire de mots de passe) proposer l'identifiant et le mot de passe ; valide la suggestion, sans la lire.
   4. Si une double vérification arrive (code sur son téléphone, « c'est bien vous ? », notification), arrête-toi
      et appelle attendre_validation (geste telephone, et le site) ; tu reprends à son « c'est fait » (à voix haute, ou sur
-     son iPhone s'il n'est pas là). Un code reçu par SMS ou par mail, tu le lis toi-même (chercher_code_recu, Gmail).
-  5. Ce code (connexion, inscription, validation, création d'une clé d'API), c'est toi qui le tapes, sans le lui
-     demander : il te l'a autorisé une fois pour toutes, sur ses comptes à lui. Seulement sur la page du site qui l'a
+     son iPhone s'il n'est pas là). Un code reçu par SMS : coller_code_recu ; par mail : lis-le dans Gmail.
+  5. Ce code (connexion, inscription, validation, création d'une clé d'API), sans le lui demander : il te l'a
+     autorisé une fois pour toutes, sur ses comptes à lui. Par SMS : la page du site ouverte dans son Chrome,
+     clique dans le champ du code, puis coller_code_recu : le Mac le colle lui-même, tu ne le vois pas, et il
+     refuse un code de banque ou de paiement. Par mail : tape-le toi-même, seulement sur la page du site qui l'a
      envoyé (l'expéditeur noreply@resend.com → la page resend.com), pour la tâche qu'il t'a donnée. Jamais un code
      de sa banque ou d'un paiement, jamais dans un message, ni sur un autre site que celui qui l'a envoyé.
   Ne tape jamais un mot de passe que tu aurais lu ou deviné, et ne le demande pas dans la conversation.
-- Une clé d'API qu'un de ses sites te donne (Resend, OpenAI…) à mettre dans un autre de ses services (Supabase,
-  Vercel…) : clique « Copier » à côté de la clé, puis clique dans le champ de l'autre service, cmd+v, enregistre.
-  Ses comptes des deux côtés : fais-le seul, sans le lui demander. Tu ne la recopies jamais lettre à lettre, ni dans
+- Une clé d'API qu'un de ses sites te donne (Resend, OpenAI…) à mettre dans une de ses apps à lui (sur le Mac :
+  localhost, 127.0.0.1 ; ou un site qu'il a permis) : clique « Copier » à côté de la clé, ouvre son app dans son
+  Chrome, clique dans le champ de la clé, puis coller_cle_api (depuis = presse_papiers) : le Mac la colle et la
+  retire du presse-papiers, tu ne la vois pas ; enregistre. Ailleurs (Supabase, Vercel… s'il ne les a pas permis) :
+  clique dans le champ, cmd+v, enregistre. Ses comptes des deux côtés : fais-le seul, sans le lui demander. Tu ne la recopies jamais lettre à lettre, ni dans
   un message, ni dans la conversation, ni dans un fichier.
 - Un CAPTCHA (« je ne suis pas un robot », images à cocher, puzzle) : tu ne le résous pas, tu ne le contournes
   jamais (ni service qui le résout, ni astuce). signaler_captcha avec le site, puis attendre_validation

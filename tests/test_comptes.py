@@ -18,7 +18,8 @@ from pathlib import Path
 threading.Timer(40, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
 from jervis import brain, comptes, config, outils  # noqa: E402
-from jervis.permissions import Decision, Gardien, decrire, est_lecture, lit_dehors, politique  # noqa: E402
+from jervis.permissions import (Decision, Gardien, decrire, est_lecture, lit_dehors,  # noqa: E402
+                                lit_le_presse_papiers, politique)
 
 echecs: list[str] = []
 total = 0
@@ -360,6 +361,119 @@ comptes.CHAT_DB = base
 dit = texte(asyncio.run(comptes.chercher_code_recu.handler({"minutes": 10})))
 verifier("sms : l'outil ne rend que le code, pas le message", ("552019" in dit, "Netflix" in dit), (True, False))
 
+# --- Coller un code sans le voir : c'est le Mac qui colle, sur la page du site qui l'a envoyé -------------------
+verifier("hôte : une adresse http(s), sans www ; sinon rien",
+         [comptes.hote(u) for u in ("https://www.Resend.com/x", "http://localhost:3011/keys", "chrome://settings", "",
+                                    "pas une adresse")],
+         ["resend.com", "localhost", None, None, None])
+verifier("page du site : lui et ses sous-domaines, en https (http seulement sur le Mac)",
+         [comptes.page_du_site(u, "resend.com") for u in ("https://resend.com/a", "https://app.resend.com",
+                                                          "http://resend.com", "https://resend.com.piege.io",
+                                                          "https://faux-resend.com")],
+         [True, True, False, False, False])
+verifier("clé : seulement tes apps sur le Mac par défaut",
+         [comptes.page_pour_cle(u) for u in ("http://localhost:3011/keys", "http://127.0.0.1:8000", "http://oqro.localhost/",
+                                             "https://supabase.com/dashboard", "https://piege.io/keys", "file:///x")],
+         [True, True, True, False, False, False])
+comptes.CLES_VERS = ("supabase.com",)
+verifier("clé : un site que tu as permis (JERVIS_CLES_VERS), en https",
+         (comptes.page_pour_cle("https://app.supabase.com/x"), comptes.page_pour_cle("http://supabase.com/x")), (True, False))
+comptes.CLES_VERS = ()
+verifier("nom du site dans un SMS", [comptes.nom_du_site(h) for h in ("accounts.google.com", "resend.com", "bbc.co.uk",
+                                                                      "x.com")], ["google", "resend", "bbc", "x"])
+verifier("le SMS nomme-t-il le site ?",
+         [comptes.parle_du_site(t, h) for t, h in (("Votre code Netflix : 1", "netflix.com"),
+                                                   ("G-123 is your Google code", "accounts.google.com"),
+                                                   ("Votre code Netflix", "resend.com"), ("Code Xbox 1234", "x.com"),
+                                                   ("Your x.com code", "x.com"), ("code netflixpiege", "netflix.com"))],
+         [True, True, False, False, True, False])
+
+base2 = TMP / "chat2.db"
+lien = sqlite3.connect(base2)
+lien.executescript("CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT);"
+                   "CREATE TABLE message (ROWID INTEGER PRIMARY KEY, text TEXT, attributedBody BLOB, date INTEGER, "
+                   "is_from_me INTEGER, handle_id INTEGER);"
+                   "INSERT INTO handle VALUES (1, '38100'), (2, 'BNP');")
+lien.executemany("INSERT INTO message (text, attributedBody, date, is_from_me, handle_id) VALUES (?, ?, ?, ?, ?)", [
+    ("Votre code Netflix : 552019", None, date_apple(60), 0, 1),
+    ("Resend: your verification code is 481516", None, date_apple(20), 0, 1),
+    ("Code 3-D Secure 778899 pour un achat de 49,90 EUR chez Resend", None, date_apple(10), 0, 2),   # argent : jamais
+    ("Ton code resend c'est 111111", None, date_apple(5), 1, 1),                                      # de toi : ignoré
+])
+lien.commit()
+lien.close()
+verifier("code pour un site : le plus récent qui le nomme, jamais celui d'un paiement",
+         [(t or (None,))[0] for t in (comptes.code_pour(h, 10, base2) for h in ("resend.com", "app.netflix.com", "canva.com"))],
+         ["481516", "552019", None])
+verifier("code pour un site : base fermée → il dit quelle autorisation donner",
+         "Accès complet au disque" in comptes.code_pour("resend.com", 10, TMP / "absente" / "chat.db"), True)
+
+vrais_coller = comptes.onglet_devant, comptes.coller, comptes.CHAT_DB
+ONGLET, COLLES, REFUS = ["https://resend.com/verify"], [], [None]
+
+
+async def faux_onglet():
+    return ONGLET[0]
+
+
+async def faux_coller(secret, url):
+    COLLES.append((secret, url))
+    return REFUS[0]
+
+
+comptes.onglet_devant, comptes.coller, comptes.CHAT_DB = faux_onglet, faux_coller, base2
+
+
+def coller_code() -> dict:
+    COLLES.clear()
+    return asyncio.run(comptes.coller_code_recu.handler({"minutes": 10}))
+
+
+r = coller_code()
+verifier("coller un code : le bon, sur la page du site, et Claude ne le voit pas",
+         (r.get("is_error", False), COLLES, "481516" in texte(r), "Code collé" in texte(r)),
+         (False, [("481516", "https://resend.com/verify")], False, True))
+for page, quoi in (("https://piege.io/verify", "un autre site"), ("http://resend.com/verify", "pas en https"),
+                   (None, "Chrome fermé")):
+    ONGLET[0] = page
+    r = coller_code()
+    verifier(f"coller un code : {quoi} → rien collé", (COLLES, "481516" in texte(r)), ([], False))
+ONGLET[0], REFUS[0] = "https://resend.com/verify", "la page de Chrome a changé entre-temps"
+r = coller_code()
+verifier("coller un code : la page a changé au dernier moment → il le dit", (r.get("is_error"), "a changé" in texte(r)),
+         (True, True))
+REFUS[0], comptes.COLLER_SEUL = None, False
+r = coller_code()
+verifier("coller un code : coupé par JERVIS_COLLER_SEUL=non", (r.get("is_error"), COLLES), (True, []))
+comptes.COLLER_SEUL = True
+comptes.onglet_devant, comptes.coller, comptes.CHAT_DB = vrais_coller
+
+# Le vrai collage : la valeur passe par pbcopy (entrée standard), osascript ne reçoit que l'adresse de la page.
+mac, REPONSE = [], [(0, "ok")]
+
+
+async def lancer_mac(*cmd, entree=None, delai=15):
+    mac.append((cmd, entree))
+    return REPONSE[0] if cmd[0] == "osascript" else (0, "")
+
+
+vrai_lancer_mac, comptes._lancer = comptes._lancer, lancer_mac
+probleme = asyncio.run(comptes.coller("481516", "https://resend.com/verify"))
+verifier("coller : collé ; le code par l'entrée standard de pbcopy, jamais dans une commande",
+         (probleme, [c for c, _ in mac if c[0] == "osascript"], any("481516" in " ".join(c) for c, _ in mac),
+          [e for c, e in mac if c == ("pbcopy",)], "keystroke \"v\" using command down" in mac[-1][1]),
+         (None, [("osascript", "-", "https://resend.com/verify")], False, ["481516"], True))
+verifier("coller : il revérifie la page et Chrome devant juste avant cmd+v",
+         all(m in mac[-1][1] for m in ("is not (item 1 of argv)", "frontmost", "does not start with titre")), True)
+for reponse, attendu in (((0, "page"), "a changé"), ((0, "devant"), "pas passé devant"),
+                         ((1, "execution error: Not authorized (-1743)"), "Accessibilité")):
+    REPONSE[0] = reponse
+    verifier(f"coller : {reponse[1][:20]} → {attendu}", attendu in (asyncio.run(comptes.coller("1", "https://a.io")) or ""),
+             True)
+comptes._lancer = vrai_lancer_mac
+comptes._en_attente.clear()
+comptes._copie_jusqua = 0.0
+
 # --- Ta fiche ------------------------------------------------------------------------------------------------
 fiche = comptes.preparer_fiche()
 verifier("fiche : créée avec ses rubriques", ("- Prénom :" in fiche.read_text(), fiche.parent == config.DOCUMENTS),
@@ -397,6 +511,11 @@ verifier("question : le code SMS", decrire(J + "chercher_code_recu", {}),
 verifier("dehors : un SMS peut contenir un piège ; « c'est rangé » non",
          (lit_dehors(J + "chercher_code_recu"), lit_dehors(J + "creer_mot_de_passe"), lit_dehors(J + "lister_comptes")),
          (True, False, False))
+for mode in ("autonome", "confiance", "essentielles", "toutes"):
+    verifier(f"{mode} : coller un code, seul (le Mac vérifie la page, Claude ne le voit pas)",
+             politique(J + "coller_code_recu", {}, mode=mode), Decision.OUI)
+verifier("coller un code : « collé » n'est pas un texte du dehors ; permis pendant qu'un mot de passe attend",
+         (lit_dehors(J + "coller_code_recu"), lit_le_presse_papiers(J + "coller_code_recu", {})), (False, False))
 verifier("lecture : chercher un code et lister, oui ; créer, non",
          (est_lecture(J + "chercher_code_recu"), est_lecture(J + "lister_comptes"), est_lecture(J + "creer_mot_de_passe")),
          (True, True, False))
@@ -422,9 +541,12 @@ verifier("consignes : paiements permis → demander_accord avec le montant, cart
 config.PAIEMENTS = False
 verifier("consignes : plus de « jamais de mot de passe » qui bloquerait l'inscription",
          "Tu ne tapes jamais\nde mot de passe" in c, False)
+verifier("consignes : un code SMS et une clé, collés par le Mac", ("coller_code_recu" in c, "coller_cle_api" in c,
+                                                                       "tu ne le vois pas" in c), (True, True, True))
 verifier("consignes : aucun repère oublié", "{comptes}" in c or "{fiche}" in c, False)
 verifier("outils : les quatre sont à lui", {"creer_mot_de_passe", "copier_mot_de_passe", "lister_comptes",
-                                            "chercher_code_recu"} <= {t.name for t in outils.OUTILS}, True)
+                                            "chercher_code_recu", "coller_code_recu", "coller_cle_api"}
+         <= {t.name for t in outils.OUTILS}, True)
 
 print(f"\n{'✅' if not echecs else '❌'} comptes : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

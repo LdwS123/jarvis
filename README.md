@@ -869,10 +869,23 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    Messages, sur le Mac, et ne rend que le code. Pour ça : sur l'iPhone, Réglages → Apps → Messages → **Transfert
    de SMS** → ton Mac, et sur le Mac, **Accès complet au disque** pour Jervis (Réglages → Confidentialité et
    sécurité).
-   **Il le tape lui-même**, sans te le demander, mais seulement sur la page du site qui l'a envoyé (un code de
-   noreply@resend.com va sur resend.com) et jamais celui de ta banque ou d'un paiement. Pareil pour une clé
-   d'API à passer d'un de tes services à l'autre (Resend → Supabase) : « Copier » d'un côté, cmd+v de l'autre,
-   sans la recopier ailleurs.
+   **Un code reçu par SMS, c'est le Mac qui le colle**, sans te le demander et sans que Claude le voie
+   (`coller_code_recu`) : Steve ouvre la page du site dans ton Chrome et clique dans le champ du code ; l'outil lit
+   l'adresse de l'onglet devant, prend dans Messages le dernier code dont le SMS **nomme ce site** (« Resend: your
+   code… » → resend.com et ses sous-domaines, en https), le colle (cmd+v) et le retire du presse-papiers 1,5 seconde
+   après. Juste avant cmd+v, il revérifie d'un bloc la même page, Chrome devant et sa fenêtre : sinon rien ne part.
+   Un SMS qui parle d'argent (banque, carte, paiement, achat, virement, 3-D Secure, un montant en €) n'est **jamais**
+   pris. Claude ne reçoit que « Code collé » : pas de code à recopier, donc rien qu'une page piégée pourrait lui
+   faire envoyer ailleurs (c'est pour ça qu'il n'a plus à refuser). Un code reçu par mail, il le lit dans Gmail et
+   le tape seulement sur le site qui l'a envoyé.
+   **Une clé d'API, pareil** (`coller_cle_api`) : il clique « Copier » à côté de la clé sur le site qui la donne,
+   ouvre ton app dans ton Chrome, clique dans le champ, et le Mac colle la clé puis la retire du presse-papiers.
+   Seulement dans tes apps sur le Mac (`localhost`, `127.0.0.1`, `*.localhost` : `localhost:3011/keys`…) ou un
+   site que tu as permis (`JERVIS_CLES_VERS=supabase.com,vercel.com`, en https) ; ailleurs, l'outil refuse. Il
+   peut aussi y coller une clé déjà rangée par `ranger_cle_api` (`depuis` = son site). Ces deux outils marchent
+   dans ton Chrome (pas dans son navigateur à lui), passent Chrome devant le temps de coller, et ne sont jamais
+   donnés à ses agents de fond. `JERVIS_COLLER_SEUL=non` les coupe : il revient à `chercher_code_recu` et à cmd+v.
+   Il faut l'autorisation **Accessibilité** (pour cmd+v) et **Automatisation › Google Chrome** pour Jervis.
 4. **Se connecter, il le fait seul** dès que sa tâche en a besoin, sans te demander (sauf pour payer). « Continuer avec Google » (ou Apple, GitHub, Microsoft…) d'abord : il choisit le
    compte déjà connecté dans ton Chrome, vérifie que la page est bien `accounts.google.com` (jamais une copie) et
    accorde l'accès que tu lui as demandé de donner (« connecte Oko à mon Gmail ») ; sans demande de ta part, seulement ton nom, ton mail et ta photo. Sinon le mot de passe qu'il a rangé dans
@@ -1856,6 +1869,8 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_PRESSE_PAPIERS_S` | 90 | au bout de combien de secondes un mot de passe qu'il a collé quitte le presse-papiers |
 | `JERVIS_MOT_DE_PASSE_LONGUEUR` | 20 | la longueur des mots de passe qu'il crée (de 12 à 64 ; il s'adapte si un site impose moins) |
 | `JERVIS_CODE_SMS_MINUTES` | 10 | jusqu'où il remonte dans tes SMS pour trouver un code de vérification |
+| `JERVIS_COLLER_SEUL` | oui | `non` = plus de `coller_code_recu` ni de `coller_cle_api` (le Mac qui colle un code SMS ou une clé sans que Claude les voie) |
+| `JERVIS_CLES_VERS` | (vide) | les sites, en plus de tes apps sur le Mac (localhost, 127.0.0.1), où il peut coller une clé d'API : `supabase.com,vercel.com` |
 | `JERVIS_PAIEMENTS` | non | `oui` = il peut payer, après ton accord (montant et marchand) ; `non` = il s'arrête avant tout paiement et ses clics « Payer », « Acheter »… sont refusés. Un numéro de carte reste refusé dans ses outils dans les deux cas |
 | `JERVIS_COFFRE` | oui | `non` = plus de masquage : tes IBAN, numéros et secrets rangés partent tels quels chez Claude (voir « Son coffre ») |
 | `JERVIS_COFFRE_PAGE_S` | 600 | pendant combien de secondes la dernière page vue dans son navigateur sert à vérifier où il colle un secret |

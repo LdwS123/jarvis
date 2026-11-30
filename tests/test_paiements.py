@@ -212,8 +212,9 @@ verifier("consigne : faire connaître → règles du site, il dit qu'il est le c
          ("lister_publications" in c, "règles" in c, "créateur" in c, "Publie sans demander" in c),
          (True, True, True, True))
 verifier("consigne : pas de liens semés pour le référencement", "liens semés" in c, True)
-verifier("consigne : le code reçu, il le tape lui-même, sur le site qui l'a envoyé, jamais pour la banque",
-         ("c'est toi qui le tapes" in c, "site qui l'a\n     envoyé" in c, "Jamais un code\n     de sa banque" in c),
+verifier("consigne : le code reçu : par SMS le Mac le colle, par mail il le tape, sur le site qui l'a envoyé, "
+         "jamais pour la banque",
+         ("coller_code_recu : le Mac le colle lui-même" in c and "tape-le toi-même" in c, "site qui l'a\n     envoyé" in c, "Jamais un code\n     de sa banque" in c),
          (True, True, True))
 verifier("consigne : une clé d'API d'un de ses sites à l'autre, par le presse-papiers, jamais recopiée",
          ("clique « Copier » à côté de la clé" in c, "jamais lettre à lettre" in c), (True, True))

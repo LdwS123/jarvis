@@ -288,7 +288,7 @@ class Taches:
             # ne s'y inscrive pas pour toujours. Ce qu'ils ont appris revient par leur compte rendu : Steve en fait
             # une leçon ou une recette (ils peuvent relire les recettes, chercher_savoir_faire).
             disallowed_tools=[*outils.OUTILS_MAC_COUPES, *outils.OUTILS_ECRAN_COUPES,
-                              *(f"mcp__{outils.NOM_SERVEUR}__{n}" for n in ECRIT_PAR_STEVE)],
+                              *(f"mcp__{outils.NOM_SERVEUR}__{n}" for n in (*ECRIT_PAR_STEVE, *COLLE_PAR_STEVE))],
             can_use_tool=Gardien(confirmer),
             hooks=crochets,
         )
@@ -388,6 +388,9 @@ _INFOS = {f"mcp__{outils.NOM_SERVEUR}__{t.name}" for t in [*infos.OUTILS_INFOS, 
 ECRIT_PAR_STEVE = ("noter_lecon", "noter_mot", "noter_savoir_faire", "noter_alternative", "noter_objectif",
                    "autoriser_desormais", "retirer_autorisation",
                    "ranger_secret", "oublier_secret")  # son coffre : rangé ou vidé quand tu le lui dis, à lui
+# Ce qui colle un code ou une clé dans TON Chrome (comptes.py, apis.py) : Steve seulement, quand tu lui parles. Un
+# agent de fond a son propre navigateur ; il passerait ton Chrome devant et collerait dans le champ où tu tapes.
+COLLE_PAR_STEVE = ("coller_code_recu", "coller_cle_api")
 
 
 def outil_de_lecture(outil: str) -> bool:

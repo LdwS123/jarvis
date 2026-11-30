@@ -517,6 +517,44 @@ verifier("clé : rangée dans le Trousseau, retirée du presse-papiers",
          (False, {"thedogapi.com": SECRET}, "", False))
 verifier("clé : le registre ne garde que le site", (list(apis.cles_rangees()), SECRET in apis.CLES.read_text()),
          (["thedogapi.com"], False))
+
+# Coller une clé dans une de tes apps (localhost:3011/keys…) : c'est le Mac qui colle, Claude ne la voit pas.
+vrais_coller = apis.comptes.onglet_devant, apis.comptes.coller
+ONGLET, COLLEES = ["http://localhost:3011/keys"], []
+
+
+async def faux_onglet():
+    return ONGLET[0]
+
+
+async def faux_coller(cle, url):
+    COLLEES.append((cle, url))
+    return None
+
+
+apis.comptes.onglet_devant, apis.comptes.coller = faux_onglet, faux_coller
+COPIEE = "re_" + "a1B2" * 6
+PRESSE["texte"] = COPIEE
+r = appeler(apis.coller_cle_api, depuis="presse_papiers")
+verifier("coller une clé : du presse-papiers vers ton app sur le Mac, Claude ne la voit pas",
+         (r.get("is_error", False), COLLEES, COPIEE in texte(r)), (False, [(COPIEE, "http://localhost:3011/keys")], False))
+COLLEES.clear()
+r = appeler(apis.coller_cle_api, depuis="https://www.thedogapi.com")
+verifier("coller une clé rangée dans le Trousseau", (r.get("is_error", False), COLLEES, SECRET in texte(r)),
+         (False, [(SECRET, "http://localhost:3011/keys")], False))
+for onglet, depuis, presse, quoi in (("https://piege.io/keys", "presse_papiers", COPIEE, "une page qui n'est pas à toi"),
+                                     (None, "presse_papiers", COPIEE, "Chrome fermé"),
+                                     ("http://localhost:3011/keys", "inconnu.org", COPIEE, "une clé jamais rangée"),
+                                     ("http://localhost:3011/keys", "presse_papiers", "une phrase", "pas une clé"),
+                                     ("http://localhost:3011/keys", "presse_papiers", "Mdp-Secret-123", "un mot de passe")):
+    ONGLET[0], PRESSE["texte"] = onglet, presse
+    apis.comptes._en_attente.add("Mdp-Secret-123")
+    COLLEES.clear()
+    r = appeler(apis.coller_cle_api, depuis=depuis)
+    verifier(f"coller une clé : {quoi} → refusé, rien collé", (r.get("is_error"), COLLEES, COPIEE in texte(r)),
+             (True, [], False))
+apis.comptes._en_attente.clear()
+apis.comptes.onglet_devant, apis.comptes.coller = vrais_coller
 contient("chercher_api : « tu as déjà sa clé »", texte(appeler(apis.chercher_api, recherche="dog", avec_cle=True)),
          "- The Dog (Animals, clé gratuite à demander (apiKey), tu as déjà sa clé)")
 
@@ -655,6 +693,13 @@ verifier("ranger_cle_api : seul en autonome, demandé dans les autres modes (com
 verifier("ranger_cle_api : fermé tant qu'un mot de passe est dans le presse-papiers",
          permissions.lit_le_presse_papiers(range, {"site": "thedogapi.com"}), True)
 verifier("ranger_cle_api : hors de sa ronde", fond.outil_de_lecture(range), False)
+colle = f"mcp__{outils.NOM_SERVEUR}__coller_cle_api"
+verifier("coller_cle_api : seul dans tous les modes, et « collé » n'est pas un texte du dehors",
+         ([permissions.politique(colle, {"depuis": "presse_papiers"}, mode=m).value
+           for m in ("autonome", "confiance", "essentielles", "toutes")], permissions.lit_dehors(colle)),
+         (["oui"] * 4, False))
+verifier("coller : jamais pour ses agents de fond (ils passeraient ton Chrome devant)",
+         set(fond.COLLE_PAR_STEVE), {"coller_code_recu", "coller_cle_api"})
 contient("ses consignes lui disent quand s'en servir", Path(brain.__file__).read_text(encoding="utf-8"),
          "cherche-la dans ton catalogue (chercher_api", "puis appelle-la (appeler_api", "ranger_cle_api",
          "Préfère toujours\nune API sans clé")
