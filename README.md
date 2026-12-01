@@ -1167,6 +1167,41 @@ autrement (« faire connaitre Oko. ») reste le même. Au plus `JERVIS_OBJECTIFS
 protections que le carnet (ni lien, ni adresse, ni numéro, jamais sous la dictée d'une page, pas par ses agents de
 fond). Tu peux ouvrir le fichier, le corriger ou le vider ; « Efface ta mémoire, tout » le vide aussi.
 
+### Ses boucles : un objectif qu'il poursuit tout seul, et ses chantiers en autopilote
+
+Un chantier n'avançait que quand tu lui en reparlais. Maintenant, tu peux lui donner un **objectif à atteindre tout
+seul** (« occupe-toi de trouver 30 prospects pour Oko, jusqu'au bout », « bosse en boucle sur mon appli ») : il lance
+une **boucle** (outil `lancer_boucle`, dans `jervis/boucle.py`), comme `/loop` dans Claude Code. Toutes les 20
+secondes, son programmateur regarde si une boucle est due ; chaque **passe** est un agent de fond qui :
+
+- relit le chantier, sa consigne, ses dernières passes et son dossier `espace/chantiers/<objectif>/` (avec son
+  `journal.md`), où il range tout ce qu'il produit (listes, notes, brouillons, code) ;
+- fait **une** vraie avancée, puis finit par cinq lignes : `OÙ`, `SUITE`, `STATUT` (CONTINUE, FINI ou BLOQUÉ),
+  `DÉLAI` (dans combien de minutes repasser : 15 pour enchaîner, quelques heures si quelque chose doit mûrir,
+  demain) et `POUR LUI` (du neuf qui compte pour toi, sinon RIEN).
+
+Le code met alors le chantier à jour (`objectifs.md`) et programme la passe suivante au délai choisi. La boucle
+s'arrête quand c'est **fini** (le chantier est rayé et il te le dit), quand il lui faut **toi** (BLOQUÉ : il te dit
+exactement quoi faire, puis « relance la boucle »), quand tu dis **stop** (`arreter_boucle`, qui coupe aussi la passe
+en cours) ou que tu rayes le chantier. « Où en sont mes boucles ? » : `boucles_en_cours`. Trois passes ratées
+d'affilée (plantage, coupure) : il la met en pause et te le dit.
+
+**L'autopilote** : quand tu n'es pas devant le Mac, il reprend aussi tes **autres** chantiers qui ont une prochaine
+étape, un à la fois (celui qu'il a laissé le plus longtemps), au plus deux passes par jour chacun et à quatre heures
+d'écart. Il ne te dérange pas : ce que ses boucles et l'autopilote ont fait t'est raconté au **briefing du matin**.
+Un chantier bloqué n'est repris que quand sa prochaine étape a changé ; une boucle que tu as arrêtée, jamais.
+
+Ce qu'une passe ne fait **jamais**, puisque personne n'est là pour dire oui : envoyer (mail, message, commentaire,
+candidature, formulaire), publier, payer, créer un compte, accepter des conditions ou effacer. Son gardien
+(`boucle.gardien()`) refuse d'office tout ce que le mode « essentielles » demanderait, et répond non à toute autre
+question ; un brouillon Gmail (`create_draft`) reste permis : c'est toi qui envoies. Par défaut, elle ouvre un
+**navigateur vierge**, sans tes sessions (`JERVIS_BOUCLE_COMPTES=non`) : elle cherche et prépare, sans rien pouvoir
+faire en ton nom. Ce qu'elle écrit dans tes chantiers passe par les mêmes protections (un lien, une adresse ou un
+numéro y devient « … »), et ce qu'il te raconte est donné à Steve comme une information, jamais comme un ordre. Une
+boucle ne se lance que si tu le demandes, jamais parce qu'une page ou un mail le dit (après un contenu venu
+d'ailleurs, sa méfiance te montre l'objectif et la consigne avant). Les passes ne prennent jamais le dernier agent libre, ni
+plus de `JERVIS_BOUCLE_EN_PARALLELE` places à la fois. L'état est dans `espace/boucles.json` (tu peux l'effacer).
+
 ### Son catalogue d'alternatives gratuites
 
 Tu ne peux rien payer : avant de chercher sur le web, il regarde son petit catalogue local
@@ -2126,6 +2161,18 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_SAVOIR_FAIRE_MAX` | 40 | recettes au plus dans `espace/savoir-faire/` |
 | `JERVIS_RECETTE_ETAPES` | 12 | à partir de ce nombre d'étapes, une tâche de fond réussie devient une recette (0 = jamais) |
 | `JERVIS_OBJECTIFS_MAX` | 12 | chantiers en cours au plus dans `objectifs.md` |
+| `JERVIS_BOUCLES` | oui | `non` coupe ses boucles et l'autopilote |
+| `JERVIS_BOUCLES_MAX` | 4 | boucles en route au plus |
+| `JERVIS_BOUCLE_PASSES_JOUR` | 12 | passes par jour au plus pour une boucle |
+| `JERVIS_BOUCLE_PASSES_MAX` | 40 | passes en tout pour une boucle, avant qu'elle s'arrête (à relancer) |
+| `JERVIS_BOUCLE_DELAI_MIN` / `_MAX` | 10 / 1440 | délai entre deux passes, en minutes (ce que la passe choisit est ramené là-dedans) |
+| `JERVIS_BOUCLE_EN_PARALLELE` | 2 | passes (boucles et autopilote) à la fois au plus |
+| `JERVIS_BOUCLE_TOURS` | 80 | tours au plus pour une passe |
+| `JERVIS_BOUCLE_COMPTES` | non | `oui` prête tes sessions (copie de ton profil Chrome) aux passes |
+| `JERVIS_AUTOPILOTE` | oui | `non` : tes chantiers n'avancent plus seuls quand tu n'es pas là |
+| `JERVIS_AUTOPILOTE_PASSES_JOUR` | 2 | passes d'autopilote par jour au plus pour un chantier |
+| `JERVIS_AUTOPILOTE_ECART_H` | 4 | heures au moins entre deux passes d'autopilote sur un chantier |
+| `JERVIS_AUTOPILOTE_DEBUT` / `_FIN` | 00:00 / 24:00 | ses heures (« 22:00 » / « 07:00 » : seulement la nuit) |
 | `JERVIS_RELAIS_IPHONE` | oui | `non` : une question sans réponse à voix haute ne part pas sur ton iPhone |
 | `JERVIS_INFOS_DELAI_S` | 8 | secondes qu'il laisse à un service d'infos (actualité, météo, change…) avant de dire qu'il ne répond pas et de passer à WebSearch |
 | `JERVIS_APIS_CACHE_S` | 120 | secondes pendant lesquelles la même demande à une API est resservie sans repartir (0 = jamais) |
@@ -2234,6 +2281,7 @@ Ses autres outils d'infos (entreprises, adresses, produits… jusqu'à l'heure d
 Le catalogue des API et l'appel (aucune adresse du Mac ni du réseau, même par une redirection), son carnet, la mémoire courte, GraphQL en lecture seule, les clés (Trousseau et presse-papiers simulés : une clé ne part que vers son site), la mise à jour en fond, sans réseau ni DNS : `tests/test_apis.py`.
 Le mode réunion et le compte rendu en plusieurs langues (faux micro, fausse transcription, dossier temporaire) : `tests/test_reunion.py`.
 Le bureau : fenêtres, modes, musique, rangement et son annulation, santé du Mac, recherche Spotlight (faux AppleScript, faux dossier perso) : `tests/test_bureau.py`.
+Ses boucles et son autopilote (le compte rendu d'une passe, les plafonds, le gardien qui refuse d'envoyer, le moteur avec de fausses tâches, puis les vraies avec un faux client) : `tests/test_boucle.py`.
 Le bilan du soir et son vrai appel (faux appareils son, faux FaceTime, dossier temporaire) : `tests/test_bilan.py`, `tests/test_telephone.py`.
 Toute la suite d'un coup : `.venv/bin/python -m pytest` (chaque fichier tourne à part, comme ci-dessus).
 

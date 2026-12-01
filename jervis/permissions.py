@@ -864,6 +864,11 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
         return (f"Je note dans mon catalogue : à la place de « {str(entree.get('payant', '')).strip()} » (payant), "
                 f"« {' '.join(str(entree.get('gratuit', '')).split())} »" + (f" ({note})" if note else "")
                 + ". Je peux ?")
+    if action == "lancer_boucle":
+        objectif = " ".join(str(entree.get("objectif") or "").split())
+        consigne = " ".join(str(entree.get("consigne") or "").split())
+        return (f"Je lance une boucle sur « {objectif} » : je m'y remets tout seul jusqu'à ce que ce soit fait"
+                + (f" ({consigne})" if consigne else "") + ". Je peux ?")
     if action == "noter_objectif":
         objectif = " ".join(str(entree.get("objectif") or "").split())
         if entree.get("fini"):
@@ -1168,7 +1173,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        r"attendre_ton_geste|noter_limite|"
                        # Son catalogue d'alternatives gratuites et ses chantiers : écrits par le code ou par lui
                        # (gratuit.py, objectifs.py).
-                       r"chercher_alternative_gratuite|noter_alternative|noter_objectif|"
+                       r"chercher_alternative_gratuite|noter_alternative|noter_objectif|lancer_boucle|arreter_boucle|"
                        # Son lexique et ses recettes : ce qu'il a écrit lui-même (lexique.py, savoir_faire.py).
                        r"noter_mot|noter_savoir_faire|chercher_savoir_faire|"
                        # Une clé d'API rangée dans le Trousseau, ou mise dans un projet : il ne lit que « c'est
@@ -1196,7 +1201,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
 # d'ailleurs, ou pendant le compte rendu d'un agent, c'est toi qui dis oui, en voyant le texte exact.
 ECRIT_POUR_PLUS_TARD = {"retenir", "oublier", "noter_lecon", "programmer_annonce", "lancer_tache_de_fond", "dire_a_un_agent",
                          "noter_publication", "noter_mot", "noter_savoir_faire", "definir_mode",
-                         "noter_regle_rangement", "noter_alternative", "noter_objectif", "noter_mon_compte",
+                         "noter_regle_rangement", "noter_alternative", "noter_objectif", "noter_mon_compte", "lancer_boucle",
                          "changer_reglage"}
 # Ce qu'il te lit de ces outils avant de dire oui, et jusqu'où. Ce qui s'exécute est ce texte-là, mot pour mot :
 # au-delà de la limite, il ne coupe pas en douce, il refuse et redit plus court.
@@ -1217,6 +1222,7 @@ A_MONTRER: dict[str, dict[str, int]] = {
     "attendre_validation": {"geste": 20, "site": 80},
     "noter_alternative": {"payant": 60, "gratuit": 200, "note": 200},
     "noter_objectif": {"objectif": 100, "ou_on_en_est": 300, "prochaine_etape": 200},
+    "lancer_boucle": {"objectif": 100, "consigne": 600, "premiere_etape": 200},
     "noter_mon_compte": {"service": 100, "identifiant": 120, "usage": 40},
     "changer_reglage": {"nom": 30, "valeur": 120, "pourquoi": 200},
 }

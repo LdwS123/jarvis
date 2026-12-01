@@ -291,6 +291,31 @@ RECETTE_ETAPES = int(_env("RECETTE_ETAPES", "12"))
 # Oko »), où il en est et la prochaine étape. Relus à chaque session, par lui et ses agents ; au plus OBJECTIFS_MAX.
 FICHIER_OBJECTIFS = DOSSIER / "objectifs.md"
 OBJECTIFS_MAX = int(_env("OBJECTIFS_MAX", "12"))
+# Ses boucles (boucle.py) : tu lui donnes un objectif, il s'y remet tout seul, passe après passe (un agent de fond par
+# passe, qui choisit lui-même quand repasser), jusqu'à ce que ce soit fini, bloqué ou que tu dises stop. Au plus
+# BOUCLES_MAX boucles en route, BOUCLE_PASSES_JOUR passes par jour et BOUCLE_PASSES_MAX en tout pour chacune, entre
+# BOUCLE_DELAI_MIN et BOUCLE_DELAI_MAX minutes entre deux passes, BOUCLE_EN_PARALLELE passes à la fois (jamais le
+# dernier agent libre) et BOUCLE_TOURS tours par passe. Une passe ne demande jamais rien : ce qui envoie, publie, paie
+# ou efface est refusé d'office. BOUCLE_COMPTES=oui lui prête tes sessions (copie de ton profil Chrome) ; par défaut
+# elle a un navigateur vierge : elle cherche et prépare, sans pouvoir rien faire en ton nom.
+BOUCLES = _env("BOUCLES", "oui").lower() not in {"non", "off", "0"}
+BOUCLES_MAX = int(_env("BOUCLES_MAX", "4"))
+BOUCLE_PASSES_JOUR = int(_env("BOUCLE_PASSES_JOUR", "12"))
+BOUCLE_PASSES_MAX = int(_env("BOUCLE_PASSES_MAX", "40"))
+BOUCLE_DELAI_MIN = float(_env("BOUCLE_DELAI_MIN", "10"))      # minutes
+BOUCLE_DELAI_MAX = float(_env("BOUCLE_DELAI_MAX", "1440"))
+BOUCLE_EN_PARALLELE = int(_env("BOUCLE_EN_PARALLELE", "2"))
+BOUCLE_TOURS = int(_env("BOUCLE_TOURS", "80"))
+BOUCLE_COMPTES = _env("BOUCLE_COMPTES", "non").lower() in {"oui", "on", "1"}
+# L'autopilote : quand tu n'es pas devant le Mac, il reprend tes autres chantiers qui ont une prochaine étape (un à la
+# fois, celui qu'il a laissé le plus longtemps), au plus AUTOPILOTE_PASSES_JOUR fois par jour chacun et à
+# AUTOPILOTE_ECART_H heures d'écart, entre AUTOPILOTE_DEBUT et AUTOPILOTE_FIN (« 22:00 » → « 07:00 » marche aussi).
+# Mêmes règles qu'une boucle ; il te le raconte au briefing du matin.
+AUTOPILOTE = _env("AUTOPILOTE", "oui").lower() not in {"non", "off", "0"}
+AUTOPILOTE_PASSES_JOUR = int(_env("AUTOPILOTE_PASSES_JOUR", "2"))
+AUTOPILOTE_ECART_H = float(_env("AUTOPILOTE_ECART_H", "4"))
+AUTOPILOTE_DEBUT = _env("AUTOPILOTE_DEBUT", "00:00")
+AUTOPILOTE_FIN = _env("AUTOPILOTE_FIN", "24:00")
 # Son catalogue d'alternatives gratuites (gratuit.py) : ce qu'il sait déjà, plus ce qu'il a trouvé lui-même
 # (alternatives.json), pour ne pas chercher à chaque fois.
 FICHIER_ALTERNATIVES = DOSSIER / "alternatives.json"
