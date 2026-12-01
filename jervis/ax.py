@@ -48,7 +48,9 @@ def _bibliotheques():
         cf.CFArrayGetValueAtIndex.restype = p
         cf.CFGetTypeID.argtypes = [p]
         cf.CFGetTypeID.restype = ctypes.c_ulong
-        for nom in ("CFStringGetTypeID", "CFArrayGetTypeID", "CFBooleanGetTypeID"):
+        cf.CFNumberGetValue.argtypes = [p, ctypes.c_long, p]
+        cf.CFNumberGetValue.restype = ctypes.c_bool
+        for nom in ("CFStringGetTypeID", "CFArrayGetTypeID", "CFBooleanGetTypeID", "CFNumberGetTypeID"):
             getattr(cf, nom).restype = ctypes.c_ulong
             _TYPES[nom] = getattr(cf, nom)()
         cf.CFRetain.argtypes = [p]
@@ -118,6 +120,21 @@ class Element:
             return None
         try:
             return ref == _vrai.value if _cf.CFGetTypeID(ref) == _TYPES["CFBooleanGetTypeID"] else None
+        finally:
+            _cf.CFRelease(ref)
+
+    def nombre(self, attribut: str) -> int | None:
+        """AXValue d'une case à cocher (0, 1, 2 pour « mixte »), d'un curseur… (None si ce n'est pas un nombre)."""
+        ref = self._copier(attribut)
+        if not ref:
+            return None
+        try:
+            if _cf.CFGetTypeID(ref) == _TYPES["CFBooleanGetTypeID"]:
+                return int(ref == _vrai.value)
+            if _cf.CFGetTypeID(ref) != _TYPES["CFNumberGetTypeID"]:
+                return None
+            valeur = ctypes.c_int64()
+            return int(valeur.value) if _cf.CFNumberGetValue(ref, 4, ctypes.byref(valeur)) else None  # kCFNumberSInt64Type
         finally:
             _cf.CFRelease(ref)
 
@@ -270,3 +287,45 @@ def trouver(racine: Element, identifiant: str | None = None,
         if condition is not None and condition(element):
             return element
     return None
+
+
+# Ce que montre la page de l'onglet devant dans Chrome, lu comme VoiceOver le lit : c'est le code du Mac qui le lit,
+# pas Claude (attente.py y guette un CAPTCHA, comptes.py un code reçu par mail). Rien n'est tapé, rien n'est cliqué.
+_TEXTE_DE = {"AXStaticText": ("AXValue",), "AXHeading": ("AXTitle", "AXDescription"),
+             "AXCheckBox": ("AXTitle", "AXDescription"), "AXButton": ("AXTitle", "AXDescription"),
+             "AXLink": ("AXTitle", "AXDescription"), "AXWebArea": ("AXTitle", "AXDescription"),
+             "AXGroup": ("AXTitle", "AXDescription"), "AXImage": ("AXDescription", "AXTitle"),
+             "AXTextField": ("AXTitle", "AXDescription", "AXPlaceholderValue")}   # un champ : son nom, jamais ce qui y est tapé
+
+
+def _dans_l_ordre(racine: Element, profondeur: int, maxi: int) -> Iterator[Element]:
+    """Comme parcourir, mais dans l'ordre de lecture (en profondeur) : un texte suit celui qui le précède à l'écran."""
+    pile: list[tuple[Element, int]] = [(racine, 0)]
+    vus = 0
+    while pile and vus < maxi:
+        element, niveau = pile.pop()
+        vus += 1
+        yield element
+        if niveau < profondeur:
+            pile.extend((e, niveau + 1) for e in reversed(element.liste("AXChildren")))
+
+
+def page_devant(processus: str = "Google Chrome", maxi: int = 9000) -> list[tuple[str, str, str, int | None]] | None:
+    """[(rôle, sous-rôle, texte, valeur d'une case)] de la page affichée dans la fenêtre devant de l'app, dans l'ordre
+    de lecture. None si l'app ne tourne pas, n'a pas de page devant, ou que macOS refuse (Accessibilité)."""
+    pid = pid_de(processus)
+    if not pid or not autorise() or (app := application(pid)) is None:
+        return None
+    app.mettre("AXManualAccessibility", True)   # Chrome ne bâtit l'arbre de ses pages que si on le lui demande
+    fenetre = next((w for w in app.liste("AXWindows") if w.booleen("AXMain")), None)
+    page = fenetre and trouver(fenetre, condition=lambda e: e.texte("AXRole") == "AXWebArea")
+    if not page:
+        return None
+    elements = []
+    for e in _dans_l_ordre(page, 60, maxi):
+        role = e.texte("AXRole") or ""
+        texte = next((t for a in _TEXTE_DE.get(role, ()) if (t := (e.texte(a) or "").strip())), "")
+        sous_role = e.texte("AXSubrole") or ""
+        if texte or sous_role == "AXSecureTextField" or role == "AXCheckBox":
+            elements.append((role, sous_role, texte, e.nombre("AXValue") if role == "AXCheckBox" else None))
+    return elements

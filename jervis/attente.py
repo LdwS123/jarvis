@@ -1,10 +1,11 @@
 """Ce qui n'est qu'à toi : l'écran verrouillé, ton mot de passe ou Touch ID, une demande à approuver sur ton
-téléphone, une autorisation de macOS à allumer.
+téléphone, une autorisation de macOS à allumer, un CAPTCHA ou ton mot de passe sur une page de ton Chrome.
 
 Steve ne fait jamais ces gestes à ta place (il ne contourne ni le verrouillage, ni Touch ID, ni une approbation),
 mais il ne reste plus bloqué en silence : attendre_ton_geste te prévient (une notification sur le Mac, et ton
 iPhone si tu n'es pas devant), regarde lui-même quand c'est fait (le Mac déverrouillé, la fenêtre du mot de passe
-fermée, l'interrupteur allumé dans Réglages) et reprend tout seul, sans que tu aies à dire « c'est bon ».
+fermée, l'interrupteur allumé dans Réglages, le CAPTCHA coché ou la page passée à la suite) et reprend tout seul,
+sans que tu aies à dire « c'est bon ».
 
 La phrase qui te prévient est écrite ici, mot pour mot : Claude choisit le geste (et le site pour une approbation
 sur ton téléphone), jamais le texte. Rien de ce qu'il a lu sur une page ne passe par ce canal que tu crois.
@@ -59,7 +60,12 @@ PHRASES = {
     "autorisation": "Il me manque l'autorisation « {volet} » de macOS : je t'ai ouvert Réglages Système, allume "
                     "l'interrupteur « Jervis ». Je reprends tout seul.",
     "telephone": "{site} te demande sur ton téléphone si c'est bien toi : approuve la demande, je reprends ensuite.",
+    "captcha": "Un CAPTCHA t'attend sur {site} dans Chrome : fais-le, je reprends tout seul dès qu'il est passé.",
+    "connexion": "{site} te demande ton mot de passe dans Chrome : tape-le toi-même (ou ton gestionnaire de mots de "
+                 "passe), je reprends dès que tu es connecté.",
+    "page": "{site} attend un geste de toi dans Chrome : fais-le, je reprends tout seul dès que la page change.",
 }
+SUR_LA_PAGE = ("telephone", "captcha", "connexion", "page")   # ceux qu'il guette dans ton Chrome
 
 
 def _texte(t: str) -> dict[str, Any]:
@@ -299,26 +305,149 @@ async def _autorisation(volet: str) -> dict[str, Any]:
                   "et dis-lui en une phrase ce qui attend cet interrupteur.")
 
 
-async def _telephone(brut: Any) -> dict[str, Any]:
+# --- Une page de son Chrome : un CAPTCHA, son mot de passe sur un site, une approbation, un geste à lui -------
+# Le code du Mac regarde son Chrome sans rien y toucher : l'adresse et le titre de chaque onglet (AppleScript, sans
+# le passer devant), et ce que montre la page devant, lue comme VoiceOver la lit (ax.page_devant). Dès que l'onglet du
+# site change d'adresse ou de titre, que le CAPTCHA est coché ou parti, que le champ du mot de passe disparaît,
+# Steve reprend : tu n'as plus à dire « c'est bon ». Rien de la page ne remonte à Claude, que la raison.
+
+_ONGLETS = """
+if application "Google Chrome" is not running then return ""
+tell application "Google Chrome"
+  set sortie to ""
+  set n to 0
+  repeat with w in windows
+    set n to n + 1
+    set actif to id of active tab of w
+    repeat with t in tabs of w
+      set marque to "-"
+      if n = 1 and (id of t) = actif then set marque to "D"
+      set sortie to sortie & (id of t) & tab & marque & tab & (URL of t) & tab & (title of t) & linefeed
+    end repeat
+  end repeat
+  return sortie
+end tell
+"""
+# Un CAPTCHA à l'écran : reCAPTCHA, hCaptcha, Cloudflare (Turnstile ou la page « vérifiez que vous êtes humain »),
+# Arkose. Puis passé : la case cochée, ou le mot du site qui le dit.
+_CAPTCHA = re.compile(r"captcha|pas un robot|not a robot|v[ée]rifi\w* que vous [êe]tes (?:un )?humain|"
+                      r"verify (?:that )?you(?: are|'re) (?:a )?human|confirm you(?: are|'re) human|"
+                      r"security challenge|d[ée]fi de s[ée]curit[ée]|human verification|v[ée]rification humaine|"
+                      r"arkose|funcaptcha", re.IGNORECASE)
+_CAPTCHA_PASSE = re.compile(r"you are verified|vous [êe]tes valid[ée]|v[ée]rification r[ée]ussie|"
+                            r"verification (?:successful|complete)|^success!?$|^op[ée]ration r[ée]ussie",
+                            re.IGNORECASE)
+_COMPTEUR = re.compile(r"^\(\d+\+?\)\s*")   # « (3) LinkedIn » : une notification ne change pas la page
+
+
+def _lire_page_vraie() -> list[tuple[str, str, str, int | None]] | None:
+    from . import ax
+    try:
+        return ax.page_devant()
+    except Exception:
+        return None
+
+LIRE_PAGE: Callable[[], list[tuple[str, str, str, int | None]] | None] = _lire_page_vraie   # remplaçable
+
+
+async def onglets() -> dict[str, tuple[bool, str, str]] | None:
+    """{id: (devant ?, adresse, titre)} des onglets de son Chrome ; None s'il ne répond pas."""
+    code, sortie = await LANCER("osascript", "-e", _ONGLETS, delai=6)
+    if code:
+        return None
+    vus = {}
+    for ligne in sortie.decode("utf-8", "replace").splitlines():
+        morceaux = ligne.split("\t", 3)
+        if len(morceaux) == 4:
+            vus[morceaux[0]] = (morceaux[1] == "D", morceaux[2], morceaux[3])
+    return vus
+
+
+def etat_page(elements: list[tuple[str, str, str, int | None]] | None) -> dict[str, bool]:
+    """Ce que la page montre : un CAPTCHA (et s'il est passé), un champ de mot de passe."""
+    captcha = passe = mot_de_passe = False
+    for role, sous_role, texte, valeur in elements or ():
+        mot_de_passe = mot_de_passe or sous_role == "AXSecureTextField"
+        if _CAPTCHA.search(texte):
+            captcha = True
+            passe = passe or (role == "AXCheckBox" and valeur == 1)
+        elif _CAPTCHA_PASSE.search(texte):
+            passe = True
+    return {"captcha": captcha, "passe": captcha and passe, "mot_de_passe": mot_de_passe}
+
+
+def _du_site(url: str, site: str) -> bool:
+    from .comptes import hote
+    h = hote(url) or ""
+    return h == site or h.endswith("." + site)
+
+
+def _meme(url: str, titre: str, url2: str, titre2: str) -> bool:
+    return url.split("#", 1)[0] == url2.split("#", 1)[0] and _COMPTEUR.sub("", titre) == _COMPTEUR.sub("", titre2)
+
+
+async def _sur_la_page(geste: str, brut: Any) -> dict[str, Any]:
     site = _site(brut)
     if site is None:
-        return _erreur("`site` = le domaine de la page qui attend l'approbation (« google.com »).")
-    ou = await prevenir(PHRASES["telephone"].format(site=site), f"telephone-{site}")
-    await ATTENDRE(config.ATTENTE_TELEPHONE_S)
-    return _texte(f"({ou}) J'ai attendu {config.ATTENTE_TELEPHONE_S:.0f} s : regarde de nouveau la page. Si elle "
-                  "attend toujours, rappelle attendre_ton_geste (trois fois au plus), puis attendre_validation avec "
-                  "geste = « telephone » pour qu'il te dise quand c'est fait. N'essaie jamais une autre façon de "
-                  "te connecter pour éviter l'approbation.")
+        return _erreur("`site` = le domaine de la page qui attend son geste (« reddit.com »).")
+    ou = await prevenir(PHRASES[geste].format(site=site), f"{geste}-{site}")
+    depart = await onglets() or {}
+    suivis = {i: v for i, v in depart.items() if _du_site(v[1], site)} or {i: v for i, v in depart.items() if v[0]}
+    if not suivis:   # pas de Chrome à regarder : il laisse le temps du geste, puis Claude regarde
+        await ATTENDRE(config.ATTENTE_TELEPHONE_S)
+        return _texte(f"({ou}) Je ne vois pas son Chrome : j'ai attendu {config.ATTENTE_TELEPHONE_S:.0f} s, regarde "
+                      "de nouveau la page. Si elle attend toujours, attendre_validation pour qu'il te dise quand c'est "
+                      "fait.")
+    vu, raison = {"bloque": False}, [""]
+
+    async def fait() -> bool:
+        maintenant = await onglets()
+        if maintenant is None:
+            return False
+        for i, (_devant, url, titre) in suivis.items():
+            if i not in maintenant:
+                raison[0] = "L'onglet s'est fermé"
+                return True
+            if not _meme(url, titre, maintenant[i][1], maintenant[i][2]):
+                raison[0] = "La page est passée à la suite"
+                return True
+        devant = next((i for i, v in maintenant.items() if v[0]), None)
+        if geste not in ("captcha", "connexion") or devant not in suivis:
+            return False
+        etat = etat_page(await asyncio.to_thread(LIRE_PAGE))
+        if geste == "captcha" and etat["passe"]:
+            raison[0] = "Le CAPTCHA est passé"
+            return True
+        bloque = etat["captcha"] if geste == "captcha" else etat["mot_de_passe"]
+        if bloque:
+            vu["bloque"] = True
+        elif vu["bloque"]:   # il était là, il est parti
+            raison[0] = "Le CAPTCHA est parti" if geste == "captcha" else "Le champ du mot de passe est parti"
+            return True
+        return False
+
+    if await _jusqu_a(fait, config.ATTENTE_MAX_S):
+        return _texte(f"({ou}) {raison[0]} : c'est fait de son côté. Regarde la page et reprends où tu en étais, sans "
+                      "lui demander. Si c'est encore bloqué, rappelle attendre_ton_geste une fois, puis dis-lui ce que "
+                      "tu vois.")
+    suite = (f"attendre_validation (geste = « {geste} », site = « {site} ») pour qu'il te dise quand c'est fait"
+             if geste != "page" else "dis-lui en une phrase ce qui attend son geste")
+    return _texte(f"({ou}) Rien n'a bougé sur {site} en {_minutes()} : regarde la page. Si elle attend toujours, "
+                  f"{suite}. Ne contourne rien (ni CAPTCHA, ni mot de passe, ni approbation).")
 
 
 @tool("attendre_ton_geste", "Un geste que lui seul peut faire te bloque, et tu veux reprendre tout seul dès qu'il "
       "est fait : `geste` = « deverrouiller » (le Mac est verrouillé et tu dois voir l'écran), « mot_de_passe » (une "
       "fenêtre du Mac demande son mot de passe ou Touch ID), « autorisation » (il manque une autorisation macOS ; "
       "`volet` = « disque », « accessibilite », « ecran » ou « clavier » : Réglages s'ouvre à la bonne page), "
-      "« telephone » (un site attend qu'il approuve la connexion sur son téléphone ; `site` = son domaine). Il est "
-      "prévenu (notification, et son iPhone s'il n'est pas devant le Mac) par une phrase écrite pour toi, et tu "
-      "reprends dès que c'est fait. Jamais pour contourner : tu ne tapes jamais son mot de passe, ne valides jamais "
-      "Touch ID ni une approbation à sa place.",
+      "« telephone » (un site attend qu'il approuve la connexion sur son téléphone), « captcha » (un CAPTCHA dans "
+      "son Chrome, après signaler_captcha), « connexion » (un site de son Chrome lui demande SON mot de passe, que "
+      "le remplissage automatique ne propose pas), « page » (un autre geste à lui sur une page de son Chrome) ; "
+      "pour ces quatre, `site` = le domaine de la page. Il est prévenu (notification, et son iPhone s'il n'est pas "
+      "devant le Mac) par une phrase écrite pour toi, et tu reprends tout seul dès que c'est fait (la page change, "
+      "le CAPTCHA est coché, le champ du mot de passe disparaît) : n'attends pas qu'il dise « c'est bon ». Jamais "
+      "pour contourner : tu ne tapes jamais son mot de passe, ne résous jamais un CAPTCHA, ne valides jamais Touch "
+      "ID ni une approbation à sa place.",
       {"type": "object",
        "properties": {"geste": {"type": "string", "enum": sorted(PHRASES)},
                       "volet": {"type": "string", "enum": [*VOLETS_ATTENDUS, "automatisation", "contacts"]},
@@ -332,9 +461,10 @@ async def attendre_ton_geste(args: dict[str, Any]) -> dict[str, Any]:
         return await _mot_de_passe()
     if geste == "autorisation":
         return await _autorisation(str(args.get("volet") or "").strip().lower())
-    if geste == "telephone":
-        return await _telephone(args.get("site"))
-    return _erreur("`geste` = « deverrouiller », « mot_de_passe », « autorisation » ou « telephone ».")
+    if geste in SUR_LA_PAGE:
+        return await _sur_la_page(geste, args.get("site"))
+    return _erreur("`geste` = « deverrouiller », « mot_de_passe », « autorisation », « telephone », « captcha », "
+                   "« connexion » ou « page ».")
 
 
 CONSIGNE = """
@@ -345,6 +475,10 @@ Ce qui n'est qu'à lui (tu ne le fais jamais à sa place, mais tu ne restes pas 
   demander ; s'il te faut vraiment l'écran, attendre_ton_geste « deverrouiller ».
 - Son mot de passe du Mac, Touch ID, Face ID : jamais toi. Une fenêtre les demande → attendre_ton_geste
   « mot_de_passe ». Une connexion à approuver sur son téléphone → attendre_ton_geste « telephone » avec le site.
+- Dans son Chrome, un geste à lui te bloque : un CAPTCHA (signaler_captcha, puis attendre_ton_geste « captcha »),
+  son mot de passe que le navigateur ne propose pas (« connexion »), un autre geste sur la page (« page ») ; avec le
+  site. Le Mac guette la page et tu reprends tout seul dès que c'est fait : ne lui demande pas de te dire « c'est
+  bon », et ne t'arrête pas là. Il le fait pendant que tu attends ; dès que l'outil rend la main, enchaîne.
 - Une autorisation macOS qui manque (disque, accessibilité, écran, clavier) → attendre_ton_geste « autorisation »
   avec le volet : Réglages s'ouvre à la bonne page et tu reprends quand l'interrupteur est allumé.
 - Un fait récent (actualité, prix, version d'un logiciel, qui dirige quoi, résultats, lois, horaires) : ce que tu

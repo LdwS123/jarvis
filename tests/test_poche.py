@@ -119,6 +119,19 @@ for nom, donnees in (("44,1 kHz", wav(0.5, 44100)), ("stéréo", wav(0.5, canaux
 # --- 4. L'icône -------------------------------------------------------------------------------------------------
 png = poche.icone()
 verifier("l'icône : un PNG de 180 px", (png[:8], int.from_bytes(png[16:20], "big")), (b"\x89PNG\r\n\x1a\n", 180))
+import zlib as _zlib
+def _pixels(donnees: bytes) -> tuple[int, int, bytes]:
+    """Le côté, le genre de couleur et les pixels bruts d'un PNG de poche.icone (un seul bloc IDAT, sans filtre)."""
+    debut = donnees.index(b"IDAT") + 4
+    return (int.from_bytes(donnees[16:20], "big"), donnees[25],
+            _zlib.decompress(donnees[debut:debut + int.from_bytes(donnees[debut - 8:debut - 4], "big")]))
+cote, genre, brut = _pixels(poche.icone(64, mac=True))
+ligne = 1 + 4 * cote
+coin, centre = brut[1:5], brut[ligne * (cote // 2) + 1 + 4 * (cote // 2):][:4]
+verifier("l'icône du Mac : RGBA, coins transparents, tuile pleine au milieu", (cote, genre, coin[3], centre[3]),
+         (64, 6, 0, 255))
+cote, genre, brut = _pixels(poche.icone(64))
+verifier("l'icône de l'iPhone : le carré plein, sans coin transparent", (genre, brut[4], brut[1:4]), (6, 255, bytes(poche.ENCRE)))
 
 # --- 5. Le bouton « Téléphone » : un faux programme tailscale -------------------------------------------------------
 def faux_tailscale(script: str) -> str:

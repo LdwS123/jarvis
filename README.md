@@ -896,7 +896,7 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    lui-même (étiquette « site (Steve) »), jamais les autres de ton Trousseau. Steve ne reçoit que « c'est rangé » : rien ne part chez
    Claude, rien n'est dit à voix haute, rien n'est écrit dans ses conversations. La liste des comptes créés
    (`espace/comptes.jsonl`) n'a que le site, l'identifiant et la date.
-3. **Le code de vérification.** Par mail : il le lit dans Gmail. Par SMS : `chercher_code_recu` le lit dans
+3. **Le code de vérification.** Par mail : le Mac le lit dans Gmail (`garder_code_mail`, ci-dessous). Par SMS : `chercher_code_recu` le lit dans
    Messages, sur le Mac, et ne rend que le code. Pour ça : sur l'iPhone, Réglages → Apps → Messages → **Transfert
    de SMS** → ton Mac, et sur le Mac, **Accès complet au disque** pour Jervis (Réglages → Confidentialité et
    sécurité).
@@ -913,8 +913,16 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    Pas de question sur les sites de tes comptes, ceux de `JERVIS_CODES_VERS`, ou quand le SMS lie le code à
    l'adresse de la page (« @accounts.google.com #123456 ») : un tel code n'est jamais collé ailleurs. Dans une app
    du Mac (`localhost:3000`), c'est la même question, une fois par app, que pour une clé (ci-dessous). Ces listes
-   (et `espace/comptes.jsonl`) ne s'écrivent que par tes oui, jamais par Claude à la main. Un code reçu par mail,
-   il le lit dans Gmail et le tape seulement sur le site qui l'a envoyé.
+   (et `espace/comptes.jsonl`) ne s'écrivent que par tes oui, jamais par Claude à la main.
+   **Un code reçu par mail, pareil** (`garder_code_mail`, puis `coller_code_recu`) : Steve ouvre le mail dans ton
+   Chrome (Gmail, le bon compte, `from:resend.com`, le plus récent) ; le Mac lit le mail ouvert comme VoiceOver le
+   lit (Accessibilité, rien ne sort du Mac), vérifie que **l'expéditeur est de ce site** (`noreply@resend.com` pour
+   resend.com, ou un sous-domaine), refuse un mail qui parle d'argent, prend le code (dans une phrase « votre code :
+   1234 », ou seul sur sa ligne sous « verification code ») et le garde 10 minutes. Puis, la page du site devant,
+   `coller_code_recu` le colle **sur ce site seulement** (l'expéditeur lie le code à l'adresse, comme
+   « @accounts.google.com #123456 » : pas de question) et l'oublie. Claude ne reçoit que « gardé » et « collé » : il
+   ne recopie plus jamais un code et ne te demande plus de le faire. Le mail doit être ouvert (pas la boîte de
+   réception), sur `https://mail.google.com`. Ses agents de fond ne s'en servent pas (ils passeraient ton Chrome devant).
    **Une clé d'API, pareil** (`coller_cle_api`) : il clique « Copier » à côté de la clé sur le site qui la donne,
    ouvre ton app dans ton Chrome, clique dans le champ, et le Mac colle la clé puis la retire du presse-papiers.
    Seulement dans tes apps sur le Mac (`localhost`, `127.0.0.1`, `*.localhost` : `localhost:3011/keys`…) ou un
@@ -1486,7 +1494,8 @@ rapide à chaque fois.
 ### Valider depuis l'iPhone
 
 Un CAPTCHA, un « c'est bien vous ? » sur ton téléphone, une autorisation macOS : un geste que toi seul peux faire
-(un lien de confirmation reçu par mail, il l'ouvre lui-même). Il s'arrête, te le dit à voix haute (outil `attendre_validation`), et reprend quand tu réponds
+(un lien de confirmation reçu par mail, il l'ouvre lui-même). D'abord il guette et reprend seul dès que c'est fait
+(`attendre_ton_geste`, plus haut) ; si rien ne bouge, il te le dit à voix haute (outil `attendre_validation`), et reprend quand tu réponds
 « c'est fait » (ou « oui », « c'est réglé », « done » ; « pas encore » = non, il ne touche plus à rien et te dit où il
 en est). **Tu n'es pas devant le Mac** (pas de réponse à voix haute, et ni clavier ni souris touchés depuis
 `JERVIS_PRESENT_S` secondes) : la même question part sur ton iPhone, dans la dernière conversation où tu lui as écrit
@@ -1512,7 +1521,17 @@ reprend tout seul, sans que tu aies à dire « c'est bon » :
   il te demande de déverrouiller et reprend dès que c'est fait (`ioreg`, sur le Mac).
 - **Mot de passe ou Touch ID** : il attend que la fenêtre de macOS se ferme. Il ne tape jamais ton mot de passe.
 - **Approbation sur ton téléphone** (« c'est bien vous ? ») : il te prévient avec le nom du site (vérifié, en lettres
-  simples), attend `JERVIS_ATTENTE_TELEPHONE_S` secondes et regarde de nouveau la page.
+  simples) et guette la page dans ton Chrome (ci-dessous) ; sans Chrome, il attend `JERVIS_ATTENTE_TELEPHONE_S`
+  secondes et regarde de nouveau.
+- **Un CAPTCHA, ton mot de passe sur un site, un autre geste sur une page de ton Chrome** (gestes `captcha`,
+  `connexion`, `page`) : tu le fais, **il guette et reprend tout seul**. Le code du Mac regarde ton Chrome sans rien
+  y toucher ni le passer devant : l'adresse et le titre des onglets du site (AppleScript), et la page devant, lue
+  comme VoiceOver la lit (Accessibilité). Il reprend dès que l'onglet change d'adresse ou de titre (une ancre ou un
+  compteur « (3) » ne comptent pas), qu'il se ferme, que la case « Je ne suis pas un robot » est cochée ou que le
+  CAPTCHA a disparu, ou que le champ du mot de passe s'en va. Il ne résout jamais un CAPTCHA et ne tape jamais ton
+  mot de passe ; rien de la page ne remonte à Claude, que la raison (« Le CAPTCHA est passé »). Au bout de
+  `JERVIS_ATTENTE_MAX_S` sans rien qui bouge, il regarde la page et te demande (`attendre_validation`). Rien à
+  allumer dans Chrome (pas besoin de « JavaScript depuis les événements Apple »).
 - **Autorisation macOS** (disque, accessibilité, écran, clavier) : Réglages s'ouvre à la bonne page, et il reprend
   quand l'interrupteur « Jervis » est allumé (pour l'écran, macOS demande souvent de le relancer).
 - **Appeler quand tu n'es pas devant le Mac** (ta demande vient de ton iPhone, ou le Mac est verrouillé ou sans
@@ -2018,7 +2037,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_PRESSE_PAPIERS_S` | 90 | au bout de combien de secondes un mot de passe qu'il a collé quitte le presse-papiers |
 | `JERVIS_MOT_DE_PASSE_LONGUEUR` | 20 | la longueur des mots de passe qu'il crée (de 12 à 64 ; il s'adapte si un site impose moins) |
 | `JERVIS_CODE_SMS_MINUTES` | 10 | jusqu'où il remonte dans tes SMS pour trouver un code de vérification |
-| `JERVIS_COLLER_SEUL` | oui | `non` = plus de `coller_code_recu` ni de `coller_cle_api` (le Mac qui colle un code SMS ou une clé sans que Claude les voie) |
+| `JERVIS_COLLER_SEUL` | oui | `non` = plus de `coller_code_recu`, `garder_code_mail` ni `coller_cle_api` (le Mac qui colle un code SMS ou de mail, ou une clé, sans que Claude les voie) |
 | `JERVIS_CODES_VERS` | (vide) | les sites où un code SMS se colle sans te faire vérifier l'adresse la première fois : `github.com,resend.com` |
 | `JERVIS_CLES_VERS` | (vide) | les sites, en plus de tes apps sur le Mac (localhost, 127.0.0.1), où il peut coller une clé d'API : `supabase.com,vercel.com` |
 | `JERVIS_PAIEMENTS` | non | `oui` = il peut payer, après ton accord (montant et marchand) ; `non` = il s'arrête avant tout paiement et ses clics « Payer », « Acheter »… sont refusés. Un numéro de carte reste refusé dans ses outils dans les deux cas |
@@ -2092,10 +2111,10 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_APPELS` | oui | `non` = il n'appelle personne |
 | `JERVIS_APPEL_AUTO` | oui | il clique lui-même sur « Appeler » ; `non` = il compose, tu cliques |
 | `JERVIS_PRESENT_S` | 120 | tu es « devant le Mac » si tu as touché clavier ou souris depuis ce nombre de secondes |
-| `JERVIS_ATTENTE_MAX_S` | 300 | combien de temps `attendre_ton_geste` guette ton geste (déverrouiller, mot de passe, autorisation) |
+| `JERVIS_ATTENTE_MAX_S` | 300 | combien de temps `attendre_ton_geste` guette ton geste (déverrouiller, mot de passe, autorisation, CAPTCHA, connexion, page) |
 | `JERVIS_ATTENTE_PAS_S` | 3 | il regarde toutes les tant de secondes si c'est fait |
 | `JERVIS_ATTENTE_RAPPEL_S` | 180 | une même notification ne repart pas avant ce délai |
-| `JERVIS_ATTENTE_TELEPHONE_S` | 45 | le temps qu'il te laisse pour approuver une connexion sur ton téléphone |
+| `JERVIS_ATTENTE_TELEPHONE_S` | 45 | sans Chrome à guetter, le temps qu'il te laisse pour approuver une connexion sur ton téléphone |
 | `JERVIS_APPEL_LOIN` | oui | loin du Mac, « appelle … » t'envoie le numéro sur l'iPhone à toucher ; `non` = le Mac sonne |
 | `JERVIS_FOND_COMPTES` | oui | ses agents de fond ouvrent une copie des sessions de son navigateur (sans mots de passe) ; `non` = navigateur vide |
 | `JERVIS_NOMS` | oui | une note quand un nom entendu sonne comme un de tes contacts ; `non` = coupé |

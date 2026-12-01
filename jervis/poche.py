@@ -380,43 +380,69 @@ def vocal(n: int) -> Path | None:
 # --- L'icône de l'écran d'accueil ---------------------------------------------------------------------------------
 
 _icone: bytes | None = None
+# Sa marque : un « j » d'os sur fond d'encre, et son point, le voyant qui écoute, en orange signal. Aplats, une seule
+# couleur d'accent : ni dégradé, ni halo, ni néon. Les mesures sont en fractions du carré (assets/logo.svg aussi).
+ENCRE, OS, SIGNAL = (18, 18, 18), (243, 240, 232), (255, 91, 31)
+_TRAIT = .125                        # l'épaisseur du « j »
+_FUT_X, _FUT_HAUT = .645, .40        # le fût : son axe, son haut (coupé net)
+_CROSSE = (.50, .60, .145)           # la crosse : le centre de son arc et son rayon (au milieu du trait)
+_POINT = (.645, .255, .072)          # le point : un peu plus large que le trait, pour qu'il se lise comme un voyant
 
 
-def icone(cote: int = 180) -> bytes:
-    """Son anneau, en PNG (l'iPhone ne prend pas de SVG sur l'écran d'accueil), dessiné ici une fois pour toutes."""
+def _couverture(d: float) -> float:
+    """La part du pixel couverte, d'après sa distance au bord en pixels (négative dedans) : l'anticrénelage."""
+    return min(1.0, max(0.0, .5 - d))
+
+
+def _distance_j(u: float, v: float) -> float:
+    """La distance signée au « j » (sans son point), en fractions du carré."""
+    import math
+    demi = _TRAIT / 2
+    cx, cy, r = _CROSSE
+    fut_x, fut_y = abs(u - _FUT_X) - demi, max(_FUT_HAUT - v, v - cy - .006)  # le fût, qui mord à peine sur l'arc : pas de joint
+    fut = math.hypot(max(fut_x, 0.0), max(fut_y, 0.0)) + min(max(fut_x, fut_y), 0.0)
+    crosse = max(abs(math.hypot(u - cx, v - cy) - r) - demi, cy - v)       # le demi-anneau du bas, coupé net
+    return min(fut, crosse)
+
+
+def icone(cote: int = 180, mac: bool = False) -> bytes:
+    """Sa marque en PNG (l'iPhone ne prend pas de SVG sur l'écran d'accueil), dessinée ici sans aucune bibliothèque.
+    Pour l'iPhone, le carré plein (iOS l'arrondit lui-même) ; `mac` : la tuile arrondie de macOS, avec sa marge."""
     global _icone
-    if _icone is not None and cote == 180:
+    if _icone is not None and cote == 180 and not mac:
         return _icone
     import math
     import struct
     import zlib
-    nuit, trait, cyan, glace, braise = (5, 17, 32), (44, 127, 201), (111, 224, 255), (227, 246, 255), (255, 178, 91)
-
-    def melange(fond: tuple, teinte: tuple, part: float) -> tuple:
-        part = max(0.0, min(1.0, part))
-        return tuple(f + (t - f) * part for f, t in zip(fond, teinte))
-
-    m, brut = (cote - 1) / 2, bytearray()
+    corps = cote * 824 / 1024 if mac else float(cote)    # la grille des icônes de macOS : 824 sur 1024
+    marge, rayon = (cote - corps) / 2, (corps * .225 if mac else 0.0)
+    pu, pv, pr = _POINT
+    brut = bytearray()
     for y in range(cote):
         brut.append(0)  # pas de filtre PNG sur la ligne
+        v = (y + .5 - marge) / corps
         for x in range(cote):
-            d = math.hypot(x - m, y - m) / cote                        # 0 au centre, 0,5 au bord
-            angle = (math.atan2(y - m, x - m) + math.pi / 2) % (2 * math.pi)
-            px = melange(nuit, (10, 35, 64), 1 - d * 2.2)              # le fond s'éclaire vers le centre
-            px = melange(px, cyan, .35 * max(0.0, 1 - abs(d - .29) / .07))       # le halo de l'anneau
-            px = melange(px, trait, max(0.0, 1 - abs(d - .41) * cote / 1.2) * .9)  # le cadran
-            if int(angle / (2 * math.pi) * 60) % 5 == 0:
-                px = melange(px, cyan, max(0.0, 1 - abs(d - .385) * cote / 4.5) * .7)  # ses traits des 5 minutes
-            if (angle % (2 * math.pi / 3)) < 1.5:                      # les trois arcs
-                px = melange(px, cyan, max(0.0, 1 - abs(d - .29) * cote / 2.2))
-            px = melange(px, glace, max(0.0, 1 - abs(d - .21) * cote / 1.1) * .45)
-            px = melange(px, braise, max(0.0, 1 - (d - .055) * cote / 1.3))    # le cœur, braise
-            brut.extend(int(c + .5) for c in px)
+            u = (x + .5 - marge) / corps
+            if mac:   # la tuile : un carré aux coins arrondis, en pixels
+                qx, qy = abs(u - .5) * corps - (corps / 2 - rayon), abs(v - .5) * corps - (corps / 2 - rayon)
+                tuile = _couverture(math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - rayon)
+                if tuile == 0:
+                    brut.extend((0, 0, 0, 0))
+                    continue
+            else:
+                tuile = 1.0
+            px = ENCRE
+            if .2 < u < .8 and .15 < v < .85:   # le « j » et son point ne sortent pas de là
+                if (j := _couverture(_distance_j(u, v) * corps)) > 0:
+                    px = tuple(e + (o - e) * j for e, o in zip(px, OS))
+                if (point := _couverture((math.hypot(u - pu, v - pv) - pr) * corps)) > 0:
+                    px = tuple(e + (o - e) * point for e, o in zip(px, SIGNAL))
+            brut.extend((*(int(c + .5) for c in px), int(255 * tuile + .5)))
 
     def bloc(genre: bytes, donnees: bytes) -> bytes:
         return struct.pack(">I", len(donnees)) + genre + donnees + struct.pack(">I", zlib.crc32(genre + donnees))
-    png = (b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", cote, cote, 8, 2, 0, 0, 0))
+    png = (b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", cote, cote, 8, 6, 0, 0, 0))
            + bloc(b"IDAT", zlib.compress(bytes(brut), 9)) + bloc(b"IEND", b""))
-    if cote == 180:
+    if cote == 180 and not mac:
         _icone = png
     return png

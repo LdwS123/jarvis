@@ -156,6 +156,8 @@ verifier("ton oui donné : il regarde de nouveau la page et reprend", "reprends 
 async def sans_notification(*_a, **_k):
     return 0, ""
 comptes._lancer = sans_notification  # pas de vraie notification sur ton Mac
+from jervis import attente  # noqa: E402
+attente.LANCER, attente.AU_LOIN = sans_notification, None
 r = asyncio.run(comptes.signaler_captcha.handler({"site": "exemple.fr"}))
 verifier("signaler_captcha l'envoie vers attendre_validation, geste et site donnés",
          "attendre_validation avec geste = « captcha » et site = « exemple.fr »" in texte(r), True)

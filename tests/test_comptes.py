@@ -493,6 +493,80 @@ for page in ("https://google.xyz/signin", "https://google.com.piege.io/signin"):
     comptes.approuver_pour_codes(comptes.hote(page))   # même approuvé à tort : le code lié n'y va pas
     r = coller_code()
     verifier(f"code lié à l'adresse : jamais sur {comptes.hote(page)}", (COLLES, "246810" in texte(r)), ([], False))
+
+# Un code reçu par mail : le Mac le lit dans Gmail (le mail ouvert), le garde, et ne le colle que sur le site qui l'a
+# envoyé. Claude ne le voit jamais.
+from jervis import ax  # noqa: E402
+vraie_page = ax.page_devant
+GMAIL = "https://mail.google.com/mail/u/0/#search/from%3Aresend.com/FMfcgzQXJWDkzbHjWmtwSnBqfPhKQrnD"
+MAIL = [("AXLink", "", "Boîte de réception 12", None), ("AXLink", "", "Carte cadeau -20 €", None),   # la barre de Gmail
+        ("AXHeading", "", "Confirm your Resend account", None), ("AXStaticText", "", "Resend", None),
+        ("AXStaticText", "", "<noreply@resend.com>", None), ("AXStaticText", "", "Your verification code is:", None),
+        ("AXStaticText", "", "730 914", None), ("AXStaticText", "", "730914", None),
+        ("AXStaticText", "", "This code expires in 10 minutes.", None)]
+PAGE = [MAIL]
+ax.page_devant = lambda *a, **k: PAGE[0]
+
+
+def garder(site="resend.com") -> dict:
+    return asyncio.run(comptes.garder_code_mail.handler({"site": site}))
+
+
+textes = [e[2] for e in MAIL]
+verifier("code du mail : seul sur sa ligne, sous « verification code »", comptes.code_du_mail(textes, "resend.com"),
+         ("730914", ""))
+verifier("code du mail : dans la phrase (« Votre code : 1234 »)",
+         comptes.code_du_mail(["support@mail.notion.so", "Votre code de connexion : 4821"], "notion.so")[0], "4821")
+verifier("code du mail : un autre expéditeur → rien",
+         comptes.code_du_mail(["<noreply@resend.com.piege.io>", "Your code", "730914"], "resend.com")[0], None)
+verifier("code du mail : de la banque → jamais",
+         comptes.code_du_mail(["<alertes@resend.com>", "Code pour valider votre paiement de 49,90 €", "112233"],
+                              "resend.com"), (None, "ce mail parle d'argent (banque, carte, paiement) : son code n'est "
+                                                    "jamais pris"))
+verifier("code du mail : un fil → le dernier message",
+         comptes.code_du_mail(["<noreply@resend.com>", "Your code", "111111", "<noreply@resend.com>", "Your code",
+                               "222222"], "resend.com")[0], "222222")
+verifier("code du mail : sans mot « code » autour, un nombre ne suffit pas",
+         comptes.code_du_mail(["<news@resend.com>", "Nos 2024 nouveautés", "120000"], "resend.com")[0], None)
+ONGLET[0] = GMAIL
+r = garder()
+verifier("garder un code de mail : gardé, et Claude ne le voit pas",
+         (r.get("is_error", False), "730914" in texte(r), "730 914" in texte(r), "coller_code_recu" in texte(r)),
+         (False, False, False, True))
+ONGLET[0] = "https://app.resend.com/verify"
+r = coller_code()
+verifier("… collé sur la page du site qui l'a envoyé (un sous-domaine), sans question",
+         (COLLES, "730914" in texte(r), "Code du mail de resend.com collé" in texte(r)),
+         ([("730914", "https://app.resend.com/verify")], False, True))
+verifier("… une seule fois", comptes._CODES_MAIL, {})
+ONGLET[0] = GMAIL
+garder()
+ONGLET[0] = "https://resend.xyz/verify"
+r = coller_code()
+verifier("… jamais sur un sosie", any(c[0] == "730914" for c in COLLES), False)
+comptes._CODES_MAIL["resend.com"] = ("730914", time.monotonic() - comptes.CODE_MAIL_S - 1)
+ONGLET[0] = "https://resend.com/verify"
+r = coller_code()
+verifier("… ni après dix minutes", (any(c[0] == "730914" for c in COLLES), comptes._CODES_MAIL), (False, {}))
+for onglet, quoi in (("https://mail.google.com/mail/u/0/#inbox", "la boîte, pas un mail ouvert"),
+                     ("https://mail.google.com.piege.io/mail/u/0/#inbox/FMfcgzQXJWDkzbHjWmtwSnBqfPhKQrnD", "un sosie"),
+                     (None, "Chrome fermé")):
+    ONGLET[0] = onglet
+    verifier(f"garder un code de mail : {quoi} → refusé", (garder().get("is_error"), comptes._CODES_MAIL), (True, {}))
+ONGLET[0] = GMAIL
+for site in ("moi@resend.com", "xn--rsend-bva.com", ""):
+    verifier(f"garder un code de mail : site douteux ({site!r})", garder(site).get("is_error"), True)
+verifier("garder un code de mail : l'expéditeur n'est pas ce site → refusé, il dit pourquoi",
+         (garder("github.com").get("is_error"), "pas envoyé par github.com" in texte(garder("github.com"))), (True, True))
+PAGE[0] = None
+verifier("garder un code de mail : la page illisible → l'autorisation Accessibilité",
+         "Accessibilité" in texte(garder()), True)
+ax.page_devant = vraie_page
+for mode in ("autonome", "confiance", "essentielles", "toutes"):
+    verifier(f"{mode} : garder le code d'un mail, seul", politique("mcp__jervis__garder_code_mail", {"site": "resend.com"},
+                                                                  mode=mode), Decision.OUI)
+verifier("garder le code d'un mail : « gardé » n'est pas un texte du dehors", lit_dehors("mcp__jervis__garder_code_mail"),
+         False)
 ONGLET[0] = "https://resend.com/verify"
 comptes.onglet_devant, comptes.coller, comptes.CHAT_DB = vrais_coller
 
@@ -602,6 +676,8 @@ verifier("consignes : plus de « jamais de mot de passe » qui bloquerait l'insc
          "Tu ne tapes jamais\nde mot de passe" in c, False)
 verifier("consignes : un code SMS et une clé, collés par le Mac", ("coller_code_recu" in c, "coller_cle_api" in c,
                                                                        "tu ne le vois pas" in c), (True, True, True))
+verifier("consignes : un code par mail → garder_code_mail, jamais recopié par lui",
+         ("garder_code_mail" in c, "ne lui demande jamais de le recopier" in c), (True, True))
 verifier("consignes : aucun repère oublié", "{comptes}" in c or "{fiche}" in c, False)
 verifier("outils : les quatre sont à lui", {"creer_mot_de_passe", "copier_mot_de_passe", "lister_comptes",
                                             "chercher_code_recu", "coller_code_recu", "coller_cle_api"}

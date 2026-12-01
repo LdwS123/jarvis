@@ -25,10 +25,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -target "$(uname -m)-apple-macos13.0" -framework AppKit -framework WebKit \
   -o "$APP/Contents/MacOS/Steve" outils/steve_app.swift
 
-# Son icône : l'anneau du tableau de bord, à toutes les tailles que macOS demande.
+# Son icône : sa marque (le « j » et son voyant) sur la tuile arrondie de macOS, à toutes les tailles qu'il demande.
 ICONES="$TRAVAIL/AppIcon.iconset"
 mkdir -p "$ICONES"
-.venv/bin/python -c 'import sys; from jervis import poche; open(sys.argv[1], "wb").write(poche.icone(1024))' "$TRAVAIL/icone.png"
+.venv/bin/python -c 'import sys; from jervis import poche; open(sys.argv[1], "wb").write(poche.icone(1024, mac=True))' "$TRAVAIL/icone.png"
 for cote in 16 32 128 256 512; do
   sips -z $cote $cote "$TRAVAIL/icone.png" --out "$ICONES/icon_${cote}x${cote}.png" >/dev/null
   sips -z $((cote * 2)) $((cote * 2)) "$TRAVAIL/icone.png" --out "$ICONES/icon_${cote}x${cote}@2x.png" >/dev/null

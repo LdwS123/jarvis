@@ -127,11 +127,23 @@ config.PAIEMENTS = False
 
 # --- Les CAPTCHA -----------------------------------------------------------------------------------------------
 J = "mcp__jervis__"
+from jervis import attente  # noqa: E402
+notifs: list[tuple] = []
+
+
+async def fausse_notif(*cmd, delai=5):
+    notifs.append(cmd)
+    return 0, b""
+attente.LANCER, attente.AU_LOIN = fausse_notif, None
+attente._DERNIER.clear()
 r = asyncio.run(comptes.signaler_captcha.handler({"site": "https://www.Reddit.com/register"}))
-verifier("captcha : il te prévient par une notification, avec le site", (lances[-1][0], "reddit.com" in lances[-1][-1]),
+verifier("captcha : il te prévient par une notification, avec le site", (notifs[-1][0], "reddit.com" in notifs[-1][-1]),
          ("osascript", True))
-verifier("captcha : puis il s'arrête et attend ton « c'est bon »", ("Arrête-toi" in texte(r), "c'est bon" in texte(r)),
-         (True, True))
+verifier("captcha : puis il s'arrête, et le Mac guette la page (pas besoin de « c'est bon »)",
+         ("Arrête-toi" in texte(r), "attendre_ton_geste avec geste = « captcha » et site = « reddit.com »" in texte(r),
+          "sans attendre qu'il dise « c'est bon »" in texte(r)), (True, True, True))
+r = asyncio.run(comptes.signaler_captcha.handler({"site": "reddit.com"}))
+verifier("captcha : jamais deux notifications pour le même", (len(notifs), "déjà prévenu" in texte(r)), (1, True))
 verifier("captcha : seul, sans question", politique(J + "signaler_captcha", {"site": "reddit.com"}), Decision.OUI)
 verifier("captcha : même pendant un collage de mot de passe", lit_le_presse_papiers(J + "signaler_captcha", {}), False)
 verifier("captcha : il ne lui rend que son propre texte", lit_dehors(J + "signaler_captcha"), False)
@@ -212,9 +224,9 @@ verifier("consigne : faire connaître → règles du site, il dit qu'il est le c
          ("lister_publications" in c, "règles" in c, "créateur" in c, "Publie sans demander" in c),
          (True, True, True, True))
 verifier("consigne : pas de liens semés pour le référencement", "liens semés" in c, True)
-verifier("consigne : le code reçu : par SMS le Mac le colle, par mail il le tape, sur le site qui l'a envoyé, "
+verifier("consigne : le code reçu : par SMS ou par mail, le Mac le colle, sur le site qui l'a envoyé, "
          "jamais pour la banque",
-         ("coller_code_recu : le Mac le colle lui-même" in c and "tape-le toi-même" in c, "site qui l'a\n     envoyé" in c, "Jamais un code\n     de sa banque" in c),
+         ("coller_code_recu : le Mac le colle lui-même" in c and "garder_code_mail" in c, "le site qui l'a envoyé" in c, "Jamais un code\n     de sa banque" in c),
          (True, True, True))
 verifier("consigne : une clé d'API d'un de ses sites à l'autre, par le presse-papiers, jamais recopiée",
          ("clique « Copier » à côté de la clé" in c, "jamais lettre à lettre" in c), (True, True))

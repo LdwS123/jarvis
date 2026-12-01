@@ -403,7 +403,7 @@ ECRIT_PAR_STEVE = ("noter_lecon", "noter_mot", "noter_savoir_faire", "noter_alte
                    "ranger_secret", "oublier_secret")  # son coffre : rangé ou vidé quand tu le lui dis, à lui
 # Ce qui colle un code ou une clé dans TON Chrome (comptes.py, apis.py) : Steve seulement, quand tu lui parles. Un
 # agent de fond a son propre navigateur ; il passerait ton Chrome devant et collerait dans le champ où tu tapes.
-COLLE_PAR_STEVE = ("coller_code_recu", "coller_cle_api")
+COLLE_PAR_STEVE = ("coller_code_recu", "coller_cle_api", "garder_code_mail")
 
 
 def outil_de_lecture(outil: str) -> bool:

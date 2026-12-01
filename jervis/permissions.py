@@ -953,7 +953,7 @@ def motif_interdit(outil: str, entree: dict[str, Any]) -> str:
 GESTES_PENDANT_COLLAGE = {"browser_click", "browser_press_key", "browser_type", "browser_hover", "browser_wait_for",
                           "click", "type", "press", "hotkey", "scroll", "form_input",
                           "creer_mot_de_passe", "copier_mot_de_passe", "copier_secret", "demander_accord",
-                          "signaler_captcha", "coller_code_recu", "coller_cle_api",
+                          "signaler_captcha", "coller_code_recu", "garder_code_mail", "coller_cle_api",
                           "attendre_validation"}
 GESTES_CHROME = {"left_click", "double_click", "triple_click", "key", "type", "scroll", "wait", "hover"}
 _COLLER = re.compile(r"\b(meta|cmd|command|control|ctrl)\s*\+\s*v\b", re.IGNORECASE)
@@ -1091,8 +1091,9 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        # Une clé d'API rangée dans le Trousseau, ou mise dans un projet : il ne lit que « c'est
                        # rangé » ou « c'est fait » (apis.py).
                        r"ranger_cle_api|mettre_cle_dans_projet|"
-                       # Un code ou une clé collé par le Mac : il ne lit que « collé » ou pourquoi pas (comptes.py).
-                       r"coller_code_recu|coller_cle_api|"
+                       # Un code ou une clé collé par le Mac : il ne lit que « collé » ou pourquoi pas (comptes.py),
+                       # et le code d'un mail, gardé sans qu'il le voie : « gardé » ou pourquoi pas.
+                       r"coller_code_recu|coller_cle_api|garder_code_mail|"
                        # Son coffre : « c'est rangé », et ses noms, genres, indices et sites (coffre.py).
                        r"ranger_secret|demander_secret|lister_secrets|copier_secret|oublier_secret|"
                        # Le compte rendu et le bureau : ils ne rendent que « c'est fait » (reunion.py, bureau.py).

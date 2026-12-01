@@ -41,6 +41,8 @@ TMP = Path(tempfile.mkdtemp())
 
 # --- Le faux Mac -------------------------------------------------------------------------------------------
 mac = {"verrouille": False, "inactif_s": 5.0, "fenetres": set(), "manquantes": set()}
+# Son Chrome : {id: (devant ?, adresse, titre)} ; None = Chrome ne répond pas. Et ce que montre la page devant.
+chrome: dict = {"onglets": None, "page": []}
 lances: list[tuple] = []
 iphone: list[str] = []
 attentes: list[float] = []
@@ -55,6 +57,11 @@ async def faux_lancer(*cmd, delai=5):
         return 0, f'  | "HIDIdleTime" = {int(mac["inactif_s"] * 1e9)}\n'.encode()
     if cmd[0] == "/usr/bin/pgrep":
         return (0 if cmd[-1] in mac["fenetres"] else 1), b""
+    if cmd[:3] == ("osascript", "-e", attente._ONGLETS):
+        if chrome["onglets"] is None:
+            return 1, b""
+        return 0, "".join(f"{i}\t{'D' if d else '-'}\t{u}\t{t}\n"
+                          for i, (d, u, t) in chrome["onglets"].items()).encode()
     return 0, b""
 
 
@@ -73,6 +80,7 @@ attentes_actions: list = []
 attente.LANCER = faux_lancer
 attente.ATTENDRE = faux_attendre
 attente.AU_LOIN = faux_iphone
+attente.LIRE_PAGE = lambda: list(chrome["page"])
 outils.autorisations_manquantes = lambda: set(mac["manquantes"])
 config.ATTENTE_MAX_S, config.ATTENTE_PAS_S, config.ATTENTE_RAPPEL_S, config.PRESENT_S = 30, 3, 180, 120
 
@@ -85,6 +93,7 @@ def remise() -> None:
     lances.clear(), iphone.clear(), attentes.clear(), attentes_actions.clear()
     attente._DERNIER.clear()
     attente._DEMANDE.update(origine="", quand=-1e9)
+    chrome.update(onglets=None, page=[])
 
 
 # --- Ce que le Mac dit de lui ------------------------------------------------------------------------------
@@ -179,8 +188,92 @@ remise()
 r = texte(geste(geste="telephone", site="https://accounts.google.com/signin"))
 verifier("telephone : le site, en lettres simples", any("accounts.google.com te demande" in " ".join(c) for c in lances),
          True)
-verifier("telephone : il attend puis regarde la page", (attentes, "regarde de nouveau la page" in r),
+verifier("telephone : pas de Chrome → il attend puis regarde la page", (attentes, "regarde de nouveau la page" in r),
          ([config.ATTENTE_TELEPHONE_S], True))
+
+# --- Une page de son Chrome : il guette et reprend seul -----------------------------------------------------
+CASE = ("AXCheckBox", "", "Je ne suis pas un robot", 0)
+verifier("etat_page : un CAPTCHA à cocher", attente.etat_page([("AXStaticText", "", "Connexion", None), CASE]),
+         {"captcha": True, "passe": False, "mot_de_passe": False})
+verifier("etat_page : la case cochée → passé", attente.etat_page([CASE[:3] + (1,)])["passe"], True)
+verifier("etat_page : « You are verified » → passé",
+         attente.etat_page([("AXStaticText", "", "hCaptcha", None), ("AXStaticText", "", "You are verified", None)]),
+         {"captcha": True, "passe": True, "mot_de_passe": False})
+verifier("etat_page : « Success! » sans CAPTCHA ne dit rien", attente.etat_page([("AXStaticText", "", "Success!", None)]),
+         {"captcha": False, "passe": False, "mot_de_passe": False})
+verifier("etat_page : Cloudflare", attente.etat_page([("AXHeading", "", "Vérifiez que vous êtes humain", None)])["captcha"],
+         True)
+verifier("etat_page : le champ du mot de passe",
+         attente.etat_page([("AXTextField", "AXSecureTextField", "", None)])["mot_de_passe"], True)
+verifier("etat_page : rien lu", attente.etat_page(None), {"captcha": False, "passe": False, "mot_de_passe": False})
+
+remise()
+chrome["onglets"] = {"7": (True, "https://www.reddit.com/register", "Reddit"),
+                     "8": (False, "https://mail.google.com/", "(3) Boîte de réception")}
+chrome["page"] = [CASE]
+attentes_actions.extend([lambda: chrome.update(page=[CASE[:3] + (1,)])])
+r = texte(geste(geste="captcha", site="reddit.com"))
+verifier("captcha : il le prévient avec le site", any("Un CAPTCHA t'attend sur reddit.com" in " ".join(c) for c in lances),
+         True)
+verifier("captcha : coché → il reprend seul, sans « c'est bon »", ("Le CAPTCHA est passé" in r, "sans lui demander" in r,
+                                                               len(attentes)), (True, True, 1))
+remise()
+chrome["onglets"] = {"7": (True, "https://www.reddit.com/register", "Reddit")}
+chrome["page"] = [CASE]
+attentes_actions.extend([lambda: None, lambda: chrome.update(page=[("AXStaticText", "", "Choisis ton pseudo", None)])])
+r = texte(geste(geste="captcha", site="reddit.com"))
+verifier("captcha : vu puis parti → il reprend", ("Le CAPTCHA est parti" in r, len(attentes)), (True, 2))
+remise()
+chrome["onglets"] = {"7": (True, "https://www.reddit.com/register", "Reddit")}
+attentes_actions.extend([lambda: chrome["onglets"].update({"7": (True, "https://www.reddit.com/", "(2) Reddit")})])
+r = texte(geste(geste="captcha", site="reddit.com"))
+verifier("captcha : la page passe à la suite → il reprend", "La page est passée à la suite" in r, True)
+remise()
+chrome["onglets"] = {"7": (True, "https://www.reddit.com/register", "Reddit")}
+attentes_actions.extend([lambda: chrome["onglets"].update({"7": (True, "https://www.reddit.com/register#x",
+                                                                 "(4) Reddit")})])
+r = texte(geste(geste="captcha", site="reddit.com"))
+verifier("captcha : une ancre ou un compteur ne comptent pas", ("Rien n'a bougé" in r, "Ne contourne rien" in r,
+                                                                "attendre_validation" in r), (True, True, True))
+remise()
+chrome["onglets"] = {"7": (True, "https://www.reddit.com/register", "Reddit")}
+chrome["page"] = []   # pas de CAPTCHA vu : une page vide ne veut pas dire « passé »
+r = texte(geste(geste="captcha", site="reddit.com"))
+verifier("captcha : jamais vu → il ne croit pas que c'est passé", "Rien n'a bougé" in r, True)
+remise()
+chrome["onglets"] = {"7": (True, "https://accounts.google.com/v3/signin", "Connexion"),
+                     "9": (False, "https://www.youtube.com/", "YouTube")}
+chrome["page"] = [("AXTextField", "AXSecureTextField", "Saisissez votre mot de passe", None)]
+attentes_actions.extend([lambda: chrome.update(page=[("AXStaticText", "", "Bienvenue", None)])])
+r = texte(geste(geste="connexion", site="google.com"))
+verifier("connexion : le sous-domaine suivi, le champ parti → il reprend",
+         ("Le champ du mot de passe est parti" in r, any("google.com te demande ton mot de passe" in " ".join(c)
+                                                         for c in lances)), (True, True))
+remise()
+chrome["onglets"] = {"7": (False, "https://accounts.google.com/v3/signin", "Connexion"),
+                     "9": (True, "https://www.youtube.com/", "YouTube")}
+chrome["page"] = []   # il est sur un autre onglet : la page de devant ne dit rien du site
+r = texte(geste(geste="connexion", site="google.com"))
+verifier("connexion : un autre onglet devant ne compte pas", "Rien n'a bougé" in r, True)
+remise()
+chrome["onglets"] = {"7": (True, "https://www.linkedin.com/checkpoint", "Vérification")}
+attentes_actions.extend([lambda: chrome["onglets"].pop("7")])
+r = texte(geste(geste="page", site="linkedin.com"))
+verifier("page : l'onglet fermé → il reprend", "L'onglet s'est fermé" in r, True)
+remise()
+chrome["onglets"] = {"7": (True, "https://www.linkedin.com/checkpoint", "Vérification")}
+r = texte(geste(geste="page", site="linkedin.com"))
+verifier("page : rien ne bouge → il le lui dit, sans attendre_validation", ("dis-lui" in r, "attendre_validation" in r),
+         (True, False))
+remise()
+chrome["onglets"] = {"3": (True, "https://www.notion.so/", "Notion")}   # le site n'est pas ouvert : l'onglet devant
+attentes_actions.extend([lambda: chrome["onglets"].update({"3": (True, "https://www.notion.so/x", "Notion")})])
+r = texte(geste(geste="telephone", site="exemple.fr"))
+verifier("telephone : le site absent → l'onglet de devant", "La page est passée à la suite" in r, True)
+verifier("captcha : refusé sans site", geste(geste="captcha", site="").get("is_error"), True)
+verifier("consigne : il reprend seul dans Chrome", ("attendre_ton_geste « captcha »" in attente.CONSIGNE,
+                                                    "ne lui demande pas de te dire « c'est" in attente.CONSIGNE),
+         (True, True))
 for mauvais in ("moi@gmail.com", "xn--pple-43d.com", "pas un site", ""):
     verifier(f"telephone : refusé ({mauvais!r})", geste(geste="telephone", site=mauvais).get("is_error"), True)
 verifier("geste inconnu", geste(geste="payer").get("is_error"), True)

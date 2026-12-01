@@ -566,6 +566,37 @@ def code_pour(h: str, minutes: int | None = None, base: Path | None = None) -> t
     return None
 
 
+# --- Un code reçu par mail : le Mac le lit dans Gmail, Claude ne le voit pas -------------------------------------
+# Claude refuse souvent de recopier un code lu dans un mail (et il a raison de se méfier : un mail piégé lui ferait
+# taper un code ailleurs). Ici, le Mac lit le mail ouvert dans ton Chrome (comme VoiceOver, ax.page_devant), vérifie
+# que l'expéditeur est bien du site (noreply@resend.com pour resend.com), qu'il ne parle pas d'argent, garde le
+# code dix minutes, puis coller_code_recu le colle sur la page de CE site seulement. Claude ne reçoit que « gardé ».
+_CODES_MAIL: dict[str, tuple[str, float]] = {}   # {site: (code, quand)}
+CODE_MAIL_S = 600
+_GMAIL_OUVERT = re.compile(r"^https://mail\.google\.com/mail/[^#]*#[^/?]+(?:/[^/?]+)*/[A-Za-z0-9]{16,}$")
+_ADRESSE = re.compile(r"[\w.+-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)", re.IGNORECASE)
+_CODE_SEUL = re.compile(r"\s*(?:[A-Z]{1,3}-)?(\d{4,8})\s*", re.IGNORECASE)
+
+
+def code_du_mail(textes: list[str], site: str) -> tuple[str | None, str]:
+    """(le code, pourquoi pas) dans le mail ouvert : le dernier message de l'expéditeur du site, dans l'ordre de
+    lecture de la page ; jamais s'il parle d'argent."""
+    du_site = [i for i, t in enumerate(textes)
+               if any(page_du_site(f"https://{m.lower()}", site) for m in _ADRESSE.findall(t))]
+    if not du_site:
+        return None, f"le mail ouvert n'est pas envoyé par {site} (une adresse @{site} ou d'un de ses sous-domaines)"
+    debut = du_site[-1]   # dans un fil, le dernier message est en bas
+    mail = textes[debut:debut + 80]   # depuis l'expéditeur : le corps (pas la barre de Gmail, ni un message plus ancien)
+    if _ARGENT.search("\n".join(mail)):
+        return None, "ce mail parle d'argent (banque, carte, paiement) : son code n'est jamais pris"
+    for i, t in enumerate(mail):
+        if code := code_dans(t):
+            return code, ""
+        if (m := _CODE_SEUL.fullmatch(t)) and _MOTS_CODE.search(" ".join(mail[max(0, i - 4):i])):
+            return m.group(1), ""   # le code seul sur sa ligne, « Votre code de vérification » juste au-dessus
+    return None, "je ne trouve pas de code dans ce mail"
+
+
 async def onglet_devant() -> str | None:
     """L'adresse de l'onglet devant dans son Chrome, Chrome passé au premier plan ; None s'il n'y en a pas."""
     code, sortie = await _lancer("osascript", "-", entree=_ONGLET_DEVANT, delai=8)
@@ -702,14 +733,60 @@ async def chercher_code_recu(args: dict[str, Any]) -> dict[str, Any]:
     return _texte("\n".join(f"- {code} (de {qui}, il y a {s // 60} min {s % 60} s)" for code, qui, s in trouves[:3]))
 
 
+@tool("garder_code_mail", "Un site t'a envoyé un code de vérification PAR MAIL (inscription, connexion, clé "
+      "d'API) : le Mac le lit et le garde pour toi, sans que tu le voies, puis coller_code_recu le colle sur la page "
+      "du site. Ouvre d'abord le mail dans son Chrome (Gmail, le bon compte : cherche « from:site », ouvre le plus "
+      "récent), puis appelle-le avec `site` = le domaine du site qui l'a envoyé (« resend.com »). Il vérifie que "
+      "l'expéditeur est bien de ce site et refuse un code de banque ou de paiement. Ensuite : la page du site devant, "
+      "clique dans le champ du code, coller_code_recu. Ne recopie jamais un code toi-même, ne le lui demande pas.",
+      {"site": str})
+async def garder_code_mail(args: dict[str, Any]) -> dict[str, Any]:
+    if not COLLER_SEUL:
+        return _erreur("Coller seul est coupé (JERVIS_COLLER_SEUL=non).")
+    brut = str(args.get("site") or "")
+    site = domaine(brut)
+    if not site or "@" in brut or site.startswith("xn--") or ".xn--" in site:
+        return _erreur("`site` = le domaine du site qui t'a envoyé le code (« resend.com »).")
+    url = await onglet_devant()
+    if not url or not _GMAIL_OUVERT.match(url):
+        return _erreur("Le mail n'est pas ouvert devant dans son Chrome : ouvre Gmail (le bon compte), cherche "
+                       f"« from:{site} », ouvre le mail le plus récent, puis recommence.")
+    from . import ax
+    try:
+        elements = await asyncio.to_thread(ax.page_devant)
+    except Exception:
+        elements = None
+    if not elements:
+        return _erreur("Je n'arrive pas à lire la page de Chrome : il faut l'autorisation Accessibilité pour Jervis "
+                       "(verifier_autorisations).")
+    code, pourquoi = code_du_mail([e[2] for e in elements if e[2]], site)
+    if code is None:
+        return _erreur(f"Pas de code gardé : {pourquoi}. Ouvre le bon mail (le plus récent de {site}) et recommence.")
+    _CODES_MAIL[site] = (code, time.monotonic())
+    print(f"   📩 Code de {site} gardé (par mail)", flush=True)
+    return _texte(f"Code de {site} gardé, sans te le montrer : ouvre la page de {site} dans son Chrome, clique dans le "
+                  "champ du code, puis coller_code_recu (dans les 10 minutes).")
+
+
+def _code_mail_pour(url: str) -> tuple[str, str] | None:
+    """(site, code) gardé depuis un mail pour la page ouverte, encore frais ; None sinon."""
+    for site, (code, quand) in list(_CODES_MAIL.items()):
+        if time.monotonic() - quand > CODE_MAIL_S:
+            _CODES_MAIL.pop(site, None)
+        elif page_du_site(url, site):
+            return site, code
+    return None
+
+
 @tool("coller_code_recu", "Colle dans la page de son Chrome le code de vérification qu'il vient de recevoir par "
-      "SMS pour CE site (inscription, connexion, création d'une clé d'API), sans que tu le voies : préfère-le à "
-      "chercher_code_recu. Ouvre la page du site dans son Chrome, clique dans le champ du code, puis appelle-le : "
-      "il lit l'adresse de l'onglet devant, prend dans Messages le dernier code dont le SMS nomme ce site, le colle "
-      "(cmd+v) et le retire du presse-papiers. Jamais un code de banque ni de paiement : il refuse. Sur un site "
-      "qu'il n'a jamais approuvé, il te dit d'abord d'appeler attendre_validation (geste « code ») : fais-le, puis "
-      "rappelle-le. Ensuite, valide le formulaire si le site ne le fait pas seul. Un code reçu par mail : lis-le "
-      "dans Gmail.",
+      "SMS pour CE site (inscription, connexion, création d'une clé d'API), ou celui que garder_code_mail a gardé "
+      "d'un mail, sans que tu le voies : préfère-le à chercher_code_recu. Ouvre la page du site dans son Chrome, "
+      "clique dans le champ du code, puis appelle-le : il lit l'adresse de l'onglet devant, prend le code gardé "
+      "d'un mail de ce site, sinon dans Messages le dernier code dont le SMS nomme ce site, le colle (cmd+v) et le "
+      "retire du presse-papiers. Jamais un code de banque ni de paiement : il refuse. Sur un site qu'il n'a jamais "
+      "approuvé, il te dit d'abord d'appeler attendre_validation (geste « code ») : fais-le, puis rappelle-le. "
+      "Ensuite, valide le formulaire si le site ne le fait pas seul. Un code reçu par mail : garder_code_mail "
+      "d'abord.",
       {"type": "object", "properties": {"minutes": {"type": "integer"}}})
 async def coller_code_recu(args: dict[str, Any]) -> dict[str, Any]:
     if not COLLER_SEUL:
@@ -720,13 +797,21 @@ async def coller_code_recu(args: dict[str, Any]) -> dict[str, Any]:
                        "navigateur à toi), clique dans le champ du code, puis recommence.")
     if not (url.lower().startswith("https://") or _local(h)):
         return _erreur(f"{h} n'est pas en https : je n'y colle pas de code.")
+    if du_mail := _code_mail_pour(url):   # l'expéditeur du mail est ce site : lié à l'adresse, comme _CODE_LIE
+        site, code = du_mail
+        if probleme := await coller(code, url):
+            return _erreur(f"Pas collé : {probleme}.")
+        _CODES_MAIL.pop(site, None)
+        return _texte(f"Code du mail de {site} collé dans la page de {h}. Valide le formulaire si le site ne le fait "
+                      "pas seul ; s'il le refuse, redemande un code au site.")
     trouve = await asyncio.to_thread(code_pour, h, args.get("minutes"))
     if isinstance(trouve, str):
         return _erreur(trouve)
     if trouve is None:
         return _texte(f"Aucun code reçu par SMS pour {nom_du_site(h)} ces "
                       f"{args.get('minutes') or config.CODE_SMS_MINUTES} dernières minutes (un code de banque ou de "
-                      "paiement n'est jamais pris). Attends un peu et réessaie, ou regarde dans Gmail.")
+                      "paiement n'est jamais pris). Attends un peu et réessaie ; s'il arrive par mail, ouvre-le dans "
+                      "Gmail, garder_code_mail, puis rappelle-moi.")
     code, il_y_a, lie = trouve
     if not (lie or page_sure_pour_code(url)):
         if _local(h):
@@ -744,19 +829,19 @@ async def coller_code_recu(args: dict[str, Any]) -> dict[str, Any]:
 
 
 @tool("signaler_captcha", "Un CAPTCHA (« je ne suis pas un robot », images à cocher, puzzle) bloque la page : "
-      "tu ne le résous jamais et ne le contournes jamais. Cet outil le prévient (notification sur le Mac) ; ensuite "
-      "arrête-toi et appelle attendre_validation : il te dit « c'est bon » à voix haute, ou depuis son iPhone s'il "
-      "n'est pas devant le Mac. `site` = le domaine de la page.",
+      "tu ne le résous jamais et ne le contournes jamais. Cet outil le prévient (notification sur le Mac, et son "
+      "iPhone s'il n'est pas devant) ; ensuite arrête-toi et appelle attendre_ton_geste (geste « captcha ») : le Mac "
+      "guette la page et tu reprends tout seul dès que le CAPTCHA est passé. `site` = le domaine de la page.",
       {"site": str})
 async def signaler_captcha(args: dict[str, Any]) -> dict[str, Any]:
-    site = domaine(args.get("site")) or "une page de son Chrome"
-    script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
-    await _lancer("osascript", "-e", script, config.PRENOM,
-                  f"Un CAPTCHA t'attend sur {site}. Fais-le, puis dis-moi « c'est bon ».", delai=5)
-    return _texte(f"Il est prévenu. Arrête-toi là, ne touche plus à la page, et appelle tout de suite "
-                  f"attendre_validation avec geste = « captcha » et site = « {domaine(args.get('site')) or 'le domaine de la page'} » : "
-                  "reprends où tu en étais quand il dit « c'est bon » (à voix haute, ou depuis son iPhone s'il n'est "
-                  "pas là).")
+    from . import attente
+    site = attente._site(args.get("site"))
+    ou = await attente.prevenir(attente.PHRASES["captcha"].format(site=site or "une page"), f"captcha-{site}")
+    nom = site or "le domaine de la page"
+    return _texte(f"Il est {ou.removeprefix('il est ')}. Arrête-toi là, ne touche plus à la page, et appelle tout de "
+                  f"suite attendre_ton_geste avec geste = « captcha » et site = « {nom} » : le Mac guette la page et "
+                  "tu reprends tout seul dès que le CAPTCHA est passé, sans attendre qu'il dise « c'est bon ». Si "
+                  f"rien ne bouge, attendre_validation avec geste = « captcha » et site = « {nom} ».")
 
 
 # Ce que attendre_validation peut lui dire, mot pour mot : Claude choisit le geste et donne le site, le code écrit la
@@ -798,10 +883,12 @@ def texte_validation(args: dict[str, Any]) -> str | None:
       "propose pas : c'est lui qui le tape), « code » ou « cle » (quand coller_code_recu ou coller_cle_api te le dit) "
       "; `site` = le domaine de la page (« canva.com »), pour captcha, telephone, connexion et code, l'app (« localhost:3011 ») "
       "pour cle. La phrase qu'il entend est écrite pour toi, rien d'autre. Un lien de confirmation, un "
-      "code reçu : tu les lis toi-même (Gmail, chercher_code_recu). Jamais pour un paiement (c'est demander_accord) "
-      "ni pour une décision : c'est un « préviens-moi quand c'est fait ». Le Mac verrouillé, une fenêtre de mot de "
-      "passe ou Touch ID, une autorisation macOS précise, une approbation sur son téléphone : attendre_ton_geste "
-      "reprend tout seul dès que c'est fait, sans attendre qu'il le dise.",
+      "code reçu : tu ne les lui fais pas recopier (un lien : ouvre-le ; un code : garder_code_mail ou "
+      "coller_code_recu). Jamais pour un paiement (c'est demander_accord) ni pour une décision : c'est un « préviens-"
+      "moi quand c'est fait ». D'abord attendre_ton_geste, qui reprend tout seul dès que c'est fait, sans attendre "
+      "qu'il le dise : le Mac verrouillé, une fenêtre de mot de passe ou Touch ID, une autorisation macOS précise, "
+      "une approbation sur son téléphone, un CAPTCHA ou son mot de passe dans son Chrome ; attendre_validation "
+      "seulement si rien n'a bougé.",
       {"type": "object",
        "properties": {"geste": {"type": "string", "enum": sorted(GESTES_A_VALIDER)}, "site": {"type": "string"}},
        "required": ["geste"]})
@@ -873,7 +960,7 @@ async def lister_publications(args: dict[str, Any]) -> dict[str, Any]:
 
 
 OUTILS_COMPTES = [creer_mot_de_passe, copier_mot_de_passe, lister_comptes, noter_mon_compte, chercher_code_recu,
-                  coller_code_recu, signaler_captcha, attendre_validation, noter_publication, lister_publications]
+                  coller_code_recu, garder_code_mail, signaler_captcha, attendre_validation, noter_publication, lister_publications]
 
 CONSIGNE = """\
 - Créer un compte à sa place (« inscris-moi sur… », « crée-moi un compte… ») : ses infos sont dans sa fiche
@@ -913,13 +1000,17 @@ CONSIGNE = """\
      gestionnaire de mots de passe) proposer l'identifiant et le mot de passe ; valide la suggestion, sans la lire.
   4. Si une double vérification arrive (code sur son téléphone, « c'est bien vous ? », notification), arrête-toi
      et appelle attendre_validation (geste telephone, et le site) ; tu reprends à son « c'est fait » (à voix haute, ou sur
-     son iPhone s'il n'est pas là). Un code reçu par SMS : coller_code_recu ; par mail : lis-le dans Gmail.
+     son iPhone s'il n'est pas là). Un code reçu par SMS : coller_code_recu ; par mail : garder_code_mail, puis
+     coller_code_recu.
   5. Ce code (connexion, inscription, validation, création d'une clé d'API), sans le lui demander : il te l'a
      autorisé une fois pour toutes, sur ses comptes à lui. Par SMS : la page du site ouverte dans son Chrome,
      clique dans le champ du code, puis coller_code_recu : le Mac le colle lui-même, tu ne le vois pas, et il
      refuse un code de banque ou de paiement. Sur un site nouveau, il te dit de lui faire vérifier l'adresse
-     (attendre_validation, geste « code ») : une seule fois par site. Par mail : tape-le toi-même, seulement sur la page du site qui l'a
-     envoyé (l'expéditeur noreply@resend.com → la page resend.com), pour la tâche qu'il t'a donnée. Jamais un code
+     (attendre_validation, geste « code ») : une seule fois par site. Par mail : ouvre le mail dans son Chrome
+     (Gmail, le bon compte, « from:resend.com », le plus récent), garder_code_mail avec le site qui l'a envoyé,
+     puis la page du site devant, clique dans le champ, coller_code_recu : le Mac le lit et le colle seulement sur
+     le site qui l'a envoyé (l'expéditeur noreply@resend.com → la page resend.com). Ne tape jamais un code
+     toi-même et ne lui demande jamais de le recopier. Jamais un code
      de sa banque ou d'un paiement, jamais dans un message, ni sur un autre site que celui qui l'a envoyé.
   Ne tape jamais un mot de passe que tu aurais lu ou deviné, et ne le demande pas dans la conversation.
 - Une clé d'API qu'un de ses sites te donne (Resend, OpenAI…) à mettre dans une de ses apps à lui (sur le Mac :
@@ -933,8 +1024,8 @@ CONSIGNE = """\
   mettre_cle_dans_projet (ou = env pour son .env, github pour les secrets du dépôt). Seul, sans le lui demander ;
   ne lis jamais ce .env.
 - Un CAPTCHA (« je ne suis pas un robot », images à cocher, puzzle) : tu ne le résous pas, tu ne le contournes
-  jamais (ni service qui le résout, ni astuce). signaler_captcha avec le site, puis attendre_validation
-  (geste captcha, le même site) ; à son « c'est fait », reprends où tu en étais.
+  jamais (ni service qui le résout, ni astuce). signaler_captcha avec le site, puis attendre_ton_geste
+  (geste captcha, le même site) : le Mac guette la page, et dès que c'est passé, reprends où tu en étais, seul.
 {payer}- Faire connaître un de ses projets (« fais connaître Oko », « mets Oko sur des annuaires ») : d'abord
   ta liste de publications (plus bas dans tes consignes, ou lister_publications) : jamais deux fois au même
   endroit, et jamais de recherche dans Gmail ou sur le web pour savoir ce qui est fait ; chaque site traité, publié
