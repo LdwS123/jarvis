@@ -715,7 +715,9 @@ def texte_validation(args: dict[str, Any]) -> str | None:
       "; `site` = le domaine de la page (« canva.com »), pour captcha, telephone et code, l'app (« localhost:3011 ») "
       "pour cle. La phrase qu'il entend est écrite pour toi, rien d'autre. Un lien de confirmation, un "
       "code reçu : tu les lis toi-même (Gmail, chercher_code_recu). Jamais pour un paiement (c'est demander_accord) "
-      "ni pour une décision : c'est un « préviens-moi quand c'est fait ».",
+      "ni pour une décision : c'est un « préviens-moi quand c'est fait ». Le Mac verrouillé, une fenêtre de mot de "
+      "passe ou Touch ID, une autorisation macOS précise, une approbation sur son téléphone : attendre_ton_geste "
+      "reprend tout seul dès que c'est fait, sans attendre qu'il le dise.",
       {"type": "object",
        "properties": {"geste": {"type": "string", "enum": sorted(GESTES_A_VALIDER)}, "site": {"type": "string"}},
        "required": ["geste"]})

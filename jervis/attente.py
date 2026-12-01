@@ -1,0 +1,288 @@
+"""Ce qui n'est qu'à toi : l'écran verrouillé, ton mot de passe ou Touch ID, une demande à approuver sur ton
+téléphone, une autorisation de macOS à allumer.
+
+Steve ne fait jamais ces gestes à ta place (il ne contourne ni le verrouillage, ni Touch ID, ni une approbation),
+mais il ne reste plus bloqué en silence : attendre_ton_geste te prévient (une notification sur le Mac, et ton
+iPhone si tu n'es pas devant), regarde lui-même quand c'est fait (le Mac déverrouillé, la fenêtre du mot de passe
+fermée, l'interrupteur allumé dans Réglages) et reprend tout seul, sans que tu aies à dire « c'est bon ».
+
+La phrase qui te prévient est écrite ici, mot pour mot : Claude choisit le geste (et le site pour une approbation
+sur ton téléphone), jamais le texte. Rien de ce qu'il a lu sur une page ne passe par ce canal que tu crois.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import plistlib
+import re
+import time
+from typing import Any, Awaitable, Callable
+
+from claude_agent_sdk import tool
+
+from . import config
+
+# Remplaçables dans les tests : lancer une commande (rend le code et la sortie brute), attendre un moment.
+async def _lancer_vrai(*cmd: str, delai: float = 5) -> tuple[int, bytes]:
+    try:
+        proc = await asyncio.create_subprocess_exec(*cmd, stdin=asyncio.subprocess.DEVNULL,
+                                                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    except OSError:
+        return 1, b""
+    try:
+        sortie, _ = await asyncio.wait_for(proc.communicate(), delai)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return 1, b""
+    return proc.returncode or 0, sortie or b""
+
+LANCER: Callable[..., Awaitable[tuple[int, bytes]]] = _lancer_vrai
+ATTENDRE: Callable[[float], Awaitable[Any]] = asyncio.sleep
+# Envoyer un mot sur ton iPhone (là où tu lui as écrit en dernier) : branché par __main__ quand iMessage ou WhatsApp
+# est relié ; rend True si c'est parti.
+AU_LOIN: Callable[[str], Awaitable[bool]] | None = None
+
+VOLETS_ATTENDUS = ("disque", "accessibilite", "ecran", "clavier")   # ceux dont le Mac dit lui-même s'ils sont allumés
+_FENETRES_MOT_DE_PASSE = ("SecurityAgent", "coreautha")   # la fenêtre du mot de passe du Mac, celle de Touch ID
+_DERNIER: dict[str, float] = {}   # quand il t'a prévenu, par geste : jamais deux fois en ATTENTE_RAPPEL_S
+_LOIN = {"iMessage", "WhatsApp", "téléphone"}   # une demande venue de ton iPhone : tu n'es pas devant le Mac
+_DEMANDE = {"origine": "", "quand": -1e9}   # d'où venait ta dernière demande (brain.py), et quand
+_DEMANDE_S = 600   # elle dit encore où tu es pendant 10 min
+
+PHRASES = {
+    "deverrouiller": "Ton Mac est verrouillé et j'ai besoin de voir l'écran : déverrouille-le (Touch ID ou ton mot "
+                     "de passe), je reprends tout seul.",
+    "mot_de_passe": "Le Mac te demande ton mot de passe ou Touch ID : c'est toi qui le donnes, jamais moi. Je "
+                    "reprends dès que c'est fait.",
+    "autorisation": "Il me manque l'autorisation « {volet} » de macOS : je t'ai ouvert Réglages Système, allume "
+                    "l'interrupteur « Jervis ». Je reprends tout seul.",
+    "telephone": "{site} te demande sur ton téléphone si c'est bien toi : approuve la demande, je reprends ensuite.",
+}
+
+
+def _texte(t: str) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": t}]}
+
+
+def _erreur(t: str) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": t}], "is_error": True}
+
+
+# --- Ce que le Mac dit de lui -----------------------------------------------------------------------------
+
+def verrouille_dans(plist: bytes) -> bool | None:
+    """La racine d'ioreg (ioreg -n Root -d1 -a) dit-elle l'écran verrouillé ? None si elle ne le dit pas."""
+    try:
+        racine = plistlib.loads(plist)
+    except Exception:
+        return None
+    if not isinstance(racine, dict):
+        return None
+    if isinstance(racine.get("IOConsoleLocked"), bool):
+        return racine["IOConsoleLocked"]
+    sessions = racine.get("IOConsoleUsers")
+    if isinstance(sessions, list):
+        for s in sessions:
+            if isinstance(s, dict) and s.get("kCGSSessionOnConsoleKey"):
+                return bool(s.get("CGSSessionScreenIsLocked", False))
+    return None
+
+
+async def ecran_verrouille() -> bool:
+    """Le Mac est-il verrouillé (écran de connexion, économiseur avec mot de passe) ? Dans le doute : non."""
+    code, sortie = await LANCER("/usr/sbin/ioreg", "-n", "Root", "-d1", "-a")
+    return bool(not code and verrouille_dans(sortie))
+
+
+async def inactif_depuis() -> float | None:
+    """Depuis combien de secondes tu n'as touché ni le clavier ni la souris (None : le Mac ne le dit pas)."""
+    code, sortie = await LANCER("/usr/sbin/ioreg", "-c", "IOHIDSystem", "-d", "4")
+    m = re.search(rb'"HIDIdleTime" = (\d+)', sortie or b"")
+    return int(m.group(1)) / 1e9 if not code and m else None
+
+
+def demande_de(origine: str) -> None:
+    """Brain : d'où vient ta demande (« voix », « écrit », « iMessage », « WhatsApp », « téléphone »)."""
+    _DEMANDE.update(origine=origine, quand=time.monotonic())
+
+
+async def absent() -> bool:
+    """Tu n'es pas devant le Mac : ta dernière demande vient de ton iPhone, ou (sans demande récente à voix haute)
+    le Mac est verrouillé, ou ni clavier ni souris depuis PRESENT_S. Dans le doute : présent."""
+    if time.monotonic() - _DEMANDE["quand"] < _DEMANDE_S:
+        if _DEMANDE["origine"] in _LOIN:
+            return True
+        if _DEMANDE["origine"] == "voix":   # tu viens de lui parler : tu es là, même sans toucher au clavier
+            return False
+    if await ecran_verrouille():
+        return True
+    inactif = await inactif_depuis()
+    return inactif is not None and inactif >= config.PRESENT_S
+
+
+async def fenetre_mot_de_passe() -> bool:
+    """Une fenêtre de mot de passe du Mac ou de Touch ID est-elle ouverte ? (ces programmes ne tournent que là)"""
+    for nom in _FENETRES_MOT_DE_PASSE:
+        code, _ = await LANCER("/usr/bin/pgrep", "-x", nom)
+        if code == 0:
+            return True
+    return False
+
+
+async def _notifier(texte: str) -> None:
+    script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
+    await LANCER("osascript", "-e", script, config.PRENOM, texte[:220])
+
+
+async def prevenir(texte: str, cle: str) -> str:
+    """Te prévenir (texte écrit par le code) : une notification, et ton iPhone si tu n'es pas devant le Mac.
+    Jamais deux fois le même geste en ATTENTE_RAPPEL_S. Rend où c'est parti, pour Claude."""
+    maintenant = time.monotonic()
+    if maintenant - _DERNIER.get(cle, -1e9) < config.ATTENTE_RAPPEL_S:
+        return "il est déjà prévenu"
+    _DERNIER[cle] = maintenant
+    await _notifier(texte)
+    if AU_LOIN is not None and await absent():
+        try:
+            if await AU_LOIN(f"🔔 {texte}"):
+                return "prévenu par une notification et sur son iPhone"
+        except Exception:
+            pass
+    return "prévenu par une notification sur le Mac"
+
+
+async def _jusqu_a(condition: Callable[[], Awaitable[bool]], secondes: float) -> bool:
+    """Regarde toutes les ATTENTE_PAS_S secondes, pendant `secondes` au plus : vrai dès que c'est bon."""
+    pas = max(config.ATTENTE_PAS_S, 0.5)
+    for _ in range(max(1, int(secondes / pas))):
+        if await condition():
+            return True
+        await ATTENDRE(pas)
+    return await condition()
+
+
+def _site(brut: Any) -> str | None:
+    """Un vrai nom de domaine, en lettres simples (ni « moi@… », ni xn--), comme attendre_validation."""
+    from .comptes import domaine
+    texte = str(brut or "")
+    site = domaine(texte)
+    if not site or "@" in texte or site.startswith("xn--") or ".xn--" in site:
+        return None
+    return site
+
+
+def _minutes() -> str:
+    m = config.ATTENTE_MAX_S / 60
+    return f"{m:.0f} min" if m >= 1 else f"{config.ATTENTE_MAX_S:.0f} s"
+
+
+# --- L'outil ----------------------------------------------------------------------------------------------
+
+async def _deverrouiller() -> dict[str, Any]:
+    if not await ecran_verrouille():
+        return _texte("Le Mac n'est pas verrouillé : reprends (regarde de nouveau l'écran si besoin).")
+    ou = await prevenir(PHRASES["deverrouiller"], "deverrouiller")
+
+    async def ouvert() -> bool:
+        return not await ecran_verrouille()
+    if await _jusqu_a(ouvert, config.ATTENTE_MAX_S):
+        return _texte(f"({ou}) Il a déverrouillé le Mac : reprends où tu en étais.")
+    return _texte(f"({ou}) Toujours verrouillé après {_minutes()}. Ne réessaie pas en boucle : fais tout ce qui "
+                  "marche sans voir l'écran (ses fichiers, ses mails, ses messages, le web, ton navigateur sans "
+                  "fenêtre) et dis-lui ce qui attend son retour devant le Mac.")
+
+
+async def _mot_de_passe() -> dict[str, Any]:
+    ou = await prevenir(PHRASES["mot_de_passe"], "mot_de_passe")
+    if not await _jusqu_a(fenetre_mot_de_passe, 20):
+        return _texte(f"({ou}) Aucune fenêtre de mot de passe ni de Touch ID n'est ouverte (déjà validée, ou pas "
+                      "encore venue) : regarde où en est ce que tu faisais.")
+
+    async def fermee() -> bool:
+        return not await fenetre_mot_de_passe()
+    if await _jusqu_a(fermee, config.ATTENTE_MAX_S):
+        return _texte(f"({ou}) La fenêtre s'est fermée : il a validé (ou annulé). Regarde le résultat et reprends.")
+    return _texte(f"({ou}) La fenêtre attend toujours après {_minutes()} : laisse-la, il la verra en revenant. "
+                  "Ne tape jamais son mot de passe, ne la ferme pas à sa place.")
+
+
+async def _autorisation(volet: str) -> dict[str, Any]:
+    from . import outils   # ici seulement : outils.py importe ce module
+    if volet in {"automatisation", "contacts"}:
+        return _erreur("Pour piloter une app ou lire Contacts, macOS montre sa propre fenêtre : appelle "
+                       "verifier_autorisations (il la fait venir), puis attendre_validation avec geste = « macos ».")
+    if volet not in VOLETS_ATTENDUS:
+        return _erreur("`volet` = « disque », « accessibilite », « ecran » ou « clavier ».")
+    nom = outils.VOLETS[volet][1]
+
+    async def allume() -> bool:
+        try:
+            return volet not in await asyncio.to_thread(outils.autorisations_manquantes)
+        except Exception:
+            return False
+    if await allume():
+        return _texte(f"« {nom} » est déjà allumé : reprends.")
+    await LANCER("open", outils._REGLAGES + outils.VOLETS[volet][0])
+    ou = await prevenir(PHRASES["autorisation"].format(volet=nom), f"autorisation-{volet}")
+    if await _jusqu_a(allume, config.ATTENTE_MAX_S):
+        return _texte(f"({ou}) Il a allumé « {nom} » : reprends où tu en étais.")
+    relance = (" Pour l'écran, macOS ne le donne souvent qu'après une relance de Steve : s'il dit l'avoir allumé, "
+               "dis-lui de te relancer (quitter puis rouvrir Jervis)." if volet == "ecran" else "")
+    return _texte(f"({ou}) « {nom} » n'est toujours pas allumé après {_minutes()}.{relance} Fais ce qui marche sans, "
+                  "et dis-lui en une phrase ce qui attend cet interrupteur.")
+
+
+async def _telephone(brut: Any) -> dict[str, Any]:
+    site = _site(brut)
+    if site is None:
+        return _erreur("`site` = le domaine de la page qui attend l'approbation (« google.com »).")
+    ou = await prevenir(PHRASES["telephone"].format(site=site), f"telephone-{site}")
+    await ATTENDRE(config.ATTENTE_TELEPHONE_S)
+    return _texte(f"({ou}) J'ai attendu {config.ATTENTE_TELEPHONE_S:.0f} s : regarde de nouveau la page. Si elle "
+                  "attend toujours, rappelle attendre_ton_geste (trois fois au plus), puis attendre_validation avec "
+                  "geste = « telephone » pour qu'il te dise quand c'est fait. N'essaie jamais une autre façon de "
+                  "te connecter pour éviter l'approbation.")
+
+
+@tool("attendre_ton_geste", "Un geste que lui seul peut faire te bloque, et tu veux reprendre tout seul dès qu'il "
+      "est fait : `geste` = « deverrouiller » (le Mac est verrouillé et tu dois voir l'écran), « mot_de_passe » (une "
+      "fenêtre du Mac demande son mot de passe ou Touch ID), « autorisation » (il manque une autorisation macOS ; "
+      "`volet` = « disque », « accessibilite », « ecran » ou « clavier » : Réglages s'ouvre à la bonne page), "
+      "« telephone » (un site attend qu'il approuve la connexion sur son téléphone ; `site` = son domaine). Il est "
+      "prévenu (notification, et son iPhone s'il n'est pas devant le Mac) par une phrase écrite pour toi, et tu "
+      "reprends dès que c'est fait. Jamais pour contourner : tu ne tapes jamais son mot de passe, ne valides jamais "
+      "Touch ID ni une approbation à sa place.",
+      {"type": "object",
+       "properties": {"geste": {"type": "string", "enum": sorted(PHRASES)},
+                      "volet": {"type": "string", "enum": [*VOLETS_ATTENDUS, "automatisation", "contacts"]},
+                      "site": {"type": "string"}},
+       "required": ["geste"]})
+async def attendre_ton_geste(args: dict[str, Any]) -> dict[str, Any]:
+    geste = str(args.get("geste") or "").strip().lower()
+    if geste == "deverrouiller":
+        return await _deverrouiller()
+    if geste == "mot_de_passe":
+        return await _mot_de_passe()
+    if geste == "autorisation":
+        return await _autorisation(str(args.get("volet") or "").strip().lower())
+    if geste == "telephone":
+        return await _telephone(args.get("site"))
+    return _erreur("`geste` = « deverrouiller », « mot_de_passe », « autorisation » ou « telephone ».")
+
+
+CONSIGNE = """
+Ce qui n'est qu'à lui (tu ne le fais jamais à sa place, mais tu ne restes pas bloqué en silence) :
+- Le Mac verrouillé : regarder_ecran te le dit. Fais d'abord tout ce qui marche sans voir l'écran (fichiers, mails,
+  messages, le web, ton navigateur sans fenêtre) ; s'il te faut vraiment l'écran, attendre_ton_geste « deverrouiller ».
+- Son mot de passe du Mac, Touch ID, Face ID : jamais toi. Une fenêtre les demande → attendre_ton_geste
+  « mot_de_passe ». Une connexion à approuver sur son téléphone → attendre_ton_geste « telephone » avec le site.
+- Une autorisation macOS qui manque (disque, accessibilité, écran, clavier) → attendre_ton_geste « autorisation »
+  avec le volet : Réglages s'ouvre à la bonne page et tu reprends quand l'interrupteur est allumé.
+- Un fait récent (actualité, prix, version d'un logiciel, qui dirige quoi, résultats, lois, horaires) : ce que tu
+  sais peut avoir changé. Vérifie-le avec WebSearch ou WebFetch avant de l'affirmer, et dis d'où il vient et de
+  quand (« d'après lemonde.fr, ce matin »). Si tu ne peux pas le vérifier, dis-le au lieu de deviner.
+"""
+
+
+def consigne() -> str:
+    return CONSIGNE

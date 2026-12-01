@@ -22,8 +22,8 @@ from urllib.parse import quote
 
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
-from . import (apis, appels, bureau, coffre, comptes, compteur, config, dev, distance, graphe, gratuit, infos, infos2, lecons,
-               lecture, lexique, objectifs, permissions, processus, reponses, reunion, savoir_faire, vocal)
+from . import (apis, appels, attente, bureau, coffre, comptes, compteur, config, dev, distance, graphe, gratuit, infos, infos2, lecons,
+               lecture, lexique, limites, noms, objectifs, permissions, processus, reponses, reunion, savoir_faire, vocal)
 
 MEMOIRE = config.DOSSIER / "memoire.md"
 _TEMP = Path(tempfile.mkdtemp(prefix="jervis-outils-"))
@@ -276,6 +276,10 @@ async def chercher_souvenirs(args: dict[str, Any]) -> dict[str, Any]:
 @tool("regarder_ecran", "Prend une capture de l'écran principal et te la montre. À utiliser quand "
       "l'utilisateur parle de ce qu'il a sous les yeux (« cette page », « cette erreur », « ce mail »).", {})
 async def regarder_ecran(_args: dict[str, Any]) -> dict[str, Any]:
+    if await attente.ecran_verrouille():  # macOS ne laisse rien voir : la capture ne montrerait que le fond d'écran
+        return _erreur("Le Mac est verrouillé : macOS ne laisse pas voir l'écran. Fais ce qui marche sans le voir (ses "
+                       "fichiers, ses mails, ses messages, le web, ton navigateur sans fenêtre) ; s'il te faut vraiment "
+                       "l'écran, attendre_ton_geste avec geste = « deverrouiller ».")
     fichier = _TEMP / "ecran.jpg"
     code, sortie = await _lancer("screencapture", "-x", "-m", "-t", "jpg", str(fichier))
     if code or not fichier.exists():
@@ -335,7 +339,13 @@ async def chercher_contact(args: dict[str, Any]) -> dict[str, Any]:
             return _texte(locales + "\n(lu dans tes carnets sur le disque : l'app Contacts ne répond pas)")
         return _echec_app("Contacts", sortie, "Contacts inaccessible")
     sortie = re.sub(r"_\$!<(.+?)>!\$_", r"\1", sortie)  # « _$!<Mobile>!$_ » : l'étiquette du numéro, en clair
-    return _texte(sortie or "Personne de ce nom dans les contacts.")
+    if sortie:
+        return _texte(sortie)
+    # Rien : le nom a peut-être été mal entendu (« Méry » pour Marie). Ceux de ses contacts qui sonnent pareil.
+    proches = await asyncio.to_thread(noms.proches_du_carnet, str(args.get("nom") or "")) if config.NOMS else []
+    return _texte("Personne de ce nom dans les contacts." + (
+        f" À l'oreille, ça ressemble à : {', '.join(proches)} (la transcription écorche parfois les noms). Cherche "
+        "celui qui colle à sa demande, ou demande-lui." if proches else ""))
 
 
 _IMESSAGE = """
@@ -1058,6 +1068,8 @@ OUTILS.extend(infos.OUTILS_INFOS)  # actualité, météo, change, Wikipédia, jo
 OUTILS.extend(infos2.OUTILS_INFOS2)  # entreprises, adresses, produits, air, carburants, livres… (infos2.py)
 OUTILS.extend(apis.OUTILS_APIS)  # toutes les API publiques gratuites : le catalogue, l'appel, les clés (apis.py)
 OUTILS.extend(appels.OUTILS_APPELS)  # appeler par l'iPhone depuis le Mac, et raccrocher (appels.py)
+# Ce qui n'est qu'à toi (Mac verrouillé, mot de passe, approbation, autorisation) et les limites des sites
+OUTILS.extend([attente.attendre_ton_geste, limites.noter_limite])
 OUTILS.extend(reponses.OUTILS_REPONSES)  # répondre à tes messages à ta place, dans ton style (reponses.py)
 OUTILS.extend(reunion.OUTILS_REUNION)  # le compte rendu de réunion, transcrit sur le Mac (reunion.py)
 OUTILS.extend(bureau.OUTILS_BUREAU)  # fenêtres, modes, musique, sélection, rangement, santé, fichiers
@@ -1087,16 +1099,51 @@ def _npx(args: list[str]) -> dict[str, Any] | None:
     return {"type": "stdio", "command": npx, "args": ["-y", *args], "env": {"PATH": chemin}}
 
 
-def serveur_navigateur(isole: bool = False) -> dict[str, Any] | None:
-    """isole=True : un Chrome à profil vide, pour une tâche de fond (le profil de Steve ne s'ouvre qu'une fois)."""
+def serveur_navigateur(isole: bool = False, profil: Path | None = None) -> dict[str, Any] | None:
+    """isole=True : un Chrome à part, invisible, pour une tâche de fond (le profil de Steve ne s'ouvre qu'une fois) :
+    à profil vide, ou sur `profil`, une copie du sien (copier_profil) où tes sessions sont déjà ouvertes."""
     if not config.NAVIGATEUR:
         return None
-    profil = ["--isolated"] if isole else ["--user-data-dir", str(config.PROFIL_NAVIGATEUR)]
-    args = [config.PLAYWRIGHT_MCP, "--browser", "chrome", *profil,
-            "--output-dir", str(_TEMP / ("navigateur-fond" if isole else "navigateur"))]
-    if config.NAVIGATEUR_INVISIBLE or isole:
+    fond = isole or profil is not None
+    dossier = (["--user-data-dir", str(profil)] if profil is not None else
+               ["--isolated"] if isole else ["--user-data-dir", str(config.PROFIL_NAVIGATEUR)])
+    args = [config.PLAYWRIGHT_MCP, "--browser", "chrome", *dossier,
+            "--output-dir", str(_TEMP / ("navigateur-fond" if fond else "navigateur"))]
+    if config.NAVIGATEUR_INVISIBLE or fond:
         args.append("--headless")
     return _npx(args)
+
+
+# Ce qu'une copie de son profil ne prend jamais : tes mots de passe enregistrés, cartes et adresses (Login Data, Web
+# Data), ton historique, les verrous du Chrome ouvert, et les caches (lourds, inutiles).
+_PAS_COPIE = shutil.ignore_patterns("Singleton*", "Login Data*", "Web Data*", "History*", "*Cache*", "Crashpad",
+                                    "BrowserMetrics*", "Safe Browsing", "OptimizationGuide*", "*.pma", "lockfile")
+
+
+def copier_profil(destination: Path) -> Path | None:
+    """Une copie du profil de son navigateur pour un agent de fond : il y retrouve les sites où tu t'es connecté
+    dans sa fenêtre (les cookies), sans tes mots de passe enregistrés. None s'il n'y a rien à copier."""
+    source = config.PROFIL_NAVIGATEUR
+    if source.is_symlink() or not (source / "Default").is_dir():
+        return None
+    try:
+        shutil.copytree(source, destination, ignore=_PAS_COPIE, symlinks=True, dirs_exist_ok=True)
+    except shutil.Error:
+        pass   # un fichier que Chrome écrivait à cet instant : le reste suffit
+    except OSError:
+        jeter_profil(destination)
+        return None
+    if not (destination / "Default").is_dir():
+        jeter_profil(destination)
+        return None
+    os.chmod(destination, 0o700)
+    return destination
+
+
+def jeter_profil(dossier: Path | None) -> None:
+    """La copie d'un agent, effacée à la fin de sa tâche (seulement dans le dossier temporaire de Steve)."""
+    if dossier is not None and dossier.resolve().is_relative_to(_TEMP.resolve()) and dossier.resolve() != _TEMP.resolve():
+        shutil.rmtree(dossier, ignore_errors=True)
 
 
 # Les apps du Mac : Peekaboo (github.com/openclaw/Peekaboo) lit leur interface par l'accessibilité

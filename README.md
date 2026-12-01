@@ -1455,6 +1455,52 @@ lettres simples, ni adresse mail ni nom en `xn--`), et c'est le code qui écrit 
 reddit.com dans Chrome »). Tout le reste est refusé d'office, sans question : une page piégée ne peut pas te faire
 ouvrir un lien ou donner un code par ce canal sûr. `JERVIS_RELAIS_IPHONE=non` garde les questions à voix haute.
 
+### Ce qui n'est qu'à toi (et il ne reste plus bloqué)
+
+Certains gestes ne seront jamais les siens : ton mot de passe du Mac, Touch ID ou Face ID, une connexion à approuver
+sur ton téléphone, une autorisation de macOS à allumer, et l'écran quand le Mac est verrouillé (macOS ne laisse rien
+capturer). Il ne les contourne jamais, mais il ne reste plus planté en silence : l'outil `attendre_ton_geste` te
+prévient (une notification, et ton iPhone si tu n'es pas devant le Mac), **regarde lui-même quand c'est fait** et
+reprend tout seul, sans que tu aies à dire « c'est bon » :
+
+- **Mac verrouillé** : `regarder_ecran` le voit (au lieu de te montrer le fond d'écran). Il fait d'abord tout ce qui
+  marche sans écran (fichiers, mails, messages, le web, son navigateur invisible) ; s'il lui faut vraiment l'écran,
+  il te demande de déverrouiller et reprend dès que c'est fait (`ioreg`, sur le Mac).
+- **Mot de passe ou Touch ID** : il attend que la fenêtre de macOS se ferme. Il ne tape jamais ton mot de passe.
+- **Approbation sur ton téléphone** (« c'est bien vous ? ») : il te prévient avec le nom du site (vérifié, en lettres
+  simples), attend `JERVIS_ATTENTE_TELEPHONE_S` secondes et regarde de nouveau la page.
+- **Autorisation macOS** (disque, accessibilité, écran, clavier) : Réglages s'ouvre à la bonne page, et il reprend
+  quand l'interrupteur « Jervis » est allumé (pour l'écran, macOS demande souvent de le relancer).
+- **Appeler quand tu n'es pas devant le Mac** (ta demande vient de ton iPhone, ou le Mac est verrouillé ou sans
+  clavier ni souris depuis `JERVIS_PRESENT_S` secondes, sans que tu lui aies parlé) : le numéro part sur ton iPhone,
+  là où tu lui as écrit en dernier ; tu le touches et ça appelle. `JERVIS_APPEL_LOIN=non` : le Mac sonne comme avant.
+
+Les phrases sont écrites par le code, mot pour mot : Claude choisit le geste, jamais le texte, et une même
+notification ne repart pas avant `JERVIS_ATTENTE_RAPPEL_S` secondes.
+
+**Ses agents de fond et tes comptes.** Ils ouvrent une copie du profil de son navigateur à lui : un site où tu t'es
+connecté une fois dans sa fenêtre (LinkedIn, un outil web), ils y sont connectés aussi. La copie ne prend ni tes mots
+de passe enregistrés, ni tes cartes, ni ton historique, et elle est effacée à la fin de chaque tâche. Ton Chrome
+perso (l'extension Claude) reste à toi seul : macOS en chiffre les cookies, et un agent qui lit des pages n'a pas à
+porter toutes tes sessions. `JERVIS_FOND_COMPTES=non` : un navigateur vide, comme avant.
+
+**Les limites des sites** (recherches LinkedIn comptées chaque mois, quota d'une API, invitations par semaine) : il ne
+les dépasse pas et ne les contourne pas (ni faux compte, ni compte d'un autre, ni IP changée : c'est ton compte qui
+serait banni). Quand un site dit « limite atteinte », `noter_limite` la range (`espace/limites.json` : un domaine, un
+genre, une date, rien de libre) : ses consignes la rappellent à lui et à ses agents jusqu'à la date, et il prend une
+autre voie honnête (la recherche web `site:linkedin.com/in`, les pages publiques, une API du catalogue) ou te dit
+quand elle revient.
+
+**Un fait récent** (actualité, prix, version, qui dirige quoi) : il le vérifie sur le web avant de l'affirmer, dit
+d'où il vient et de quand, et te dit s'il n'a pas pu le vérifier.
+
+**Les noms mal entendus.** La transcription écorche parfois un nom (« Méry » pour Marie). Sur le Mac, chaque nom
+propre de ta phrase dite à voix haute est comparé à l'oreille (une clé phonétique du français) aux noms de tes
+contacts et de ton lexique : s'il en sonne comme un sans être écrit pareil, une courte note le dit à Claude, qui le
+prend si ça colle et te demande dans le doute avant d'écrire ou d'appeler. `chercher_contact` sans résultat propose
+aussi les noms qui sonnent pareil. Le son ne quitte jamais le Mac. `JERVIS_NOMS=non` pour couper,
+`JERVIS_NOMS_RESSEMBLANCE` (0,75) pour en avoir moins (plus haut) ou plus (plus bas).
+
 ### Ce qu'il te demande encore
 
 **Presque rien : par défaut (`JERVIS_CONFIRMATIONS=autonome`), il fait tout seul et en prend la responsabilité.**
@@ -1970,6 +2016,14 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_APPELS` | oui | `non` = il n'appelle personne |
 | `JERVIS_APPEL_AUTO` | oui | il clique lui-même sur « Appeler » ; `non` = il compose, tu cliques |
 | `JERVIS_PRESENT_S` | 120 | tu es « devant le Mac » si tu as touché clavier ou souris depuis ce nombre de secondes |
+| `JERVIS_ATTENTE_MAX_S` | 300 | combien de temps `attendre_ton_geste` guette ton geste (déverrouiller, mot de passe, autorisation) |
+| `JERVIS_ATTENTE_PAS_S` | 3 | il regarde toutes les tant de secondes si c'est fait |
+| `JERVIS_ATTENTE_RAPPEL_S` | 180 | une même notification ne repart pas avant ce délai |
+| `JERVIS_ATTENTE_TELEPHONE_S` | 45 | le temps qu'il te laisse pour approuver une connexion sur ton téléphone |
+| `JERVIS_APPEL_LOIN` | oui | loin du Mac, « appelle … » t'envoie le numéro sur l'iPhone à toucher ; `non` = le Mac sonne |
+| `JERVIS_FOND_COMPTES` | oui | ses agents de fond ouvrent une copie des sessions de son navigateur (sans mots de passe) ; `non` = navigateur vide |
+| `JERVIS_NOMS` | oui | une note quand un nom entendu sonne comme un de tes contacts ; `non` = coupé |
+| `JERVIS_NOMS_RESSEMBLANCE` | 0.75 | à partir de quelle ressemblance (0 à 1) ; plus haut = moins de notes |
 | `JERVIS_SCREENPIPE` | auto | `auto` = s'il tourne ; `oui` = toujours ; `non` = jamais |
 | `JERVIS_SCREENPIPE_MCP` | screenpipe-mcp@0.18.14 | version du connecteur screenpipe |
 | `JERVIS_TABLEAU` | oui | `non` = pas de tableau de bord |
@@ -2030,6 +2084,7 @@ Valider depuis l'iPhone, les recettes automatiques, le catalogue gratuit et ses 
 Le graphe (sans Claude ni Ollama, la base embarquée dans un dossier temporaire) : `tests/test_graphe.py`.
 Ses documents et Notion (dossier temporaire, faux client Claude) : `tests/test_documents.py`.
 Créer des comptes (faux Trousseau, faux presse-papiers, fausse base de Messages) : `tests/test_comptes.py`.
+Ce qui n'est qu'à toi, les limites des sites, les noms mal entendus, l'appel loin du Mac et la copie du navigateur des agents (faux `ioreg`, faux iPhone, dossier temporaire) : `tests/test_attente.py`.
 Le coffre (masquage, données trouvées rangées toutes seules, un vrai document rempli dans la cage sans Internet ; Trousseau, presse-papiers et fenêtre du mot de passe simulés) et son propre code : `tests/test_coffre.py`.
 Payer coupé, les numéros de carte, les CAPTCHA et ses publications (fausse notification, dossier temporaire) : `tests/test_paiements.py`.
 Ses outils d'infos (actualité, météo, change, Wikipédia, jours fériés, cryptos), sans réseau : `tests/test_infos.py`.

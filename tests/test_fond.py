@@ -73,6 +73,7 @@ class FauxClient:
 async def sans_connecteurs(*_a, **_k) -> None: ...
 
 fond.ClaudeSDKClient = FauxClient
+config.FOND_COMPTES = False  # pas de copie de ton vrai navigateur ici (tests/test_attente.py la teste)
 savoir_faire.DOSSIER = Path(tempfile.mkdtemp()) / "savoir-faire"  # jamais tes vraies recettes dans leurs briefs
 fond.preparer_connecteurs = sans_connecteurs
 compteur.noter = lambda *_a, **_k: None  # ne pas écrire dans les vraies dépenses

@@ -691,3 +691,21 @@ ADMIN_DELAI_S = float(_env("ADMIN_DELAI_S", "300"))   # le temps de taper ton mo
 RECHERCHE_MAX = int(_env("RECHERCHE_MAX", "15"))      # résultats de chercher_fichiers
 VOCAL_MAX_S = float(_env("VOCAL_MAX_S", "300"))       # un message vocal iPhone plus long : coupé à 5 min
 LECONS_PERMANENTES_MAX = int(_env("LECONS_PERMANENTES_MAX", "40"))  # tes règles « pour toujours » (📌)
+
+# --- Ce qui n'est qu'à toi (jervis/attente.py) -----------------------------------------------------------
+# Mac verrouillé, ton mot de passe ou Touch ID, une approbation sur ton téléphone, une autorisation macOS : il ne les
+# fait jamais à ta place, mais attendre_ton_geste te prévient (notification, et ton iPhone si tu n'es pas devant) et
+# reprend tout seul dès que c'est fait. Il regarde toutes les ATTENTE_PAS_S secondes, pendant ATTENTE_MAX_S au plus.
+ATTENTE_MAX_S = float(_env("ATTENTE_MAX_S", "300"))
+ATTENTE_PAS_S = float(_env("ATTENTE_PAS_S", "3"))
+ATTENTE_RAPPEL_S = float(_env("ATTENTE_RAPPEL_S", "180"))   # jamais deux fois la même notification en moins de ça
+ATTENTE_TELEPHONE_S = float(_env("ATTENTE_TELEPHONE_S", "45"))   # le temps d'approuver sur ton téléphone
+# « Appelle maman » quand tu n'es pas devant le Mac : le numéro part sur ton iPhone, à toucher. « non » : le Mac sonne.
+APPEL_LOIN = _env("APPEL_LOIN", "oui").lower() not in {"non", "off", "0"}
+# Ses agents de fond ouvrent une copie du profil de son navigateur à lui (les sites où tu t'es connecté dans sa
+# fenêtre), sans tes mots de passe enregistrés ni ton historique ; jetée à la fin. « non » : un navigateur vide.
+FOND_COMPTES = _env("FOND_COMPTES", "oui").lower() not in {"non", "off", "0"}
+# Un nom propre mal entendu qui sonne comme un de tes contacts (« Méry » → Marie Dupont) : une note pour Claude, à la
+# fin de ta phrase dite à voix haute (jervis/noms.py). Plus haut = moins de notes (entre 0 et 1).
+NOMS = _env("NOMS", "oui").lower() not in {"non", "off", "0"}
+NOMS_RESSEMBLANCE = float(_env("NOMS_RESSEMBLANCE", "0.75"))

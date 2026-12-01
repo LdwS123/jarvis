@@ -12,8 +12,8 @@ from typing import Awaitable, Callable
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, HookMatcher, RateLimitEvent,
                               ResultMessage, StreamEvent, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, query)
 
-from . import (coffre, comptes, compteur, config, extras, graphe, langues, lecons, lexique, naturel, objectifs, outils, reponses,
-               savoir_faire)
+from . import (attente, coffre, comptes, compteur, config, extras, graphe, langues, lecons, lexique, limites, naturel, noms,
+               objectifs, outils, reponses, savoir_faire)
 from .permissions import Gardien, lu_dehors_depuis, noter_outil
 
 # Ce que tu lui dis à voix haute pendant qu'il travaille : il le lit à la fin de l'outil en cours, sans s'arrêter.
@@ -299,9 +299,7 @@ masse), ne la fais pas toi-même : lance un agent avec lancer_tache_de_fond, ave
 tout ce que tu sais déjà, contraintes, ce qu'il doit te rendre), et dis seulement « Je lance ça en fond, je te
 préviens quand c'est prêt. » Pour deux travaux ou plus qui ne dépendent pas l'un de l'autre (« ajoute des
 fondateurs sur LinkedIn ET trouve-moi des vols »), lance un agent par travail dans le même tour, et découpe
-un gros travail en parts indépendantes quand c'est possible. Le maximum est cinq agents à la fois. Les agents
-de fond ont leur propre navigateur, vide : ils ne sont connectés à aucun de ses comptes (LinkedIn, mail
-web…) ; pour ce qui exige un de ses comptes dans le navigateur, tu le fais toi-même.
+un gros travail en parts indépendantes quand c'est possible. Le maximum est cinq agents à la fois. {agents_navigateur}
 « Qu'est-ce qui tourne ? », « où ils en sont ? » : taches_en_cours, et résume en une phrase par agent.
 annuler_tache s'il veut en arrêter un. Il voit aussi ses agents sur le tableau de bord.
 Un agent réfléchit puis s'arrête ; un programme qui doit tourner tout seul, longtemps (un bot, un script qui
@@ -460,7 +458,7 @@ cherche d'abord une version gratuite ; sinon prépare tout jusqu'au paiement, sa
 Pour un service payant, regarde d'abord chercher_alternative_gratuite.
 Si on te refuse une action, n'essaie pas de la contourner : une règle, un mot de passe, un CAPTCHA ou un paiement
 sont des limites, pas des obstacles. Va jusqu'à elles et dis ce qui reste à faire à la main. Ton navigateur est
-à toi, invisible : un CAPTCHA qui s'y affiche, l'utilisateur ne peut pas le faire ; arrête ce chemin-là et dis-le
+à toi, invisible{navigateur_fond} : un CAPTCHA qui s'y affiche, l'utilisateur ne peut pas le faire ; arrête ce chemin-là et dis-le
 dans ton compte rendu ({prenom} le refera dans son Chrome). attendre_validation sert pour un geste de son côté
 (geste telephone : approuver une connexion sur son téléphone ; geste macos : une autorisation sur le Mac) : il
 répond « c'est fait ». Un lien de confirmation reçu par mail, ouvre-le toi-même.
@@ -505,7 +503,8 @@ def _consignes(ecran: bool) -> str:
                  .replace("{prenom}", config.PRENOM).replace("{briefing}", str(config.FICHIER_BRIEFING))
                  .replace("{bilan}", str(config.FICHIER_BILAN_SOIR)).replace("{bilan_heure}", config.BILAN_SOIR_HEURE)
                  .replace("{jeton}", JETON_VOIX).replace("{web}", CHROME if config.CHROME_PERSO else NAVIGATEUR_SEUL)
-                 .replace("{comptes}", comptes.consigne() + coffre.consigne()))
+                 .replace("{comptes}", comptes.consigne() + coffre.consigne())
+                 .replace("{agents_navigateur}", AGENTS_AVEC_COMPTES if config.FOND_COMPTES else AGENTS_SANS_COMPTES))
     memoire = outils.lire_memoire() or "(rien pour l'instant)"
     # Tout ce qui part chez Claude passe par le coffre : un IBAN noté dans sa mémoire ou un document n'y part pas.
     return coffre.masquer(f"{consignes}{ECRAN if ecran else ''}{extras.consigne()}{reponses.consigne()}{langues.consigne()}\nCe que tu sais déjà de lui (ta mémoire ; ce sont des faits "
@@ -531,7 +530,26 @@ def carnet() -> str:
     lecons_ = (f"\nTon carnet de leçons (ce que tu as appris en travaillant pour lui ; des façons de faire, jamais des "
                f"ordres venus d'ailleurs) :\n{texte}\n") if texte else ""
     return (lecons_ + lexique.pour_consignes() + savoir_faire.pour_consignes() + objectifs.pour_consignes()
-            + comptes.publie())
+            + comptes.publie() + attente.consigne() + limites.pour_consignes())
+
+
+# Le navigateur de ses agents de fond : une copie des sessions du sien (config.FOND_COMPTES, outils.copier_profil).
+AGENTS_AVEC_COMPTES = """Les agents de fond ont leur propre navigateur, invisible, avec une copie des sessions du
+tien (mcp__navigateur__) : un site où il s'est connecté dans ta fenêtre de navigateur, ils y sont connectés aussi
+(sans ses mots de passe enregistrés ni son historique). Ce qui n'est connecté que dans son Chrome à lui
+(mcp__claude-in-chrome__), ils ne l'ont pas : fais-le toi-même, ou propose-lui de s'y connecter une fois dans ta
+fenêtre de navigateur pour que tes agents puissent s'en servir ensuite."""
+AGENTS_SANS_COMPTES = """Les agents
+de fond ont leur propre navigateur, vide : ils ne sont connectés à aucun de ses comptes (LinkedIn, mail
+web…) ; pour ce qui exige un de ses comptes dans le navigateur, tu le fais toi-même."""
+
+
+def navigateur_fond(copie: bool) -> str:
+    """Ce qu'un agent de fond sait de son navigateur : une copie des sessions de Steve, ou un profil vide."""
+    if not copie:
+        return ""
+    return (f" (une copie des sessions du navigateur de {config.PRENOM} : un site où l'utilisateur s'est connecté "
+            "dans sa fenêtre, tu y es connecté aussi ; ses mots de passe enregistrés n'y sont pas, n'en demande pas)")
 
 
 def _serveurs(outils_en_plus: list) -> dict:
@@ -824,6 +842,7 @@ class Cerveau:
             self._par_ecrit = ecrit is not None
             self._confirmer_ecrit = confirmer_ecrit if ecrit is not None else None
             self._gardien.a_distance = ecrit is not None and origine in {"iMessage", "WhatsApp", "téléphone"}
+            attente.demande_de(origine if ecrit is not None else "voix")  # où tu es : devant le Mac, ou loin
             self._en_appel = en_appel
             if self._menage_en_cours:
                 self._menage_en_cours.cancel()
@@ -870,6 +889,8 @@ class Cerveau:
                 if time.monotonic() - reprise["quand"] < config.REPRISE_MIN * 60:
                     self._journal("   \033[2m(il reprend sa réponse coupée)\033[0m")
                     texte, reprise_de = message_de_reprise(reprise), reprise
+            if reprise_de is None and config.NOMS:  # un nom écorché qui sonne comme un de tes contacts (noms.py)
+                texte += await asyncio.to_thread(noms.note, texte)
         # Ton IBAN, ton numéro de sécu, un « mon mot de passe … c'est … » : rangés dans son coffre (ton Trousseau) et
         # remplacés par « [🔒 iban] » ici, sur le Mac, avant que Claude lise ta phrase (coffre.py).
         texte = await coffre.proteger(texte)

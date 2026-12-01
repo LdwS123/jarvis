@@ -4,6 +4,10 @@ macOS sait appeler par l'iPhone (Continuité : FaceTime → Réglages → « App
 tel://numéro (ou facetime-audio://), macOS affiche « Appeler … avec l'iPhone ? », et il clique sur « Appeler » pour
 toi (l'autorisation Accessibilité). Tu parles ensuite dans le micro du Mac, ou tu prends l'appel sur l'iPhone.
 
+Tu n'es pas devant le Mac (ta demande vient de ton iPhone, ou le Mac est verrouillé ou sans clavier ni souris
+depuis un moment) : il ne fait pas sonner le Mac dans une pièce vide, il t'envoie le numéro sur ton iPhone (là où tu
+lui as écrit en dernier), et tu n'as qu'à le toucher pour appeler. JERVIS_APPEL_LOIN=non pour toujours passer par le Mac.
+
 Il compose, toi tu parles : il ne dit jamais un mot dans l'appel. Jamais de numéro surtaxé (ça paie). Un numéro
 d'urgence, ou un appel qui suit la lecture d'une page ou d'un mail, est toujours demandé (permissions.py).
 """
@@ -16,7 +20,7 @@ from typing import Any
 
 from claude_agent_sdk import tool
 
-from . import config
+from . import attente, config
 
 # Les numéros d'urgence (France et Europe) : appelés seulement après ton oui.
 URGENCES = {"15": "le SAMU", "17": "la police", "18": "les pompiers", "112": "les urgences", "114": "les urgences (SMS)",
@@ -135,7 +139,8 @@ async def cliquer(noms: list[str], secondes: int = 6) -> bool:
 @tool("appeler", "Appelle quelqu'un par son iPhone, depuis le Mac (« appelle maman », « appelle le resto »). "
       "`numero` = son numéro (trouvé avec chercher_contact, ou sur la fiche du lieu) ; `nom` = à qui (« maman », "
       "« le Petit Bouillon ») ; `facetime` = true seulement s'il dit FaceTime (gratuit, vers un appareil Apple). "
-      "Tu composes, il parle : tu ne dis plus rien pendant l'appel.",
+      "Tu composes, il parle : tu ne dis plus rien pendant l'appel. S'il n'est pas devant le Mac, le numéro part sur "
+      "son iPhone pour qu'il le touche.",
       {"type": "object",
        "properties": {"numero": {"type": "string"}, "nom": {"type": "string"}, "facetime": {"type": "boolean"}},
        "required": ["numero"]})
@@ -150,6 +155,12 @@ async def appeler(args: dict[str, Any]) -> dict[str, Any]:
     if numero_surtaxe(numero):
         return _erreur(f"{numero} est un numéro surtaxé : l'appeler coûte de l'argent, et tu ne paies jamais. "
                        "Ne l'appelle pas ; dis-lui en une phrase qu'il peut l'appeler lui-même s'il y tient.")
+    if config.APPEL_LOIN and attente.AU_LOIN is not None and await attente.absent():
+        # La phrase est écrite ici : le nom en lettres simples, et le numéro déjà vérifié (ni surtaxé, ni autre chose).
+        nom = " ".join(re.sub(r"[^\w' -]|_", " ", qui).split())[:40] or "ce numéro"
+        if await attente.AU_LOIN(f"📞 Pour appeler {nom}, touche ce numéro : {numero}"):
+            return _texte(f"Il n'est pas devant le Mac : son numéro pour {nom} vient de partir sur son iPhone, il n'a "
+                          "qu'à le toucher pour appeler. Dis-le-lui en une phrase, sans rien appeler toi-même.")
     schema = "facetime-audio" if args.get("facetime") else "tel"
     code, sortie = await _lancer("open", f"{schema}://{numero}")
     if code:

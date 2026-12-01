@@ -27,7 +27,8 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
 from . import apis, coffre, compteur, config, extras, infos, infos2, outils, permissions, processus, savoir_faire
-from .brain import EXPERT, _maintenant, avec_extras, carnet, documents, env_outils, preparer_connecteurs
+from .brain import (EXPERT, _maintenant, avec_extras, carnet, documents, env_outils, navigateur_fond,
+                    preparer_connecteurs)
 from .permissions import Gardien, est_lecture, noter_outil
 
 
@@ -111,6 +112,8 @@ class Tache:
     jetons: int = 0                  # ce que l'agent a lu et écrit chez Claude (entrée + sortie), connu à la fin
     attend: str = ""                 # la question qu'il t'a posée, tant que tu n'as pas répondu
     lecture_seule: bool = False      # sa ronde : il regarde, il ne touche à rien
+    # La copie du profil de son navigateur qu'il ouvre (outils.copier_profil) : tes sessions, jetées à la fin.
+    profil: Path | None = field(default=None, repr=False)
     recette: str = ""                # le titre de la recette (savoir-faire) glissée dans son brief, s'il y en a une
     au_rapport: Callable[[str], str | None] | None = field(default=None, repr=False)  # son compte rendu → ce qu'il
                                      # faut te dire (None : rien à dire, pas d'annonce)
@@ -241,8 +244,9 @@ class Taches:
             self.annuler(n)
 
     def _options(self, tache: Tache) -> ClaudeAgentOptions:
+        profil = tache.profil
         serveurs: dict[str, Any] = {outils.NOM_SERVEUR: outils.serveur_jervis()}
-        if navigateur := outils.serveur_navigateur(isole=True):
+        if navigateur := outils.serveur_navigateur(isole=True, profil=profil):
             serveurs[outils.NOM_NAVIGATEUR] = navigateur
         if mac := outils.serveur_mac():
             serveurs[outils.NOM_MAC] = mac
@@ -270,7 +274,8 @@ class Taches:
                 mcp_servers={outils.NOM_SERVEUR: outils.serveur_jervis()}, max_buffer_size=config.TAMPON_MAX,
                 can_use_tool=lecture_seule, max_turns=30, hooks=crochets,
             )
-        consignes = (f"{EXPERT.replace('{prenom}', config.PRENOM)}\nNous sommes le {_maintenant()}.\n"
+        expert = EXPERT.replace("{navigateur_fond}", navigateur_fond(profil is not None))
+        consignes = (f"{expert.replace('{prenom}', config.PRENOM)}\nNous sommes le {_maintenant()}.\n"
                      f"Tu travailles en arrière-plan : l'utilisateur fait autre chose pendant ce temps.\n"
                      f"{extras.consigne()}{memoire}")
         return ClaudeAgentOptions(
@@ -306,6 +311,9 @@ class Taches:
                 "sans lien, adresse ni numéro). Ne le dis pas à voix haute.")
 
     async def _travailler(self, tache: Tache, brief: str) -> None:
+        # Une copie du profil de son navigateur : l'agent y retrouve les sites où tu t'es connecté (jetée à la fin).
+        if config.FOND_COMPTES and not tache.lecture_seule:
+            tache.profil = await asyncio.to_thread(outils.copier_profil, outils._TEMP / f"profil-fond-{tache.numero}")
         client = ClaudeSDKClient(options=self._options(tache))
         textes: list[str] = []
         resultat = None
@@ -354,6 +362,7 @@ class Taches:
             self._clore(tache, "échec")  # sans effet si elle est déjà close ; filet si une exception rare a filé
             with contextlib.suppress(Exception):
                 await client.disconnect()
+            outils.jeter_profil(tache.profil)
 
 
 # --- Sa ronde : il regarde, il ne touche à rien ---------------------------------------------------

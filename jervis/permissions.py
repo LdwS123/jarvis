@@ -1067,6 +1067,9 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        # Les comptes : « c'est rangé », et la liste qu'il a écrite lui-même (jamais un mot de passe).
                        r"creer_mot_de_passe|copier_mot_de_passe|lister_comptes|signaler_captcha|attendre_validation|"
                        r"noter_publication|"
+                       # Ce qui n'est qu'à lui, et les limites des sites : des phrases du code, un domaine, une date
+                       # (attente.py, limites.py).
+                       r"attendre_ton_geste|noter_limite|"
                        # Son catalogue d'alternatives gratuites et ses chantiers : écrits par le code ou par lui
                        # (gratuit.py, objectifs.py).
                        r"chercher_alternative_gratuite|noter_alternative|noter_objectif|"

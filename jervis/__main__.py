@@ -1383,6 +1383,12 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         if boites and config.REPONDEUR_IPHONE:
             asyncio.create_task(distance.la_derniere(boites).raconter(texte))
     reponses.REPONDEUR.prevenir = prevenir_repondeur
+    # Ce qui n'est qu'à toi (attente.py) et « appelle maman » loin du Mac : un mot écrit par le code, sur ton iPhone.
+    from . import attente
+
+    async def a_ton_iphone(texte: str) -> bool:
+        return bool(boites) and await distance.la_derniere(boites).raconter(texte)
+    attente.AU_LOIN = a_ton_iphone
     iphone.append(asyncio.create_task(reponses.REPONDEUR.tourner()))
     n = config.PRENOM
     if manquantes := outils.autorisations_manquantes():  # sans elles, « efface ci, fais ça » échoue en silence
