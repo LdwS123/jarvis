@@ -5,42 +5,44 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Réglages · __PRENOM__</title>
 <style nonce="__NONCE__">
-/* Les couleurs du tableau de bord : nuit, trait, cyan (ce qui est actif), glace (texte), brume (secondaire),
-   braise (à faire). Alerte seulement pour une erreur, toujours avec un mot. */
+/* Les couleurs du tableau de bord, « Encre » comme son logo : l'encre pour le fond, l'os pour le texte, un seul
+   signal orange pour ce qui est actif. Pas de dégradé ni de lueur. Alerte seulement pour une erreur, toujours avec un mot. */
 :root {
-  --nuit: #051120; --carte: #0A1C33; --trait: #2C7FC9; --cyan: #6FE0FF; --glace: #E3F6FF; --brume: #7C9DB5;
-  --braise: #FFB25B; --alerte: #FF6B7A; --filet: rgba(44, 127, 201, .34);
-  --texte: "Avenir Next", -apple-system, system-ui, "PingFang SC", "Noto Sans Georgian", sans-serif;
+  --nuit: #0E0E0D; --carte: #161614; --trait: #46433D; --cyan: #FF5B1F; --glace: #EDEAE2; --brume: #8E897F;
+  --braise: #E9C46A; --alerte: #E5484D; --filet: rgba(243, 240, 232, .09);
+  --texte: -apple-system, "SF Pro Text", system-ui, "PingFang SC", "Noto Sans Georgian", sans-serif;
+  --affiche: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
 }
 * { box-sizing: border-box; margin: 0; }
 body {
   min-height: 100vh; padding: 28px 16px 60px;
-  background: radial-gradient(ellipse 70% 60% at 50% 0%, #0A2340 0%, var(--nuit) 70%) var(--nuit);
+  background: var(--nuit);
   color: var(--glace); font: 15px/1.5 var(--texte); -webkit-font-smoothing: antialiased;
 }
 main { max-width: 760px; margin: 0 auto; display: grid; gap: 18px; }
 header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
-h1 { font: 600 26px/1.2 var(--texte); letter-spacing: .01em; }
-h1 span { color: var(--cyan); }
+h1 { font: 400 30px/1.2 var(--affiche); letter-spacing: -.01em; }
+h1 span { color: var(--glace); }
 .langues-page { display: flex; gap: 6px; }
 .langues-page button { min-width: 44px; }
-section { background: var(--carte); border: 1px solid var(--filet); border-radius: 12px; padding: 18px 20px; }
-h2 { font: 600 13px/1 var(--texte); letter-spacing: .06em; text-transform: uppercase; color: var(--brume); margin-bottom: 12px; }
+section { background: var(--carte); border: 1px solid var(--filet); border-radius: 18px; padding: 20px 22px; }
+h2 { font: 600 11px/1 var(--texte); letter-spacing: .14em; text-transform: uppercase; color: var(--brume); margin-bottom: 12px; }
 .champ { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--filet); }
 .champ:first-of-type { border-top: 0; padding-top: 0; }
 label.titre { font-weight: 600; }
 .aide { color: var(--brume); font-size: 13px; }
 input[type=text], select {
   width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--filet);
-  background: var(--nuit); color: var(--glace); font: inherit;
+  background: var(--nuit); color: var(--glace); font: inherit; accent-color: var(--cyan);
 }
+input[type=checkbox], input[type=radio] { accent-color: var(--cyan); }
 input[type=text]:focus, select:focus, button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
 .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .grille label {
   display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 8px;
   border: 1px solid var(--filet); cursor: pointer; font-size: 14px;
 }
-.grille label:has(input:checked) { border-color: var(--cyan); background: rgba(111, 224, 255, .08); }
+.grille label:has(input:checked) { border-color: rgba(255, 91, 31, .55); background: rgba(255, 91, 31, .07); }
 .grille small { color: var(--brume); }
 .modeles { display: flex; flex-wrap: wrap; gap: 8px; }
 .modeles label { display: flex; gap: 6px; align-items: center; padding: 7px 12px; border: 1px solid var(--filet); border-radius: 8px; cursor: pointer; }
@@ -49,8 +51,9 @@ button {
   padding: 9px 14px; border-radius: 8px; border: 1px solid var(--trait); background: transparent;
   color: var(--glace); font: inherit; cursor: pointer;
 }
-button.principal { background: var(--trait); border-color: var(--trait); font-weight: 600; }
-button[aria-pressed=true] { border-color: var(--cyan); color: var(--cyan); }
+button.principal { background: var(--glace); border-color: var(--glace); color: var(--nuit); font-weight: 600; }
+button:hover:not(:disabled) { border-color: var(--brume); }
+button[aria-pressed=true] { border-color: var(--glace); background: var(--glace); color: var(--nuit); }
 button:disabled { opacity: .5; cursor: default; }
 .claude { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .pastille { padding: 4px 10px; border-radius: 999px; font-size: 13px; border: 1px solid var(--filet); }
@@ -63,7 +66,7 @@ code { font: 12.5px/1.4 ui-monospace, Menlo, monospace; background: var(--nuit);
 .note { color: var(--brume); font-size: 13px; }
 .note[data-espace] { margin-top: 10px; }
 [hidden] { display: none !important; }
-section.bienvenue { border-color: var(--cyan); }
+section.bienvenue { border-color: rgba(255, 91, 31, .55); }
 .bienvenue ol { margin: 4px 0 14px 20px; display: grid; gap: 4px; }
 .bienvenue li.fait { color: var(--brume); text-decoration: line-through; }
 </style>
