@@ -307,6 +307,10 @@ BOUCLE_DELAI_MAX = float(_env("BOUCLE_DELAI_MAX", "1440"))
 BOUCLE_EN_PARALLELE = int(_env("BOUCLE_EN_PARALLELE", "2"))
 BOUCLE_TOURS = int(_env("BOUCLE_TOURS", "80"))
 BOUCLE_COMPTES = _env("BOUCLE_COMPTES", "non").lower() in {"oui", "on", "1"}
+# Une passe qui dit FINI n'est pas crue sur parole : s'il reste une case à cocher dans le plan.md du chantier, elle
+# continue ; sinon une passe de vérification (un agent neuf, exigeant, qui relit et revérifie) doit confirmer avant
+# que le chantier soit rayé. BOUCLE_VERIFIER=non : la passe qui dit FINI suffit (le plan compte toujours).
+BOUCLE_VERIFIER = _env("BOUCLE_VERIFIER", "oui").lower() not in {"non", "off", "0"}
 # L'autopilote : quand tu n'es pas devant le Mac, il reprend tes autres chantiers qui ont une prochaine étape (un à la
 # fois, celui qu'il a laissé le plus longtemps), au plus AUTOPILOTE_PASSES_JOUR fois par jour chacun et à
 # AUTOPILOTE_ECART_H heures d'écart, entre AUTOPILOTE_DEBUT et AUTOPILOTE_FIN (« 22:00 » → « 07:00 » marche aussi).

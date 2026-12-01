@@ -1186,10 +1186,23 @@ exactement quoi faire, puis « relance la boucle »), quand tu dis **stop** (`ar
 en cours) ou que tu rayes le chantier. « Où en sont mes boucles ? » : `boucles_en_cours`. Trois passes ratées
 d'affilée (plantage, coupure) : il la met en pause et te le dit.
 
+**Pas cru sur parole** (ce que recommandent les guides d'Anthropic sur les agents qui travaillent longtemps : un
+agent surestime ce qu'il a fait, et il faut un plan vérifiable plus un évaluateur à part) :
+
+- **un plan à cocher** : la première passe écrit `plan.md` dans le dossier du chantier, les étapes jusqu'au but en
+  cases `- [ ] …` ; chaque passe prend la première case vide et ne la coche que faite **et** vérifiée. « Où en
+  sont mes boucles ? » montre l'avancée (« plan : 3/8 étapes ») ;
+- **une porte dans le code** : une passe qui dit FINI alors qu'une case reste vide continue, sur cette case ;
+- **un vérificateur** : un FINI au plan coché lance aussitôt une passe de **vérification**, un agent neuf (titre
+  « Vérification : … ») qui relit le dossier, recompte, relance, compare à ta consigne, et ne tient pour fait que ce
+  qui est prouvé. Il confirme (la boucle s'arrête, il te dit « fini, vérifié ») ou il ajoute au plan ce qui manque
+  et la boucle reprend. `JERVIS_BOUCLE_VERIFIER=non` s'en passe (le plan compte toujours).
+
 **L'autopilote** : quand tu n'es pas devant le Mac, il reprend aussi tes **autres** chantiers qui ont une prochaine
 étape, un à la fois (celui qu'il a laissé le plus longtemps), au plus deux passes par jour chacun et à quatre heures
 d'écart. Il ne te dérange pas : ce que ses boucles et l'autopilote ont fait t'est raconté au **briefing du matin**.
-Un chantier bloqué n'est repris que quand sa prochaine étape a changé ; une boucle que tu as arrêtée, jamais.
+Un chantier bloqué n'est repris que quand sa prochaine étape a changé ; une boucle que tu as arrêtée, jamais. Un
+chantier que l'autopilote croit fini n'est pas rayé : il te le dit au briefing, à toi de confirmer.
 
 Ce qu'une passe ne fait **jamais**, puisque personne n'est là pour dire oui : envoyer (mail, message, commentaire,
 candidature, formulaire), publier, payer, créer un compte, accepter des conditions ou effacer. Son gardien
@@ -2169,6 +2182,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_BOUCLE_EN_PARALLELE` | 2 | passes (boucles et autopilote) à la fois au plus |
 | `JERVIS_BOUCLE_TOURS` | 80 | tours au plus pour une passe |
 | `JERVIS_BOUCLE_COMPTES` | non | `oui` prête tes sessions (copie de ton profil Chrome) aux passes |
+| `JERVIS_BOUCLE_VERIFIER` | oui | une passe de vérification à part confirme un FINI avant de rayer le chantier |
 | `JERVIS_AUTOPILOTE` | oui | `non` : tes chantiers n'avancent plus seuls quand tu n'es pas là |
 | `JERVIS_AUTOPILOTE_PASSES_JOUR` | 2 | passes d'autopilote par jour au plus pour un chantier |
 | `JERVIS_AUTOPILOTE_ECART_H` | 4 | heures au moins entre deux passes d'autopilote sur un chantier |

@@ -174,9 +174,49 @@ verifier("bloqué : la boucle se met en pause et il te dit quoi faire",
          (boucle.lire()["boucles"][0]["statut"], "relis et envoie les 5 brouillons Gmail" in dire), ("bloquée", True))
 verifier("bloquée : plus due", boucle.dues(T0 + timedelta(days=1)), [])
 boucle.lancer(OKO, maintenant=T0)
+plan_md = boucle.dossier(OKO) / "plan.md"
+plan_md.parent.mkdir(parents=True, exist_ok=True)
+plan_md.write_text("# Plan\n- [x] lister les incubateurs\n- [X] 30 fiches dans prospects.md\n"
+                   "- [ ]   relire les   30 fiches\n* [ ] les classer\n", encoding="utf-8")
+verifier("le plan : cases cochées, en tout, la première non cochée", boucle.plan(OKO), (2, 4, "relire les 30 fiches"))
+verifier("pas de plan : rien", boucle.plan("Un autre objectif"), (0, 0, ""))
+verifier("ses boucles montrent l'avancée du plan", "plan : 2/4 étapes" in boucle.lister(T0), True)
+dire = boucle.apres_passe(OKO, compte_rendu(ou="30 prospects trouvés", statut="FINI", suite="rien"), False, T0)
+b = boucle.lire()["boucles"][0]
+verifier("FINI avec des cases vides au plan : elle continue, sur la première case vide",
+         (dire, b["statut"], b.get("a_verifier"), objectifs.lire()[0]["suite"], b["prochaine"]),
+         (None, "active", None, "relire les 30 fiches", "2026-12-01T10:10"))
+plan_md.write_text("- [x] lister les incubateurs\n- [x] 30 fiches\n- [x] relire\n- [x] classer\n", encoding="utf-8")
+dire = boucle.apres_passe(OKO, compte_rendu(ou="30 prospects trouvés et classés", statut="FINI"), False, T0)
+b = boucle.lire()["boucles"][0]
+verifier("FINI, plan coché : pas cru sur parole, une passe de vérification tout de suite, rien dit encore",
+         (dire, b["statut"], b["a_verifier"], b["prochaine"], objectifs.lire()[0]["ou"]),
+         (None, "active", True, "2026-12-01T10:00", "30 prospects trouvés et classés"))
+verifier("… racontée comme telle", "une passe de vérification va le confirmer" in boucle.lire()["a_raconter"][-1], True)
+verifier("… et vue dans ses boucles", "en vérification" in boucle.lister(T0), True)
+brief = boucle.brief_passe(OKO, False, 2)
+verifier("la passe de vérification a sa propre consigne, exigeante",
+         ("vérificateur" in brief, "pas de la croire" in brief, str(boucle.dossier(OKO)) in brief,
+          "30 prospects trouvés et classés" in brief, "OÙ :" in brief), (True, True, True, True, True))
+verifier("l'autopilote, lui, garde la consigne normale", "vérificateur" in boucle.brief_passe(OKO, True, 2), False)
+dire = boucle.apres_passe(OKO, compte_rendu(ou="seulement 26 fiches complètes", statut="CONTINUE",
+                                            suite="compléter les 4 fiches sans contact"), False, T0)
+b = boucle.lire()["boucles"][0]
+verifier("le vérificateur dit non : elle reprend sur ce qui manque",
+         (b["statut"], b.get("a_verifier"), objectifs.lire()[0]["suite"]),
+         ("active", None, "compléter les 4 fiches sans contact"))
+boucle.apres_passe(OKO, compte_rendu(ou="30 fiches complètes", statut="FINI"), False, T0)
+verifier("FINI de nouveau : encore vérifié", boucle.lire()["boucles"][0]["a_verifier"], True)
+dire = boucle.apres_passe(OKO, compte_rendu(ou="30 fiches complètes, vérifiées une à une", statut="FINI"), False, T0)
+verifier("le vérificateur confirme : la boucle s'arrête, le chantier est rayé",
+         (boucle.lire()["boucles"][0]["statut"], objectifs.lire(), "vérifié par une passe à part" in dire),
+         ("finie", [], True))
+config.BOUCLE_VERIFIER = False
+boucle.lancer(OKO, maintenant=T0)
 dire = boucle.apres_passe(OKO, compte_rendu(ou="30 prospects trouvés", statut="FINI"), False, T0)
-verifier("fini : la boucle s'arrête, le chantier est rayé",
+verifier("BOUCLE_VERIFIER=non : la passe qui dit FINI suffit (plan coché)",
          (boucle.lire()["boucles"][0]["statut"], objectifs.lire(), "est fini" in dire), ("finie", [], True))
+config.BOUCLE_VERIFIER = True
 boucle.lancer(OKO, maintenant=T0)
 boucle.arreter(OKO)
 verifier("arrêtée pendant la passe : il se tait et ne touche à rien",
@@ -215,6 +255,12 @@ verifier("… mais met le chantier à jour", objectifs.lire()[0]["ou"], "9 annua
 verifier("… et le racontera, marqué autopilote", boucle.lire()["a_raconter"][-1],
          "01/12 10:00 (autopilote) « Faire connaître Oko » : 9 annuaires faits sur 15 — deux annuaires demandent un compte")
 boucle.apres_passe("Faire connaître Oko", compte_rendu(ou="9 annuaires faits sur 15", statut="BLOQUÉ"), True, T0)
+boucle.apres_passe("Trouver un stage", compte_rendu(ou="les 3 candidatures sont prêtes", statut="FINI"), True, T0)
+verifier("autopilote FINI : le chantier n'est pas rayé, il te le dira pour que tu confirmes",
+         ([o["objectif"] for o in objectifs.lire()].count("Trouver un stage"),
+          "à toi de confirmer" in boucle.lire()["a_raconter"][-1],
+          bool(boucle.lire()["autopilote"].get(boucle._cle("Trouver un stage"), {}).get("bloque"))),
+         (1, True, True))
 verifier("bloqué sur cette étape : l'autopilote n'y revient pas",
          boucle.autopilote_du(T0 + timedelta(days=2))["objectif"], "Préparer la démo")
 objectifs.noter("Faire connaître Oko", "9 annuaires faits sur 15", "les annuaires sans compte")
