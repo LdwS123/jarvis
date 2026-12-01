@@ -361,6 +361,10 @@ verifier("historique : pas encore de fichier", tableau.lire_conversations(dossie
 
 # --- 5 ter. Le Markdown de ses réponses, lu par la page (node, s'il est là) ----------------------------------------
 html = (Path(tableau.__file__).parent / "tableau.html").read_text(encoding="utf-8")
+verifier("l'heure ailleurs : la Géorgie, San Francisco et New York, dans le coin de la réglette",
+         (all(f in html for f in ('"Asia/Tbilisi"', '"America/Los_Angeles"', '"America/New_York"')),
+          '<div class="fuseaux" id="fuseaux"' in html.split('<header class="reglette"', 1)[1].split("</header>", 1)[0],
+          "peindreFuseaux(d);" in html), (True, True, True))
 # Jeton périmé (Steve a redémarré, la page est restée ouverte) : elle se recharge seule, sans boucler, avec ton brouillon.
 verifier("jeton périmé : vu par le chat et par l'envoi", html.count("if (jetonPerime(r)) return;"), 2)
 if shutil.which("node"):
