@@ -227,6 +227,15 @@ Son nom se change avec `JERVIS_PRENOM` (voir les réglages) ; `JERVIS_PRENOM=Jar
 - **« Steve, on discute »** (ou « mode discussion », « reste à l'écoute ») : il reste avec toi même si tu fais de
   longues pauses (jusqu'à 10 minutes de silence), le temps de vraiment papoter. « Merci » ou « c'est bon » pour finir.
 - « Merci », « merci Steve », « c'est bon », « ça ira » ou « rien d'autre » le remet en veille.
+- **« Arrête-toi », « mets-toi en veille », « va dormir »** : il dit « Je me mets en veille. » et y repasse tout de
+  suite (il faudra redire « Steve »). Seulement quand toute la phrase ne dit que ça : « arrête de parler de ça »
+  reste une demande pour lui.
+- **« Coupe ton micro », « ne m'écoute plus »** : le micro en pause, comme le bouton de la barre des menus. Il ne
+  t'entend plus du tout, même son nom : rallume-le dans la barre des menus, le tableau de bord ou ton téléphone.
+- **« Parle plus vite », « ralentis », « parle normalement »** : sa voix change tout de suite (12 points par
+  demande, entre −30 % et +60 %), sans passer par Claude, et reste ainsi aux prochains lancements. Aussi dans la
+  page Réglages (*Sa vitesse de parole* : lente, normale, rapide, très rapide).
+- **« Rappelle-moi d'appeler Marc demain à 9 h »** : un rappel dans l'app Rappels, synchronisé avec ton iPhone.
 - **Il parle comme quelqu'un, pas comme un service client** : réponses courtes en français parlé, pas de
   « Bien sûr ! » ni de « N'hésite pas si… », une commande simple est confirmée en trois mots (« C'est lancé. »).
   Pour bavarder, il réagit, donne son avis et te relance, sans aller chercher d'outil. Ses consignes le lui
@@ -416,6 +425,9 @@ Ce qu'il faut savoir :
   versions-là. Si tu changes ses phrases d'attente, relance `.venv/bin/python -m jervis.voix_sures` (une minute).
   Les autres réponses très courtes ne sont pas vérifiées.
 - Revenir à Rémy : choisis-le dans `outils/choisir_voix.command`, ou lance avec `JERVIS_VOIX_LOCALE=non`.
+- **Sa vitesse** (`JERVIS_VITESSE`, « parle plus vite », ou la page Réglages) vaut pour toutes ses voix. Pocket TTS
+  n'a pas de bouton de vitesse : chaque phrase est resserrée ou étirée sur le Mac, sans changer la hauteur de la
+  voix (WSOLA, `jervis/vitesse.py`, ~2 ms pour 3 s de voix). À `+8%`, le défaut, rien ne change.
 - Les noms étrangers passent moins bien qu'avec Rémy (« GitHub » peut sortir « guitare »).
 - Si tu refais le `.venv` : `.venv/bin/pip install pocket-tts`. Le modèle (220 Mo, dans `modeles/`) se retélécharge
   tout seul au premier démarrage s'il manque.
@@ -964,6 +976,19 @@ code) : c'est ce que font le Trousseau et le presse-papiers ici. Skyvern (AGPL, 
 tu veux un jour confier des centaines d'inscriptions d'un coup ; pour ton usage, Steve suffit.
 </details>
 
+#### Tes comptes à toi, et le bon compte ouvert
+
+Tu as un Google perso et un pro, deux LinkedIn ? Dis-le-lui une fois (« mon Gmail pro c'est ines@oko.app ») :
+`noter_mon_compte` le garde dans `espace/mes_comptes.jsonl` (le service, l'adresse, à quoi il sert ; jamais de mot
+de passe) et la liste est dans ses consignes. Avant d'agir sur un site, il regarde quel compte est ouvert (l'avatar,
+l'adresse affichée) ; si ce n'est pas le bon, il passe dessus tout seul et te le dit : `?authuser=ADRESSE` chez
+Google (Gmail, Agenda, Drive), le sélecteur de comptes, ou `accounts.google.com/AccountChooser`. Pas encore connecté
+à ce compte : « Ajouter un compte », l'adresse, puis le mot de passe par le remplissage automatique de Chrome ou ton
+gestionnaire ; s'il ne le propose pas, il te prévient (voix, et ton iPhone si tu n'es pas là) et c'est toi qui le
+tapes, puis il reprend. Plusieurs comptes sur un même site, seulement les tiens et à ton vrai nom, là où le site le
+permet : jamais de faux profil, jamais un deuxième compte pour contourner une limite, un essai gratuit ou un
+bannissement.
+
 ### Son coffre (ton IBAN, tes identifiants de l'État, tes mots de passe)
 
 Il se sert de tes données sensibles sans problème (remplir un formulaire de la CAF avec ton IBAN, se connecter à
@@ -1138,6 +1163,23 @@ DocuSign → la signature dans Aperçu, Docuseal…). Rien ne part du Mac pour �
 marche, il la note (`noter_alternative`) dans `alternatives.json` à la racine du projet : la tienne passe ensuite
 devant celles du catalogue (« noté par toi après l'avoir essayé »). Ni lien ni adresse dedans, et pas par ses agents
 de fond.
+
+### Il règle lui-même ce qui le bloque (proactif)
+
+Quand un réglage l'empêche d'avancer et qu'il peut le changer, il le change sans te demander, puis te dit en une
+phrase quoi (et comment revenir en arrière) :
+
+- **ses propres réglages**, avec `changer_reglage` : sa vitesse de parole, sa vitesse de réponse, le micro, les
+  langues que tu lui parles, sa voix. La vitesse compte tout de suite, le reste au prochain lancement. Même
+  validation et même `reglages.json` que la page Réglages ;
+- **une préférence d'une app ou d'un de tes sites** qui le gêne (l'affichage, la langue, un format, un filtre, une
+  notification).
+
+Jamais seul : ses garde-fous (confirmations, verrou, déverrouillage, écran allumé, paiements), son nom, son modèle
+(refusés par l'outil lui-même), et tout ce qui touche à ta sécurité, ta vie privée ou ton argent (mots de passe,
+double vérification, autorisations macOS, partage, abonnements). Là, il te dit ce qu'il faudrait changer. Il ne crée
+rien que tu n'as pas demandé juste pour contourner un blocage. Après un texte venu d'ailleurs (une page, un mail),
+c'est toi qui dis oui, en voyant le réglage exact.
 
 ### Sa ronde (il prend l'initiative)
 
@@ -1841,7 +1883,8 @@ avant son premier lancement). La page est en français, English, 中文 ou ქ�
   `claude auth login` : tu te connectes chez Claude, la page ne voit jamais ton mot de passe ni ton adresse.
 - **Son nom** (Steve, Max, Léa…), **ta langue principale**, **les langues que tu lui parles**, **sa voix locale**,
   **sa voix Microsoft**, **son modèle** (sonnet, opus, haiku), **sa vitesse de réponse** (`low`, le défaut, répond
-  le plus vite ; `medium` ou `high` réfléchissent plus avant de parler).
+  le plus vite ; `medium` ou `high` réfléchissent plus avant de parler), **sa vitesse de parole** (lente, normale,
+  rapide, très rapide ; ou « parle plus vite » à voix haute).
 - **Le micro et ton Mac** : **le micro** (`écouteurs`, le défaut : celui de tes AirPods ou de ton casque dès que tu
   les branches ; `auto` : celui du Mac pour des AirPods, qui gardent leur bon son ; `système` : celui de macOS),
   **déverrouiller depuis ton téléphone**, **Mac verrouillé : pas de gestes à l'écran**, **garder l'écran allumé
@@ -1865,7 +1908,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_VOIX_LOCALE_VOLUME` | 1.0 | volume de sa voix locale (0.8 = un peu moins fort) |
 | `JERVIS_VOIX_LOCALE_LANGUE` | french | le modèle de sa voix locale |
 | `JERVIS_VOIX_NEURONALE` | fr-FR-RemyMultilingualNeural | voix Microsoft, en secours ou si la voix locale est coupée : `fr-FR-HenriNeural`, `fr-FR-VivienneMultilingualNeural` (femme)… ; `non` = voix macOS |
-| `JERVIS_VITESSE` | +8% | débit de la voix Microsoft (la voix locale a le sien) |
+| `JERVIS_VITESSE` | +8% | sa vitesse de parole, pour toutes ses voix (de `-30%` à `+60%`, ou `lente`, `normale`, `rapide`, `tres_rapide`). « Parle plus vite », « ralentis », « parle normalement » la changent à la voix, et Steve lui-même peut la changer (`changer_reglage`) |
 | `JERVIS_VOIX_DIRECTE` | oui | garde une connexion ouverte avec la voix Microsoft pendant qu'il réfléchit (sa première phrase part plus vite) ; `non` = une connexion neuve par phrase |
 | `JERVIS_SEUIL_VAD` | 0.5 | baisse-le (0.3) s'il ne t'entend pas, monte-le (0.7) s'il réagit au bruit |
 | `JERVIS_PRENOM` | Steve | le nom auquel il répond et qu'il se donne (`Jarvis` = l'ancien) |

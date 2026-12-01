@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config, langues, ligne, oral, voix_locale
+from . import config, langues, ligne, oral, vitesse, voix_locale
 
 _DOSSIER_AUDIO = Path(tempfile.mkdtemp(prefix="jervis-voix-"))
 _TINK = Path("/System/Library/Sounds/Tink.aiff")
@@ -155,7 +155,7 @@ def prechauffer() -> None:
 
 async def _say_vers_fichier(phrase: str, langue: str | None = None) -> Path | None:
     fichier = _nouveau_fichier(".aiff")
-    proc = await asyncio.create_subprocess_exec("say", "-v", _voix_mac(langue), "-r", config.DEBIT, "-o", str(fichier),
+    proc = await asyncio.create_subprocess_exec("say", "-v", _voix_mac(langue), "-r", vitesse.debit(), "-o", str(fichier),
                                                 phrase)
     await proc.wait()
     return fichier if proc.returncode == 0 and fichier.exists() else None
@@ -398,7 +398,7 @@ async def parler(texte: str) -> None:
             elif fichier:
                 await _jouer(["afplay", str(fichier)])
             else:
-                await _jouer(["say", "-v", _voix_mac(langue), "-r", config.DEBIT, phrase])
+                await _jouer(["say", "-v", _voix_mac(langue), "-r", vitesse.debit(), phrase])
             if fichier and phrase not in _pretes:
                 fichier.unlink(missing_ok=True)
         for phrase, fabrication in zip(phrases, fabrications):  # phrases coupées : on range quand même leurs fichiers

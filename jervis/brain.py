@@ -13,7 +13,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               ResultMessage, StreamEvent, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, query)
 
 from . import (attente, coffre, comptes, compteur, config, extras, graphe, langues, lecons, lexique, limites, naturel, noms,
-               objectifs, outils, reponses, savoir_faire)
+               objectifs, outils, proactif, reponses, savoir_faire)
 from .permissions import Gardien, lu_dehors_depuis, noter_outil
 
 # Ce que tu lui dis à voix haute pendant qu'il travaille : il le lit à la fin de l'outil en cours, sans s'arrêter.
@@ -503,7 +503,7 @@ def _consignes(ecran: bool) -> str:
                  .replace("{prenom}", config.PRENOM).replace("{briefing}", str(config.FICHIER_BRIEFING))
                  .replace("{bilan}", str(config.FICHIER_BILAN_SOIR)).replace("{bilan_heure}", config.BILAN_SOIR_HEURE)
                  .replace("{jeton}", JETON_VOIX).replace("{web}", CHROME if config.CHROME_PERSO else NAVIGATEUR_SEUL)
-                 .replace("{comptes}", comptes.consigne() + coffre.consigne())
+                 .replace("{comptes}", comptes.consigne() + coffre.consigne() + proactif.consigne())
                  .replace("{agents_navigateur}", AGENTS_AVEC_COMPTES if config.FOND_COMPTES else AGENTS_SANS_COMPTES))
     memoire = outils.lire_memoire() or "(rien pour l'instant)"
     # Tout ce qui part chez Claude passe par le coffre : un IBAN noté dans sa mémoire ou un document n'y part pas.

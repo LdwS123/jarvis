@@ -763,6 +763,17 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
     if action == "noter_publication":
         return (f"Je note que {str(entree.get('projet', '')).strip()} est sur {str(entree.get('site', '')).strip()} : "
                 f"« {str(entree.get('resume', '')).strip()} » (lien : {str(entree.get('lien', '')).strip() or 'aucun'}). Je peux ?")
+    if action == "noter_mon_compte":
+        compte = f"{str(entree.get('identifiant', '')).strip()} sur {str(entree.get('service', '')).strip()}"
+        if entree.get("retirer") is True:
+            return f"J'oublie ton compte {compte}. Je peux ?"
+        usage = str(entree.get("usage") or "").strip()
+        return f"Je retiens ton compte {compte}" + (f" ({usage})" if usage else "") + ". Je peux ?"
+    if action == "changer_reglage":
+        pourquoi = " ".join(str(entree.get("pourquoi") or "").split())
+        valeur = str(entree.get("valeur") or "").strip() or "le défaut"
+        return (f"Je change mon réglage {str(entree.get('nom', '')).strip()} : « {valeur} »"
+                + (f" ({pourquoi})" if pourquoi else "") + ". Je peux ?")
     if action == "retenir":
         return f"Je retiens sur toi : « {str(entree.get('fait', '')).strip()} »{_a_la_place(entree)}. Je peux ?"
     if action == "oublier":
@@ -1066,7 +1077,9 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        r"chercher_liens|"
                        # Les comptes : « c'est rangé », et la liste qu'il a écrite lui-même (jamais un mot de passe).
                        r"creer_mot_de_passe|copier_mot_de_passe|lister_comptes|signaler_captcha|attendre_validation|"
-                       r"noter_publication|"
+                       r"noter_publication|noter_mon_compte|"
+                       # Un de ses réglages changé (proactif.py) : « fait », écrit par le code.
+                       r"changer_reglage|"
                        # Ce qui n'est qu'à lui, et les limites des sites : des phrases du code, un domaine, une date
                        # (attente.py, limites.py).
                        r"attendre_ton_geste|noter_limite|"
@@ -1099,7 +1112,8 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
 # d'ailleurs, ou pendant le compte rendu d'un agent, c'est toi qui dis oui, en voyant le texte exact.
 ECRIT_POUR_PLUS_TARD = {"retenir", "oublier", "noter_lecon", "programmer_annonce", "lancer_tache_de_fond", "dire_a_un_agent",
                          "noter_publication", "noter_mot", "noter_savoir_faire", "definir_mode",
-                         "noter_regle_rangement", "noter_alternative", "noter_objectif"}
+                         "noter_regle_rangement", "noter_alternative", "noter_objectif", "noter_mon_compte",
+                         "changer_reglage"}
 # Ce qu'il te lit de ces outils avant de dire oui, et jusqu'où. Ce qui s'exécute est ce texte-là, mot pour mot :
 # au-delà de la limite, il ne coupe pas en douce, il refuse et redit plus court.
 A_MONTRER: dict[str, dict[str, int]] = {
@@ -1119,6 +1133,8 @@ A_MONTRER: dict[str, dict[str, int]] = {
     "attendre_validation": {"geste": 20, "site": 80},
     "noter_alternative": {"payant": 60, "gratuit": 200, "note": 200},
     "noter_objectif": {"objectif": 100, "ou_on_en_est": 300, "prochaine_etape": 200},
+    "noter_mon_compte": {"service": 100, "identifiant": 120, "usage": 40},
+    "changer_reglage": {"nom": 30, "valeur": 120, "pourquoi": 200},
 }
 
 

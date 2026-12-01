@@ -23,7 +23,8 @@ from urllib.parse import quote
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
 from . import (apis, appels, attente, bureau, coffre, comptes, compteur, config, dev, distance, graphe, gratuit, infos, infos2, lecons,
-               lecture, lexique, limites, noms, objectifs, permissions, processus, reponses, reunion, savoir_faire, vocal)
+               lecture, lexique, limites, noms, objectifs, permissions, proactif, processus, reponses, reunion, savoir_faire,
+               vocal)
 
 MEMOIRE = config.DOSSIER / "memoire.md"
 _TEMP = Path(tempfile.mkdtemp(prefix="jervis-outils-"))
@@ -1061,6 +1062,7 @@ OUTILS.append(lexique.outil_noter_mot)  # les mots qu'il entend mal chez toi (le
 OUTILS.extend([savoir_faire.outil_noter_savoir_faire, savoir_faire.outil_chercher_savoir_faire])  # ses recettes
 OUTILS.append(lecture.outil_lire_document)  # un PDF, un Word, un Excel en texte (lecture.py, MarkItDown)
 OUTILS.extend(comptes.OUTILS_COMPTES)  # créer des comptes à ta place (comptes.py)
+OUTILS.append(proactif.changer_reglage)  # changer seul un de ses réglages qui le bloque (proactif.py)
 OUTILS.extend(coffre.OUTILS_COFFRE)  # ton IBAN, tes identifiants, tes mots de passe : jamais vus par Claude
 OUTILS.extend(gratuit.OUTILS_GRATUIT)  # son catalogue d'alternatives gratuites (gratuit.py)
 OUTILS.append(objectifs.outil_noter_objectif)  # ses chantiers sur plusieurs jours (objectifs.py)

@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config, oral
+from . import config, oral, vitesse
 
 os.environ.setdefault("HF_HOME", str(config.DOSSIER / "modeles"))  # les modèles restent dans le dossier de Jervis
 
@@ -198,4 +198,6 @@ def dire(phrase: str) -> np.ndarray | None:
     son = sure(phrase)
     if son is None:
         son = fabriquer(phrase)
-    return None if son is None else np.clip(son * config.VOIX_LOCALE_VOLUME, -1.0, 1.0)
+    if son is None:
+        return None
+    return np.clip(vitesse.etirer(son) * config.VOIX_LOCALE_VOLUME, -1.0, 1.0)   # « parle plus vite » (vitesse.py)

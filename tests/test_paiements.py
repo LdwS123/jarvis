@@ -206,8 +206,8 @@ comptes.PUBLICATIONS = saved
 
 # --- Ses consignes ---------------------------------------------------------------------------------------------
 c = comptes.consigne()
-verifier("consigne : un seul compte par site, à son nom", ("Un seul compte par site" in c, "faux profil" in c),
-         (True, True))
+verifier("consigne : plusieurs comptes seulement les siens, à son nom, jamais pour contourner ni de faux profil",
+         ("seulement les siens" in c, "contourner une limite" in c, "faux profil" in c), (True, True, True))
 verifier("consigne : faire connaître → règles du site, il dit qu'il est le créateur, accord avant de publier",
          ("lister_publications" in c, "règles" in c, "créateur" in c, "Publie sans demander" in c),
          (True, True, True, True))

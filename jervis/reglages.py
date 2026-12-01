@@ -29,7 +29,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from . import config, langues
+from . import config, langues, vitesse
 
 PAGE = Path(__file__).with_name("reglages.html")
 MODELES = ("sonnet", "opus", "haiku")
@@ -61,6 +61,9 @@ CHAMPS = (
     Champ("EFFORT", "Sa vitesse de réponse",
           "low : il répond le plus vite (conseillé à l'oral) ; medium, high : il réfléchit plus avant de parler. "
           "Les grosses tâches partent de toute façon chez son expert, en fond."),
+    Champ("VITESSE", "Sa vitesse de parole",
+          "Pour toutes ses voix. Tu peux aussi le lui dire : « parle plus vite », « ralentis », « parle normalement » "
+          "(ça compte tout de suite, et pour la suite)."),
     # Le micro et ton Mac (voir config.py)
     Champ("MICRO", "Le micro",
           "écouteurs : celui de tes AirPods ou de ton casque dès que tu les branches, celui du Mac quand tu les "
@@ -81,6 +84,7 @@ CHAMPS = (
 NOMS = {c.nom for c in CHAMPS}
 # Les réglages à choix : les valeurs proposées par la page (MICRO accepte aussi un bout de nom, « Yeti »).
 CHOIX = {"MICRO": ("ecouteurs", "auto", "systeme"),
+         "VITESSE": tuple(vitesse.texte(p) for p in vitesse.NIVEAUX.values()),   # (ou tout « +15% » entre les bornes)
          **{nom: ("oui", "non") for nom in ("DEVERROUILLER", "VERROU", "RESTER_EVEILLE", "REVERROUILLER")}}
 _MICROS = {"ecouteurs": "ecouteurs", "écouteurs": "ecouteurs", "auto": "auto", "systeme": "systeme",
            "système": "systeme"}
@@ -163,6 +167,12 @@ def valider(donnees: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
                 erreurs.append(f"Vitesse inconnue : {valeur} ({', '.join(EFFORTS)}).")
             else:
                 propres[nom] = valeur
+        elif nom == "VITESSE":
+            if (p := vitesse.lire(valeur)) is None:
+                erreurs.append(f"Sa vitesse de parole : un pourcentage entre {vitesse.PLUS_LENT} % et +{vitesse.PLUS_VITE} % "
+                               "(« +20% »), ou lente, normale, rapide.")
+            else:
+                propres[nom] = vitesse.texte(p)
         elif nom == "MICRO":
             if (micro := _MICROS.get(valeur.casefold())) is not None:
                 propres[nom] = micro
@@ -265,6 +275,7 @@ def etat() -> dict[str, Any]:
         "en_service": {"PRENOM": config.PRENOM, "LANGUE": config.LANGUE, "LANGUES": config.LANGUES,
                        "VOIX_LOCALE": config.VOIX_LOCALE, "VOIX_NEURONALE": config.VOIX_NEURONALE,
                        "MODELE": config.MODELE_CLAUDE, "EFFORT": config.EFFORT, "MICRO": config.MICRO,
+                       "VITESSE": config.VITESSE,
                        **{nom: "oui" if getattr(config, nom) else "non"
                           for nom in ("DEVERROUILLER", "VERROU", "RESTER_EVEILLE", "REVERROUILLER")}},
         "variables": sorted(c.nom for c in CHAMPS if os.environ.get(f"JERVIS_{c.nom}") is not None),

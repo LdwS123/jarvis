@@ -17,7 +17,7 @@ import time
 import unicodedata
 
 from . import (bureau, chat, compteur, config, dev, langues, oral, poche, reunion, telephone, touche, tts, vocal,
-               voix_locale)
+               voix_locale, vitesse)
 from .brain import Cerveau
 from .naturel import corriger_transcription, decoder_epellation, epellation_en_cours, hesite, hors_alphabet, recoller
 from .fond import (BILAN_SOIR_LOIN, BILAN_SOIR_TELEPHONE, Evenement, Programmateur, Standard, Taches, notifier,
@@ -32,6 +32,18 @@ FIN_DE_CONVERSATION = re.compile(
     r"^(?:(?:non|ok|okay|bon|ah|bah)\W+)*(?:merci(?: beaucoup| bien)?|c'est tout|c'est bon|ça ira|ça va aller|"
     r"rien d'autre|rien|non|bonne nuit|à plus(?: tard)?|à tout à l'heure|stop|parfait|super)"
     r"(?:\W+(?:merci(?: beaucoup)?|c'est tout|c'est bon))*\W*$", re.IGNORECASE)
+# « Arrête-toi », « mets-toi en veille », « va dormir » : pareil, il repasse en veille (et le dit).
+_EN_VEILLE = (r"(?:tu peux\s+)?(?:(?:te mettre|mets[- ]toi|va|vas|passe|retourne|repasse)\s+en veille|"
+              r"ar+[eêè]te[sz]?[- ]toi|t'ar+[eêè]ter|va (?:dormir|te reposer|te coucher)|dors|repose[- ]toi|au dodo|"
+              r"veille|c'est fini(?: pour (?:l'instant|aujourd'hui|maintenant))?)")
+VEILLE = re.compile(rf"^(?:(?:bon|ok|okay|allez|maintenant|non|bah)\W+)*{_EN_VEILLE}(?:\W+(?:et\s+)?{_EN_VEILLE})*"
+                    r"(?:\W+(?:maintenant|s'il te pla[iî]t|stp|merci))*\W*$", re.IGNORECASE)
+# « Coupe ton micro », « ne m'écoute plus » : le micro en pause (comme le bouton de la barre des menus). Il ne
+# t'entend plus du tout, même son nom : on le rallume dans la barre des menus, le tableau de bord ou ton téléphone.
+PAUSE_MICRO = re.compile(
+    r"^(?:(?:bon|ok|okay|allez|maintenant|tu peux)\W+)*(?:(?:coupe|éteins|eteins|ferme|mets|désactive)\s+(?:ton|le)\s+"
+    r"micro(?:\s+en pause)?|ne m'écoute plus|arr[êe]te de m'écouter|mets[- ]toi en pause|pause(?: micro)?)"
+    r"(?:\W+(?:maintenant|s'il te pla[iî]t|stp|merci))*\W*$", re.IGNORECASE)
 # « Steve, on discute » : il reste à l'écoute sans limite de temps, jusqu'à « merci » ou « c'est bon ».
 DISCUSSION = re.compile(r"^(?:(?:allez|bon|viens)\W+)?(?:on (?:discute|papote|parle|cause)|discutons|"
                         r"mode (?:discussion|conversation)|reste (?:à l'écoute|avec moi|là))"
@@ -277,9 +289,21 @@ def bout_en_l_air(ajout: str) -> bool:
     return len(re.findall(r"[\w'’-]+", ajout)) <= 3 and phrase_coupee(ajout) and not fin_de_conversation(ajout)
 
 
+def _sans_nom(texte: str) -> str:
+    return re.sub(r"\s+", " ", SALUTATION.sub("", NOM.sub(" ", texte).strip(" ,.!?"))).strip().replace("’", "'")
+
+
 def fin_de_conversation(texte: str) -> bool:
-    sans_nom = NOM.sub(" ", texte)
-    return bool(FIN_DE_CONVERSATION.match(re.sub(r"\s+", " ", SALUTATION.sub("", sans_nom.strip(" ,.!?"))).strip()))
+    return bool(FIN_DE_CONVERSATION.match(_sans_nom(texte)) or VEILLE.match(_sans_nom(texte)))
+
+
+def veille_demandee(texte: str) -> bool:
+    """« Arrête-toi, mets-toi en veille » : il le dit (« Je me mets en veille. ») au lieu de « À plus tard »."""
+    return bool(VEILLE.match(_sans_nom(texte)))
+
+
+def pause_demandee(texte: str) -> bool:
+    return bool(PAUSE_MICRO.match(_sans_nom(texte)))
 
 
 def reste_apres_stop(texte: str) -> str:
@@ -1060,8 +1084,22 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         while commande:
             if fin_de_conversation(commande):
                 discussion["active"] = False
-                await parler("À plus tard.", interruptible=False)
+                await parler("Je me mets en veille." if veille_demandee(commande) else "À plus tard.",
+                             interruptible=False)
                 return
+            if pause_demandee(commande):  # le micro en pause, comme le bouton de la barre des menus
+                discussion["active"] = False
+                await parler("Je coupe mon micro. Rallume-le dans la barre des menus, le tableau de bord ou ton "
+                             "téléphone.", interruptible=False)
+                oreilles.pause(True)
+                etat.nom = "pause"
+                print("⏸ Micro en pause (à ta demande).", flush=True)
+                return
+            if sens := vitesse.demande(_sans_nom(commande)):  # « parle plus vite » : sans Claude, tout de suite
+                await parler(vitesse.changer(sens), interruptible=False)
+                print(f"   🗣 Vitesse de sa voix : {config.VITESSE}", flush=True)
+                commande = await ecouter_suite()
+                continue
             if m := DISCUSSION.match(commande):
                 discussion["active"] = True
                 if len(commande[m.end():].strip(" ,.!?")) < 3:  # juste « on discute » : pas besoin de Claude
