@@ -709,3 +709,10 @@ FOND_COMPTES = _env("FOND_COMPTES", "oui").lower() not in {"non", "off", "0"}
 # fin de ta phrase dite à voix haute (jervis/noms.py). Plus haut = moins de notes (entre 0 et 1).
 NOMS = _env("NOMS", "oui").lower() not in {"non", "off", "0"}
 NOMS_RESSEMBLANCE = float(_env("NOMS_RESSEMBLANCE", "0.75"))
+# Mac verrouillé : ses gestes à l'écran (Peekaboo) refusés, un clic ou un texte tapé irait sur l'écran de verrouillage.
+VERROU = _env("VERROU", "oui").lower() not in {"non", "off", "0"}
+# Pendant qu'il travaille (ta demande, un agent de fond), l'écran reste allumé : le Mac ne se verrouille pas en route.
+# À la fin, si tu n'es pas devant, il se reverrouille (REVERROUILLER). Il ne déverrouille jamais. Choix à toi : « oui ».
+RESTER_EVEILLE = _env("RESTER_EVEILLE", "non").lower() in {"oui", "on", "1"}
+RESTER_EVEILLE_MAX_S = float(_env("RESTER_EVEILLE_MAX_S", "1800"))   # au plus, même si un travail traîne
+REVERROUILLER = _env("REVERROUILLER", "oui").lower() not in {"non", "off", "0"}

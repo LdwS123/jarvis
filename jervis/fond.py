@@ -26,7 +26,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               TextBlock, ToolUseBlock, tool)
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-from . import apis, coffre, compteur, config, extras, infos, infos2, outils, permissions, processus, savoir_faire
+from . import apis, attente, coffre, compteur, config, extras, infos, infos2, outils, permissions, processus, savoir_faire
 from .brain import (EXPERT, _maintenant, avec_extras, carnet, documents, env_outils, navigateur_fond,
                     preparer_connecteurs)
 from .permissions import Gardien, est_lecture, noter_outil
@@ -315,6 +315,8 @@ class Taches:
         if config.FOND_COMPTES and not tache.lecture_seule:
             tache.profil = await asyncio.to_thread(outils.copier_profil, outils._TEMP / f"profil-fond-{tache.numero}")
         client = ClaudeSDKClient(options=self._options(tache))
+        if not tache.lecture_seule:
+            await attente.tenir()   # l'écran reste allumé pendant qu'il agit (JERVIS_RESTER_EVEILLE)
         textes: list[str] = []
         resultat = None
         try:
@@ -363,6 +365,8 @@ class Taches:
             with contextlib.suppress(Exception):
                 await client.disconnect()
             outils.jeter_profil(tache.profil)
+            if not tache.lecture_seule:
+                await attente.lacher()
 
 
 # --- Sa ronde : il regarde, il ne touche à rien ---------------------------------------------------

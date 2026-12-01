@@ -846,9 +846,11 @@ class Cerveau:
             self._en_appel = en_appel
             if self._menage_en_cours:
                 self._menage_en_cours.cancel()
+            await attente.tenir()   # l'écran reste allumé pendant qu'il travaille (JERVIS_RESTER_EVEILLE)
             try:
                 return await self._demander(f"({origine}) {texte}" if ecrit is not None else texte, ecrit)
             finally:
+                await attente.lacher()
                 self._par_ecrit, self._confirmer_ecrit = False, None
                 self._gardien.a_distance = self._en_appel = False
                 self._menage_en_cours = asyncio.get_running_loop().create_task(self._menage())

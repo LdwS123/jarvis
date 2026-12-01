@@ -22,7 +22,7 @@ from typing import Any, Awaitable, Callable, Iterable
 from claude_agent_sdk import tool
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny, ToolPermissionContext
 
-from . import appels, coffre, comptes, config, extras, proprio
+from . import appels, attente, coffre, comptes, config, extras, proprio
 
 
 class Decision(Enum):
@@ -2498,6 +2498,8 @@ class Gardien:
                                                 "l'écran : utilise l'outil envoyer_imessage, envoyer_whatsapp ou "
                                                 "envoyer_vocal_whatsapp (ce qu'il envoie est noté, et jamais relu "
                                                 "comme un ordre de lui).")
+        if outil.startswith("mcp__mac__") and config.VERROU and await attente.verrouille_recent():
+            return PermissionResultDeny(message=attente.GESTES_VERROUILLE)
         whatsapp = outil.startswith("mcp__mac__") and _vise_messages(nom_action(outil), entree, self._apps_vues)
         if whatsapp and (motif := self._motif_whatsapp(nom_action(outil), entree)):
             return PermissionResultDeny(message=motif)

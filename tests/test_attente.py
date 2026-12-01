@@ -329,5 +329,111 @@ verifier("outils : attendre_ton_geste et noter_limite sont à lui",
 verifier("permissions : ni l'un ni l'autre ne lui fait lire un texte du dehors",
          (lit_dehors("mcp__jervis__attendre_ton_geste"), lit_dehors("mcp__jervis__noter_limite")), (False, False))
 
+# --- Le Mac verrouillé : ses gestes à l'écran refusés, le reste passe --------------------------------------
+from jervis import permissions  # noqa: E402
+
+
+async def gestes() -> dict:
+    async def oui(_q: str) -> bool:
+        return True
+    g = permissions.Gardien(oui)
+    g.nouvelle_demande()
+    nom = lambda r: (type(r).__name__, getattr(r, "message", ""))  # noqa: E731
+    o = {}
+    attente._VU["quand"] = -1e9
+    mac["verrouille"] = True
+    o["clic"] = nom(await g("mcp__mac__click", {"on": "B1"}, None))
+    o["taper"] = nom(await g("mcp__mac__type", {"text": "bonjour"}, None))
+    o["shell"] = nom(await g("Bash", {"command": "ls ~/Documents"}, None))
+    n = sum(1 for c in lances if c[:3] == ("/usr/sbin/ioreg", "-n", "Root"))
+    await g("mcp__mac__click", {"on": "B2"}, None)
+    o["regards"] = sum(1 for c in lances if c[:3] == ("/usr/sbin/ioreg", "-n", "Root")) - n
+    config.VERROU = False
+    o["garde coupé"] = nom(await g("mcp__mac__click", {"on": "B1"}, None))[0]
+    config.VERROU = True
+    mac["verrouille"] = False
+    attente._VU["quand"] = -1e9
+    o["déverrouillé"] = nom(await g("mcp__mac__click", {"on": "B1"}, None))[0]
+    return o
+
+
+config.VERROU = True
+o = asyncio.run(gestes())
+verifier("verrouillé : un clic refusé, il sait quoi faire à la place",
+         (o["clic"][0], "écran de verrouillage" in o["clic"][1], "AppleScript" in o["clic"][1],
+          "deverrouiller" in o["clic"][1]), ("PermissionResultDeny", True, True, True))
+verifier("verrouillé : un texte tapé refusé aussi", o["taper"][0], "PermissionResultDeny")
+verifier("verrouillé : le shell passe", o["shell"][0], "PermissionResultAllow")
+verifier("verrouillé : un seul coup d'œil pour deux gestes rapprochés", o["regards"], 0)
+verifier("verrouillé : JERVIS_VERROU=non coupe ce garde", o["garde coupé"] != "PermissionResultDeny", True)
+verifier("déverrouillé : ses gestes repassent", o["déverrouillé"] != "PermissionResultDeny", True)
+verifier("consigne : le Mac verrouillé, ce qui marche encore",
+         ("tes gestes à l'écran (mcp__mac__) sont refusés" in attente.consigne(), "AppleScript" in attente.consigne()),
+         (True, True))
+
+# --- Rester éveillé pendant qu'il travaille ----------------------------------------------------------------
+
+
+class FauxCafe:
+    def __init__(self):
+        self.fini = False
+
+    def terminate(self):
+        self.fini = True
+
+
+cafes: list[FauxCafe] = []
+
+
+async def faux_eveiller():
+    cafes.append(FauxCafe())
+    return cafes[-1]
+
+
+attente.EVEILLER = faux_eveiller
+
+
+def pmset() -> int:
+    return sum(1 for c in lances if c[:2] == ("/usr/bin/pmset", "displaysleepnow"))
+
+
+async def travail(*etapes):
+    for e in etapes:
+        await (attente.tenir() if e == "+" else attente.lacher())
+
+
+config.RESTER_EVEILLE = False
+mac["verrouille"], mac["inactif_s"] = False, 5.0
+asyncio.run(travail("+", "-"))
+verifier("éveil : coupé par défaut, rien ne tient l'écran", (len(cafes), attente._EVEIL["travaux"]), (0, 0))
+config.RESTER_EVEILLE, config.REVERROUILLER = True, True
+attente.demande_de("voix")   # tu viens de lui parler : tu es devant
+avant = pmset()
+asyncio.run(travail("+", "+"))
+verifier("éveil : un seul caffeinate pour deux travaux", (len(cafes), cafes[0].fini), (1, False))
+asyncio.run(travail("-"))
+verifier("éveil : tenu tant qu'un travail dure", cafes[0].fini, False)
+asyncio.run(travail("-"))
+verifier("éveil : lâché au dernier ; tu es devant, pas de reverrouillage", (cafes[0].fini, pmset() - avant), (True, 0))
+attente.demande_de("iMessage")
+asyncio.run(travail("+", "-"))
+verifier("éveil : tu es loin → le Mac se reverrouille à la fin", (len(cafes), cafes[1].fini, pmset() - avant), (2, True, 1))
+config.REVERROUILLER = False
+asyncio.run(travail("+", "-"))
+verifier("éveil : JERVIS_REVERROUILLER=non → pas de reverrouillage", pmset() - avant, 1)
+config.REVERROUILLER = True
+attente.demande_de("voix")
+mac["verrouille"] = True
+asyncio.run(travail("+"))
+verifier("éveil : un Mac déjà verrouillé le reste (rien n'est lancé)", (len(cafes), attente._EVEIL["proc"]), (3, None))
+asyncio.run(travail("-", "-", "-"))
+verifier("éveil : jamais en dessous de zéro", attente._EVEIL["travaux"], 0)
+mac["verrouille"] = False
+verifier("éveil : le vrai caffeinate meurt avec Steve et a une limite",
+         ('"-w", str(os.getpid())' in __import__("inspect").getsource(attente._eveiller_vrai),
+          '"-t", str(int(config.RESTER_EVEILLE_MAX_S))' in __import__("inspect").getsource(attente._eveiller_vrai)),
+         (True, True))
+config.RESTER_EVEILLE = False
+
 print(f"\n{'✅' if not echecs else '❌'} attente : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

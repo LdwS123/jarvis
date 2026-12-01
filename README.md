@@ -1501,6 +1501,18 @@ prend si ça colle et te demande dans le doute avant d'écrire ou d'appeler. `ch
 aussi les noms qui sonnent pareil. Le son ne quitte jamais le Mac. `JERVIS_NOMS=non` pour couper,
 `JERVIS_NOMS_RESSEMBLANCE` (0,75) pour en avoir moins (plus haut) ou plus (plus bas).
 
+**Le Mac verrouillé : il continue d'agir.** Il ne déverrouille jamais à ta place (ton mot de passe et Touch ID
+restent à toi), et macOS ne laisse personne voir l'écran ni cliquer tant qu'il est verrouillé : un clic ou un texte
+tapé irait sur l'écran de verrouillage. Ses gestes à l'écran sont donc refusés le temps du verrou
+(`JERVIS_VERROU=non` pour couper ce garde), et il passe par tout ce qui marche sans écran : le shell et tes fichiers,
+Mail, Messages, Agenda, Rappels, Notes par AppleScript, ses outils (iMessage, mails…), son navigateur invisible, ses
+agents de fond. S'il lui faut vraiment l'écran, il te prévient (`attendre_ton_geste`) et reprend seul.
+Pour qu'il ne perde pas l'écran en plein travail quand tu es loin : `JERVIS_RESTER_EVEILLE=oui`. Pendant qu'il
+travaille (ta demande, un agent de fond), `caffeinate` garde l'écran allumé (le Mac ne se verrouille pas en route),
+`JERVIS_RESTER_EVEILLE_MAX_S` (1800 s) au plus ; à la fin, si tu n'es pas devant, le Mac se reverrouille aussitôt
+(`JERVIS_REVERROUILLER`, oui par défaut). Un Mac déjà verrouillé le reste. Le revers : le temps du travail, ton Mac
+reste ouvert à qui passe devant ; c'est pourquoi c'est à toi de l'allumer.
+
 ### Ce qu'il te demande encore
 
 **Presque rien : par défaut (`JERVIS_CONFIRMATIONS=autonome`), il fait tout seul et en prend la responsabilité.**
@@ -2024,6 +2036,10 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_FOND_COMPTES` | oui | ses agents de fond ouvrent une copie des sessions de son navigateur (sans mots de passe) ; `non` = navigateur vide |
 | `JERVIS_NOMS` | oui | une note quand un nom entendu sonne comme un de tes contacts ; `non` = coupé |
 | `JERVIS_NOMS_RESSEMBLANCE` | 0.75 | à partir de quelle ressemblance (0 à 1) ; plus haut = moins de notes |
+| `JERVIS_VERROU` | oui | Mac verrouillé : ses gestes à l'écran refusés (ils iraient sur l'écran de verrouillage) |
+| `JERVIS_RESTER_EVEILLE` | non | « oui » : l'écran reste allumé pendant qu'il travaille, le Mac ne se verrouille pas en route |
+| `JERVIS_RESTER_EVEILLE_MAX_S` | 1800 | combien de temps au plus il le garde allumé |
+| `JERVIS_REVERROUILLER` | oui | à la fin de son travail, si tu n'es pas devant, le Mac se reverrouille |
 | `JERVIS_SCREENPIPE` | auto | `auto` = s'il tourne ; `oui` = toujours ; `non` = jamais |
 | `JERVIS_SCREENPIPE_MCP` | screenpipe-mcp@0.18.14 | version du connecteur screenpipe |
 | `JERVIS_TABLEAU` | oui | `non` = pas de tableau de bord |
@@ -2084,7 +2100,7 @@ Valider depuis l'iPhone, les recettes automatiques, le catalogue gratuit et ses 
 Le graphe (sans Claude ni Ollama, la base embarquée dans un dossier temporaire) : `tests/test_graphe.py`.
 Ses documents et Notion (dossier temporaire, faux client Claude) : `tests/test_documents.py`.
 Créer des comptes (faux Trousseau, faux presse-papiers, fausse base de Messages) : `tests/test_comptes.py`.
-Ce qui n'est qu'à toi, les limites des sites, les noms mal entendus, l'appel loin du Mac et la copie du navigateur des agents (faux `ioreg`, faux iPhone, dossier temporaire) : `tests/test_attente.py`.
+Ce qui n'est qu'à toi, les limites des sites, les noms mal entendus, l'appel loin du Mac, la copie du navigateur des agents, le Mac verrouillé et l'écran tenu allumé (faux `ioreg`, faux iPhone, dossier temporaire) : `tests/test_attente.py`.
 Le coffre (masquage, données trouvées rangées toutes seules, un vrai document rempli dans la cage sans Internet ; Trousseau, presse-papiers et fenêtre du mot de passe simulés) et son propre code : `tests/test_coffre.py`.
 Payer coupé, les numéros de carte, les CAPTCHA et ses publications (fausse notification, dossier temporaire) : `tests/test_paiements.py`.
 Ses outils d'infos (actualité, météo, change, Wikipédia, jours fériés, cryptos), sans réseau : `tests/test_infos.py`.

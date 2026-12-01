@@ -13,6 +13,8 @@ sur ton téléphone), jamais le texte. Rien de ce qu'il a lu sur une page ne pas
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import os
 import plistlib
 import re
 import time
@@ -92,6 +94,25 @@ async def ecran_verrouille() -> bool:
     """Le Mac est-il verrouillé (écran de connexion, économiseur avec mot de passe) ? Dans le doute : non."""
     code, sortie = await LANCER("/usr/sbin/ioreg", "-n", "Root", "-d1", "-a")
     return bool(not code and verrouille_dans(sortie))
+
+
+_VU = {"quand": -1e9, "verrouille": False}   # le dernier coup d'œil (le garde des gestes en fait beaucoup)
+
+
+async def verrouille_recent(secondes: float = 2.0) -> bool:
+    """ecran_verrouille, regardé au plus une fois toutes les `secondes` (pour le garde des gestes à l'écran)."""
+    if time.monotonic() - _VU["quand"] > secondes:
+        _VU.update(verrouille=await ecran_verrouille(), quand=time.monotonic())
+    return bool(_VU["verrouille"])
+
+
+# Ce que le gardien répond à un geste à l'écran (Peekaboo) sur un Mac verrouillé : un clic ou un texte tapé irait sur
+# l'écran de verrouillage, jamais dans l'app voulue.
+GESTES_VERROUILLE = ("Le Mac est verrouillé : aucun geste à l'écran (un clic ou un texte tapé irait sur l'écran de "
+                     "verrouillage, et tu ne vois rien). Presque tout le reste marche : le shell et ses fichiers, Mail, "
+                     "Messages, Agenda, Rappels, Notes par AppleScript, tes outils (envoyer_imessage, ses mails…), "
+                     "ton navigateur invisible, tes agents de fond. Passe par là ; s'il te faut vraiment l'écran, "
+                     "attendre_ton_geste avec geste = « deverrouiller ».")
 
 
 async def inactif_depuis() -> float | None:
@@ -174,6 +195,49 @@ def _site(brut: Any) -> str | None:
 def _minutes() -> str:
     m = config.ATTENTE_MAX_S / 60
     return f"{m:.0f} min" if m >= 1 else f"{config.ATTENTE_MAX_S:.0f} s"
+
+
+# --- Rester éveillé pendant qu'il travaille (JERVIS_RESTER_EVEILLE) ---------------------------------------
+# Le Mac se verrouille tout seul quand l'écran s'éteint, faute de clavier ou de souris : en plein travail (ta demande
+# depuis l'iPhone, un agent de fond), Steve perdrait l'écran et ses gestes. Réglage choisi par toi : pendant qu'il
+# travaille, `caffeinate` garde l'écran allumé (RESTER_EVEILLE_MAX_S au plus, et il meurt avec Steve) ; à la fin, si
+# tu n'es pas devant, le Mac se reverrouille aussitôt. Il ne déverrouille jamais : un Mac déjà verrouillé le reste.
+
+async def _eveiller_vrai() -> Any:
+    try:
+        return await asyncio.create_subprocess_exec(
+            "/usr/bin/caffeinate", "-d", "-i", "-t", str(int(config.RESTER_EVEILLE_MAX_S)), "-w", str(os.getpid()),
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    except OSError:
+        return None
+
+EVEILLER: Callable[[], Awaitable[Any]] = _eveiller_vrai   # remplaçable dans les tests
+_EVEIL: dict[str, Any] = {"travaux": 0, "proc": None}
+
+
+async def tenir() -> None:
+    """Un travail commence (ta demande, un agent de fond) : l'écran reste allumé tant qu'il dure (si tu l'as choisi)."""
+    _EVEIL["travaux"] += 1
+    try:
+        if config.RESTER_EVEILLE and _EVEIL["proc"] is None and not await ecran_verrouille():
+            _EVEIL["proc"] = await EVEILLER()
+    except Exception:
+        pass
+
+
+async def lacher() -> None:
+    """Un travail finit : au dernier, l'écran peut de nouveau s'éteindre, et le Mac se reverrouille si tu es loin."""
+    _EVEIL["travaux"] = max(0, _EVEIL["travaux"] - 1)
+    if _EVEIL["travaux"] or _EVEIL["proc"] is None:
+        return
+    proc, _EVEIL["proc"] = _EVEIL["proc"], None
+    try:
+        with contextlib.suppress(ProcessLookupError):
+            proc.terminate()
+        if config.REVERROUILLER and await absent():   # il l'a tenu ouvert pour travailler : il le referme
+            await LANCER("/usr/bin/pmset", "displaysleepnow")
+    except Exception:
+        pass
 
 
 # --- L'outil ----------------------------------------------------------------------------------------------
@@ -272,8 +336,10 @@ async def attendre_ton_geste(args: dict[str, Any]) -> dict[str, Any]:
 
 CONSIGNE = """
 Ce qui n'est qu'à lui (tu ne le fais jamais à sa place, mais tu ne restes pas bloqué en silence) :
-- Le Mac verrouillé : regarder_ecran te le dit. Fais d'abord tout ce qui marche sans voir l'écran (fichiers, mails,
-  messages, le web, ton navigateur sans fenêtre) ; s'il te faut vraiment l'écran, attendre_ton_geste « deverrouiller ».
+- Le Mac verrouillé : regarder_ecran te le dit, et tes gestes à l'écran (mcp__mac__) sont refusés. Presque tout le
+  reste marche : le shell et ses fichiers, Mail, Messages, Agenda, Rappels, Notes par AppleScript, tes outils
+  (envoyer_imessage, ses mails…), ton navigateur invisible, tes agents de fond. Fais tout par là, sans le lui
+  demander ; s'il te faut vraiment l'écran, attendre_ton_geste « deverrouiller ».
 - Son mot de passe du Mac, Touch ID, Face ID : jamais toi. Une fenêtre les demande → attendre_ton_geste
   « mot_de_passe ». Une connexion à approuver sur son téléphone → attendre_ton_geste « telephone » avec le site.
 - Une autorisation macOS qui manque (disque, accessibilité, écran, clavier) → attendre_ton_geste « autorisation »
