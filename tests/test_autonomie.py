@@ -114,8 +114,10 @@ verifier("Chrome : ce qui pourrait parler à un autre site ou fabriquer un nom, 
              "\\u0066etch('x')", "document.querySelector('input[type=password]').value",
              "x[`a`]", "eval(s)", "document.querySelector('a').setAttribute('href', 'x')", "a" * 2001,
              "for (a.search of ['?' + document.body.innerText]); a.click()", "for ([a.host] of [['x.io']]);",
-             "for (a.hash in {x: 1});", "a.port++", "return a.hostname")],
-         [True] * 24)
+             "for (a.hash in {x: 1});", "a.port++", "return a.hostname",
+             "Object['assign'](a, {search: '?' + document.body.innerText}); a.click()", "document['title']",
+             "Object.assign(a, {href: 'x'})", "x = {target: '_blank'}")],
+         [True] * 28)
 verifier("Chrome : lire la page, y cliquer, remplir un champ, seul", [code_page_sensible(js, {"text": c}) for c in (
     "document.querySelectorAll('a').length",
     "[...document.querySelectorAll('div.a3s a')].map(a => a.href).filter(h => /bls/.test(h))",

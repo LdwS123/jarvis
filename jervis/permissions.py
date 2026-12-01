@@ -284,15 +284,18 @@ CODE_PAGE_LECTURE = re.compile(
 _CODE_PAGE_INTERDIT = re.compile(
     r"fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|RTC|import|eval|Function|constructor|prototype|__proto__"
     r"|globalThis|window|\bself\b|\btop\b|parent|frames|opener|defaultView|contentWindow|contentDocument|\bthis\b"
-    r"|Reflect|Proxy|Object\s*\.|\bwith\b|arguments|setTimeout|setInterval|requestIdleCallback|requestAnimationFrame"
+    r"|Reflect|Proxy|\bObject\b|assign|define|setPrototypeOf|getOwnProperty|\bwith\b|arguments|setTimeout|setInterval|requestIdleCallback|requestAnimationFrame"
     r"|queueMicrotask|location|\bopen\b|navigator|cookie|[sS]torage|indexedDB|caches|[wW]orker|Blob|ObjectURL"
     r"|createElement|createRange|HTML|write|\bsrc|srcdoc|href\s*=(?!=)|\baction\b|formAction|submit|setAttribute"
     r"|attributes|style|url\s*\(|Image|Audio|Video|postMessage|atob|btoa|fromCharCode|unescape|decodeURI|\\[xu0-7]"
-    r"|chrome|password|passwd|\bpwd\b|`|\bnew\s+(?!(?:Set|Map|Date|RegExp)\s*\()",
+    r"|chrome|password|passwd|\bpwd\b|`|\bnew\s+(?!(?:Set|Map|Date|RegExp)\s*\()"
+    # les morceaux d'adresse d'un lien, sous toutes les formes (a.search, {search: …}) ; seul a.href se lit
+    r"|\b(?:host|hostname|pathname|protocol|search|hash|port|ping|target|download|username|origin|searchParams)\b"
+    r"|href\s*:",
     re.IGNORECASE)
 # Un accès calculé (x[k], x['a'+'b']) ou une clé calculée ({[k]: f} = document) fabriquerait un nom interdit
-# ci-dessus : seuls passent un index en chiffres et une chaîne d'un seul tenant, que la liste a déjà relue.
-_ACCES_CALCULE = re.compile(r"(?:[\w$)\]]|\?\.)\s*\[(?!\s*(?:-?\d{1,6}|'[\w .:#>=*^$|~-]*'|\"[\w .:#>=*^$|~-]*\")\s*\])"
+# ci-dessus (Object['assign'] aussi) : seul passe un index en chiffres.
+_ACCES_CALCULE = re.compile(r"(?:[\w$)\]]|\?\.)\s*\[(?!\s*-?\d{1,6}\s*\])"
                             r"|[{,]\s*\[")
 # Écrire dans un élément : seulement un champ (value, checked…). a.search = …, a.ping = … puis un clic, ou
 # [a.host] = […], enverraient la page ailleurs.
