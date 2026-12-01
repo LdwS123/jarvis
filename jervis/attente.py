@@ -245,7 +245,10 @@ async def lacher() -> None:
 async def _deverrouiller() -> dict[str, Any]:
     if not await ecran_verrouille():
         return _texte("Le Mac n'est pas verrouillé : reprends (regarde de nouveau l'écran si besoin).")
-    ou = await prevenir(PHRASES["deverrouiller"], "deverrouiller")
+    phrase = PHRASES["deverrouiller"]
+    if config.DEVERROUILLER:   # loin du Mac : ta page sur ton téléphone tape ton mot de passe (jervis/deverrou.py)
+        phrase += f" De loin : ta page {config.PRENOM} sur ton téléphone, Ton Mac → Déverrouiller."
+    ou = await prevenir(phrase, "deverrouiller")
 
     async def ouvert() -> bool:
         return not await ecran_verrouille()

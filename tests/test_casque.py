@@ -58,6 +58,25 @@ verifier("un bout du nom, débranché : celui de macOS", appareils.choisir_micro
 verifier("un bout du nom qui ne désigne qu'une sortie : pas un micro",
          appareils.choisir_micro("Haut-parleurs", MAC, TOUS), None)
 verifier("réglage vide : comme auto", appareils.choisir_micro("", AIRPODS, TOUS), "Micro MacBook Air")
+# « ecouteurs » : tes écouteurs branchés, il t'écoute par leur micro (même si macOS garde celui du Mac)
+CASQUE_USB = Appareil(97, "Casque USB", "usb ", True)
+ECRAN = Appareil(98, "Écran LG", "hdmi", False)
+verifier("écouteurs : tes AirPods où il te parle → leur micro, même si macOS garde celui du Mac",
+         appareils.choisir_micro("ecouteurs", MAC, TOUS, sortie=AIRPODS), "AirPods de Toi")
+verifier("écouteurs : macOS a déjà pris les AirPods → eux",
+         appareils.choisir_micro("ecouteurs", AIRPODS, TOUS, sortie=AIRPODS), "AirPods de Toi")
+verifier("écouteurs : Bluetooth basse consommation, pareil",
+         appareils.choisir_micro("écouteurs", MAC, [MAC, AIRPODS_LE], sortie=AIRPODS_LE), "Beats Fit Pro")
+verifier("écouteurs : un casque USB", appareils.choisir_micro("ecouteurs", MAC, [MAC, CASQUE_USB], sortie=CASQUE_USB),
+         "Casque USB")
+verifier("écouteurs : prise jack → celui de macOS (le micro du casque)",
+         appareils.choisir_micro("ecouteurs", MAC, TOUS, sortie=CASQUE_FIL), None)
+verifier("écouteurs : sans écouteurs (haut-parleurs du Mac) → celui de macOS",
+         appareils.choisir_micro("ecouteurs", MAC, TOUS, sortie=HP_MAC), None)
+verifier("écouteurs : un écran sans micro → celui de macOS",
+         appareils.choisir_micro("ecouteurs", MAC, TOUS + [ECRAN], sortie=ECRAN), None)
+verifier("écouteurs : jamais le micro de l'iPhone (peut-être dans ta poche)",
+         appareils.choisir_micro("ecouteurs", IPHONE, TOUS, sortie=HP_MAC), "Micro MacBook Air")
 
 # --- CoreAudio (appareils.par_defaut, tous) -----------------------------------------------------------------
 

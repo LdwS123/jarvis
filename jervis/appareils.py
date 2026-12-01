@@ -12,7 +12,8 @@ from __future__ import annotations
 import ctypes
 from dataclasses import dataclass
 
-# Les appareils « loin de toi » : avec eux comme micro, on préfère celui du Mac (réglage MICRO = "auto").
+# Les appareils « loin de toi » : avec eux comme micro, on préfère celui du Mac (réglage MICRO = "auto" ; avec
+# "ecouteurs", seul le micro de l'iPhone reste écarté : celui de tes écouteurs est celui qu'on veut).
 #   blue / blea : Bluetooth (AirPods, casque) — leur micro les ferait passer en « qualité téléphone » ;
 #   ccwd : le micro de ton iPhone (Continuité), peut-être dans ta poche.
 LOIN = ("blue", "blea", "ccwd")
@@ -146,8 +147,12 @@ def regler_micro(objet: int) -> bool:
         return False
 
 
-def choisir_micro(reglage: str, defaut: Appareil | None, appareils: list[Appareil]) -> str | None:
+def choisir_micro(reglage: str, defaut: Appareil | None, appareils: list[Appareil],
+                  sortie: Appareil | None = None) -> str | None:
     """Le nom du micro à ouvrir, ou None pour celui de macOS.
+    "ecouteurs" : tes écouteurs ou ton casque branchés (AirPods, Bluetooth, USB, prise jack) : leur micro, même si
+    macOS garde celui du Mac ; sans écouteurs, celui de macOS (jamais celui de l'iPhone, peut-être dans ta poche).
+    `sortie` : là où il te parle (None : demandée à macOS).
     "systeme" : toujours celui de macOS. "auto" : celui de macOS, sauf s'il est loin de toi (AirPods, casque
     Bluetooth, iPhone) : alors celui du Mac, et tes AirPods gardent leur bon son. Autre chose : un bout du nom
     du micro voulu (« MacBook », « Yeti »…) ; s'il n'est pas branché, celui de macOS."""
@@ -155,10 +160,20 @@ def choisir_micro(reglage: str, defaut: Appareil | None, appareils: list[Apparei
     micros = [a for a in appareils if a.entree and a.nom]
     if reglage.casefold() == "systeme":
         return None
+    integre = next((a for a in micros if a.transport == INTEGRE), None)
+    if reglage.casefold() in {"ecouteurs", "écouteurs"}:
+        sortie = sortie if sortie is not None else par_defaut()[1]
+        if sortie is not None and sortie.transport not in {INTEGRE, "ccwd"}:
+            portes = next((a for a in micros if a.id == sortie.id), None) or next(
+                (a for a in micros if a.nom == sortie.nom), None)   # les écouteurs où il te parle ont un micro
+            if portes is not None:
+                return portes.nom
+        if defaut is not None and defaut.transport == "ccwd":
+            return integre.nom if integre else None
+        return None   # la prise jack : macOS prend déjà le micro du casque (« Micro externe »)
     if reglage.casefold() == "auto":
         if defaut is None or defaut.transport not in LOIN:
             return None
-        integre = next((a for a in micros if a.transport == INTEGRE), None)
         return integre.nom if integre else None
     voulu = next((a for a in micros if reglage.casefold() in a.nom.casefold()), None)
     return voulu.nom if voulu else None

@@ -340,6 +340,28 @@ else:
     verifier("depuis le Mac ou sans le jeton : refusé", (au_tel({"etat": "ecoute"}, {**LOCAL, "X-Jeton": ecran.jeton}),
                                                        au_tel({"etat": "ecoute"}, MOI)), (403, 403))
     poche._occupe_jusqua = 0.0
+
+    # Déverrouiller le Mac depuis ton téléphone : le mot de passe passe du corps de la requête à deverrou, c'est tout.
+    from jervis import deverrou
+    recus: list[tuple] = []
+
+    async def faux_deverrou(mot_de_passe, appareil="?"):
+        recus.append((mot_de_passe, appareil))
+        return {"ok": True, "message": "Mac déverrouillé ✓"}
+    vrai_deverrou, deverrou.deverrouiller = deverrou.deverrouiller, faux_deverrou
+    dev = lambda ent: demander("POST", "/mac/deverrouiller", {**ent, **json_},
+                               json.dumps({"mot_de_passe": "secret-de-test"}).encode())
+    r, corps = dev(AVEC)
+    verifier("déverrouiller depuis ton téléphone : le mot de passe va droit au Mac",
+             (r.status, json.loads(corps), recus), (200, {"ok": True, "message": "Mac déverrouillé ✓"},
+                                                    [("secret-de-test", "iPhone")]))
+    recus.clear()
+    verifier("… depuis le Mac, sans le jeton, ou d'un téléphone pas relié : refusé",
+             ([dev(e)[0].status for e in ({**LOCAL, "X-Jeton": ecran.jeton}, MOI, {**TEL, "X-Jeton": ecran.jeton})],
+              recus), ([403, 403, 403], []))
+    verifier("… et le mot de passe n'est pas dans le journal", "secret-de-test" in journal.read_text(encoding="utf-8"),
+             False)
+    deverrou.deverrouiller = vrai_deverrou
     verifier("parler : un enregistrement illisible", demander("POST", "/parler", {**AVEC, "Content-Type": "audio/wav"},
                                                               b"pas un wav")[0].status, 400)
     verifier("parler sans le jeton : refusé", demander("POST", "/parler", {**MOI, "Content-Type": "audio/wav"},

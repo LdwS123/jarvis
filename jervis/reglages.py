@@ -61,8 +61,30 @@ CHAMPS = (
     Champ("EFFORT", "Sa vitesse de réponse",
           "low : il répond le plus vite (conseillé à l'oral) ; medium, high : il réfléchit plus avant de parler. "
           "Les grosses tâches partent de toute façon chez son expert, en fond."),
+    # Le micro et ton Mac (voir config.py)
+    Champ("MICRO", "Le micro",
+          "écouteurs : celui de tes AirPods ou de ton casque dès que tu les branches, celui du Mac quand tu les "
+          "enlèves (des AirPods passent alors en qualité téléphone tant qu'il écoute). auto : celui du Mac pour des "
+          "AirPods, qui gardent leur bon son. système : celui que macOS choisit."),
+    Champ("DEVERROUILLER", "Déverrouiller depuis ton téléphone",
+          "Le bouton Déverrouiller de ta page sur ton téléphone : ton mot de passe y est tapé et part droit au Mac, "
+          "qui le tape sur l'écran de verrouillage. Jamais gardé, jamais montré à Claude."),
+    Champ("VERROU", "Mac verrouillé : pas de gestes à l'écran",
+          "Tant que le Mac est verrouillé, il ne clique ni ne tape à l'écran (ça irait sur l'écran de verrouillage) "
+          "et passe par ce qui marche sans écran : fichiers, Mail, Messages, son navigateur invisible…"),
+    Champ("RESTER_EVEILLE", "Garder l'écran allumé pendant qu'il travaille",
+          "Le Mac ne se verrouille pas au milieu d'un travail quand tu es loin. Le revers : le temps du travail, il "
+          "reste ouvert à qui passe devant."),
+    Champ("REVERROUILLER", "Reverrouiller ensuite",
+          "À la fin de son travail, si tu n'es pas devant, le Mac se reverrouille tout de suite."),
 )
 NOMS = {c.nom for c in CHAMPS}
+# Les réglages à choix : les valeurs proposées par la page (MICRO accepte aussi un bout de nom, « Yeti »).
+CHOIX = {"MICRO": ("ecouteurs", "auto", "systeme"),
+         **{nom: ("oui", "non") for nom in ("DEVERROUILLER", "VERROU", "RESTER_EVEILLE", "REVERROUILLER")}}
+_MICROS = {"ecouteurs": "ecouteurs", "écouteurs": "ecouteurs", "auto": "auto", "systeme": "systeme",
+           "système": "systeme"}
+_OUI_NON = {"oui": "oui", "on": "oui", "1": "oui", "non": "non", "off": "non", "0": "non"}
 
 
 def fichier() -> Path | None:
@@ -141,6 +163,18 @@ def valider(donnees: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
                 erreurs.append(f"Vitesse inconnue : {valeur} ({', '.join(EFFORTS)}).")
             else:
                 propres[nom] = valeur
+        elif nom == "MICRO":
+            if (micro := _MICROS.get(valeur.casefold())) is not None:
+                propres[nom] = micro
+            elif re.fullmatch(r"[\w][\w .'’()&+-]{0,59}", valeur):  # un bout du nom d'un micro (« Yeti »)
+                propres[nom] = valeur
+            else:
+                erreurs.append("Le micro : écouteurs, auto, système, ou un bout de son nom.")
+        elif nom in CHOIX:
+            if (oui_non := _OUI_NON.get(valeur.casefold())) is None:
+                erreurs.append(f"{nom} : oui ou non.")
+            else:
+                propres[nom] = oui_non
     if (principale := propres.get("LANGUE")) and propres.get("LANGUES") not in (None, "", "toutes"):
         if principale not in propres["LANGUES"].split(","):
             propres["LANGUES"] = f"{principale},{propres['LANGUES']}"  # la principale en fait toujours partie
@@ -230,7 +264,9 @@ def etat() -> dict[str, Any]:
         "choisis": {c.nom: choisis.get(c.nom, "") for c in CHAMPS},
         "en_service": {"PRENOM": config.PRENOM, "LANGUE": config.LANGUE, "LANGUES": config.LANGUES,
                        "VOIX_LOCALE": config.VOIX_LOCALE, "VOIX_NEURONALE": config.VOIX_NEURONALE,
-                       "MODELE": config.MODELE_CLAUDE, "EFFORT": config.EFFORT},
+                       "MODELE": config.MODELE_CLAUDE, "EFFORT": config.EFFORT, "MICRO": config.MICRO,
+                       **{nom: "oui" if getattr(config, nom) else "non"
+                          for nom in ("DEVERROUILLER", "VERROU", "RESTER_EVEILLE", "REVERROUILLER")}},
         "variables": sorted(c.nom for c in CHAMPS if os.environ.get(f"JERVIS_{c.nom}") is not None),
         "champs": [{"nom": c.nom, "titre": c.titre, "aide": c.aide} for c in CHAMPS],
         "langues": [{"code": l.code, "nom": l.nom, "natif": l.natif, "voix": l.neuronale,
@@ -239,6 +275,7 @@ def etat() -> dict[str, Any]:
         "voix_locales": _voix_locales(),
         "modeles": list(MODELES),
         "efforts": list(EFFORTS),
+        "choix": {nom: list(valeurs) for nom, valeurs in CHOIX.items()},
     }
 
 

@@ -124,6 +124,22 @@ section.bienvenue { border-color: var(--cyan); }
   </section>
 
   <section>
+    <h2 id="t-mac">Le micro et ton Mac</h2>
+    <form id="formulaire-mac" novalidate>
+      <div class="champ"><span class="titre" data-t="MICRO"></span>
+        <div class="modeles" id="MICRO"></div><span class="aide" data-a="MICRO"></span></div>
+      <div class="champ"><span class="titre" data-t="DEVERROUILLER"></span>
+        <div class="modeles" id="DEVERROUILLER"></div><span class="aide" data-a="DEVERROUILLER"></span></div>
+      <div class="champ"><span class="titre" data-t="VERROU"></span>
+        <div class="modeles" id="VERROU"></div><span class="aide" data-a="VERROU"></span></div>
+      <div class="champ"><span class="titre" data-t="RESTER_EVEILLE"></span>
+        <div class="modeles" id="RESTER_EVEILLE"></div><span class="aide" data-a="RESTER_EVEILLE"></span></div>
+      <div class="champ"><span class="titre" data-t="REVERROUILLER"></span>
+        <div class="modeles" id="REVERROUILLER"></div><span class="aide" data-a="REVERROUILLER"></span></div>
+    </form>
+  </section>
+
+  <section>
     <div class="actions">
       <button type="button" class="principal" id="enregistrer">Enregistrer</button>
       <span class="message" id="message" role="status"></span>
@@ -148,7 +164,8 @@ const MOTS = {
         etapeClaude: "Connecte ton compte Claude (Pro ou Max) avec le bouton ci-dessous.", etapeReglages: "Choisis son nom, tes langues, sa voix (tout a un défaut).",
         etapeLancer: "Clique « Terminer et lancer » : il apparaît en haut à droite de l'écran.", terminer: "Terminer et lancer",
         attendre: "Connecte d'abord ton compte Claude : le bouton s'allume tout seul.", lance: "C'est fini : il démarre. Tu peux fermer cette page.",
-        vite: { low: "rapide", medium: "équilibré", high: "réfléchi" } },
+        vite: { low: "rapide", medium: "équilibré", high: "réfléchi" }, mac: "Le micro et ton Mac",
+        choix: { ecouteurs: "écouteurs", auto: "auto (le Mac pour les AirPods)", systeme: "système", oui: "oui", non: "non" } },
   en: { titre: "Settings", claude: "Your Claude account", assistant: "Your assistant", connecter: "Sign in to my Claude account",
         reverifier: "Check again", enregistrer: "Save", toutes: "All languages", defaut: "default",
         non: "no (Microsoft voice)", connecte: "Signed in", pas: "Not signed in", absent: "Claude Code is not installed",
@@ -160,16 +177,24 @@ const MOTS = {
         etapeClaude: "Sign in to your Claude account (Pro or Max) with the button below.", etapeReglages: "Pick its name, your languages, its voice (everything has a default).",
         etapeLancer: "Click “Finish and launch”: it appears at the top right of the screen.", terminer: "Finish and launch",
         attendre: "Sign in to Claude first: the button lights up by itself.", lance: "Done: it is starting. You can close this page.",
-        vite: { low: "fast", medium: "balanced", high: "thoughtful" },
+        vite: { low: "fast", medium: "balanced", high: "thoughtful" }, mac: "Microphone and your Mac",
+        choix: { ecouteurs: "earphones", auto: "auto (the Mac's for AirPods)", systeme: "system", oui: "yes", non: "no" },
         t: { PRENOM: "Its name", LANGUE: "Your main language", LANGUES: "Languages you speak to it", VOIX_LOCALE: "Its voice on the Mac",
-             VOIX_NEURONALE: "Its Microsoft voice (main language)", MODELE: "Its Claude model", EFFORT: "How fast it answers" },
+             VOIX_NEURONALE: "Its Microsoft voice (main language)", MODELE: "Its Claude model", EFFORT: "How fast it answers",
+             MICRO: "The microphone", DEVERROUILLER: "Unlock from your phone", VERROU: "Locked Mac: no on-screen gestures",
+             RESTER_EVEILLE: "Keep the screen on while it works", REVERROUILLER: "Lock again afterwards" },
         a: { PRENOM: "The word that wakes it up (“Steve, …”). Short and easy to say.",
              LANGUE: "Used for its instructions, default voice and little “Let's see…”.",
              LANGUES: "It recognises which one at every sentence and answers in the same one, with that language's voice.",
              VOIX_LOCALE: "Pocket TTS: offline, in French, English, German, Spanish, Italian, Portuguese or Dutch.",
              VOIX_NEURONALE: "Only the text of its answers goes to Microsoft, never your voice. “non”: 100% local with the macOS voice.",
              MODELE: "sonnet: fast; opus: strongest; haiku: lightest.",
-             EFFORT: "low: answers fastest (best for talking); medium, high: thinks more before speaking. Big tasks go to its background expert anyway." } },
+             EFFORT: "low: answers fastest (best for talking); medium, high: thinks more before speaking. Big tasks go to its background expert anyway.",
+             MICRO: "earphones: your AirPods' or headset's mic as soon as you connect them, the Mac's when you take them off (AirPods switch to phone quality while it listens). auto: the Mac's mic for AirPods, which keep their good sound. system: whatever macOS picks.",
+             DEVERROUILLER: "The Unlock button on your phone page: your password goes straight to the Mac, which types it on the lock screen. Never kept, never shown to Claude.",
+             VERROU: "While the Mac is locked it doesn't click or type on screen (it would land on the lock screen) and uses what works without a screen: files, Mail, Messages, its hidden browser…",
+             RESTER_EVEILLE: "The Mac doesn't lock in the middle of a task while you're away. The downside: during the task it stays open to anyone walking by.",
+             REVERROUILLER: "When its work is done and you're not in front of it, the Mac locks again right away." } },
   zh: { titre: "设置", claude: "你的 Claude 账户", assistant: "你的助手", connecter: "登录我的 Claude 账户",
         reverifier: "重新检查", enregistrer: "保存", toutes: "所有语言", defaut: "默认",
         non: "不用（微软语音）", connecte: "已登录", pas: "未登录", absent: "未安装 Claude Code",
@@ -181,15 +206,23 @@ const MOTS = {
         etapeClaude: "用下面的按钮登录你的 Claude 账户（Pro 或 Max）。", etapeReglages: "选择它的名字、你的语言和它的声音（都有默认值）。",
         etapeLancer: "点“完成并启动”：它会出现在屏幕右上角。", terminer: "完成并启动",
         attendre: "请先登录 Claude：按钮会自动亮起。", lance: "完成：它正在启动。你可以关闭此页面。",
-        vite: { low: "快速", medium: "均衡", high: "深思" },
+        vite: { low: "快速", medium: "均衡", high: "深思" }, mac: "麦克风和你的 Mac",
+        choix: { ecouteurs: "耳机", auto: "自动（AirPods 时用 Mac 的）", systeme: "系统", oui: "是", non: "否" },
         t: { PRENOM: "它的名字", LANGUE: "你的主要语言", LANGUES: "你对它说的语言", VOIX_LOCALE: "Mac 上的本地语音",
-             VOIX_NEURONALE: "微软语音（主要语言）", MODELE: "Claude 模型", EFFORT: "回答速度" },
+             VOIX_NEURONALE: "微软语音（主要语言）", MODELE: "Claude 模型", EFFORT: "回答速度",
+             MICRO: "麦克风", DEVERROUILLER: "用手机解锁", VERROU: "Mac 锁定时：不在屏幕上操作",
+             RESTER_EVEILLE: "工作时保持屏幕亮着", REVERROUILLER: "之后重新锁定" },
         a: { PRENOM: "唤醒它的词（“Steve，……”）。简短、好念。", LANGUE: "用于它的指令、默认语音和“我看看”。",
              LANGUES: "它会识别每句话的语言，并用同一种语言和对应的声音回答。",
              VOIX_LOCALE: "Pocket TTS：离线，支持法语、英语、德语、西班牙语、意大利语、葡萄牙语、荷兰语。",
              VOIX_NEURONALE: "只有回答的文字会发给微软，绝不会发送你的声音。“non”：完全本地，使用 macOS 语音。",
              MODELE: "sonnet：快；opus：最强；haiku：最轻。",
-             EFFORT: "low：回答最快（适合说话）；medium、high：说话前想得更多。大任务无论如何都交给后台专家。" } },
+             EFFORT: "low：回答最快（适合说话）；medium、high：说话前想得更多。大任务无论如何都交给后台专家。",
+             MICRO: "耳机：一戴上 AirPods 或耳麦就用它们的麦克风，摘下后用 Mac 的（它聆听时 AirPods 会变成通话音质）。自动：AirPods 时用 Mac 的麦克风，保持好音质。系统：用 macOS 选的。",
+             DEVERROUILLER: "手机页面上的“解锁”按钮：密码直接发到 Mac，由它在锁屏上输入。从不保存，也不给 Claude 看。",
+             VERROU: "Mac 锁定时，它不在屏幕上点击或输入（会落在锁屏上），改用无需屏幕的方式：文件、邮件、信息、隐藏浏览器……",
+             RESTER_EVEILLE: "你不在时，Mac 不会在任务中途锁定。代价：任务期间，路过的人都能使用它。",
+             REVERROUILLER: "工作结束后，如果你不在 Mac 前，它会立即重新锁定。" } },
   ka: { titre: "პარამეტრები", claude: "შენი Claude ანგარიში", assistant: "შენი ასისტენტი", connecter: "შესვლა ჩემს Claude ანგარიშზე",
         reverifier: "ხელახლა შემოწმება", enregistrer: "შენახვა", toutes: "ყველა ენა", defaut: "ნაგულისხმევი",
         non: "არა (Microsoft-ის ხმა)", connecte: "შესულია", pas: "არ არის შესული", absent: "Claude Code არ არის დაყენებული",
@@ -201,15 +234,23 @@ const MOTS = {
         etapeClaude: "შედი შენს Claude ანგარიშზე (Pro ან Max) ქვემოთ მოცემული ღილაკით.", etapeReglages: "აირჩიე მისი სახელი, შენი ენები, მისი ხმა (ყველაფერს აქვს ნაგულისხმევი).",
         etapeLancer: "დააჭირე „დასრულება და გაშვება“: ის ეკრანის ზედა მარჯვენა კუთხეში გამოჩნდება.", terminer: "დასრულება და გაშვება",
         attendre: "ჯერ Claude-ში შედი: ღილაკი თავად აინთება.", lance: "მზადაა: ის ირთვება. შეგიძლია დახურო ეს გვერდი.",
-        vite: { low: "სწრაფი", medium: "დაბალანსებული", high: "ჩაფიქრებული" },
+        vite: { low: "სწრაფი", medium: "დაბალანსებული", high: "ჩაფიქრებული" }, mac: "მიკროფონი და შენი Mac",
+        choix: { ecouteurs: "ყურსასმენი", auto: "ავტო (AirPods-ისთვის Mac-ისა)", systeme: "სისტემის", oui: "კი", non: "არა" },
         t: { PRENOM: "მისი სახელი", LANGUE: "შენი მთავარი ენა", LANGUES: "ენები, რომლებზეც ელაპარაკები", VOIX_LOCALE: "მისი ხმა Mac-ზე",
-             VOIX_NEURONALE: "Microsoft-ის ხმა (მთავარი ენა)", MODELE: "Claude მოდელი", EFFORT: "პასუხის სიჩქარე" },
+             VOIX_NEURONALE: "Microsoft-ის ხმა (მთავარი ენა)", MODELE: "Claude მოდელი", EFFORT: "პასუხის სიჩქარე",
+             MICRO: "მიკროფონი", DEVERROUILLER: "განბლოკვა ტელეფონიდან", VERROU: "დაბლოკილი Mac: ეკრანზე არაფერს აკეთებს",
+             RESTER_EVEILLE: "ეკრანი ჩართული, სანამ მუშაობს", REVERROUILLER: "შემდეგ ხელახლა დაბლოკვა" },
         a: { PRENOM: "სიტყვა, რომელიც აღვიძებს („Steve, …“). მოკლე და ადვილად სათქმელი.", LANGUE: "მისი ინსტრუქციების, ნაგულისხმევი ხმისა და „ვნახოთ…“-სთვის.",
              LANGUES: "ყოველ წინადადებაში ცნობს ენას და იმავე ენაზე, იმ ენის ხმით პასუხობს.",
              VOIX_LOCALE: "Pocket TTS: ინტერნეტის გარეშე, ფრანგულად, ინგლისურად, გერმანულად, ესპანურად, იტალიურად, პორტუგალიურად ან ჰოლანდიურად.",
              VOIX_NEURONALE: "Microsoft-ს მხოლოდ პასუხის ტექსტი მიდის, შენი ხმა — არასდროს. „non“: სრულად ლოკალური, macOS-ის ხმით.",
              MODELE: "sonnet: სწრაფი; opus: ყველაზე ძლიერი; haiku: ყველაზე მსუბუქი.",
-             EFFORT: "low: ყველაზე სწრაფად პასუხობს (საუბრისთვის საუკეთესო); medium, high: ლაპარაკამდე მეტს ფიქრობს. დიდი ამოცანები ისედაც ფონურ ექსპერტთან მიდის." } },
+             EFFORT: "low: ყველაზე სწრაფად პასუხობს (საუბრისთვის საუკეთესო); medium, high: ლაპარაკამდე მეტს ფიქრობს. დიდი ამოცანები ისედაც ფონურ ექსპერტთან მიდის.",
+             MICRO: "ყურსასმენი: AirPods-ის ან ყურსასმენის მიკროფონი, როგორც კი შეაერთებ, Mac-ისა — როცა მოიხსნი (სანამ გისმენს, AirPods ტელეფონის ხარისხზე გადადის). ავტო: AirPods-ისთვის Mac-ის მიკროფონი, კარგი ხმა რჩება. სისტემის: რასაც macOS აირჩევს.",
+             DEVERROUILLER: "ღილაკი „განბლოკვა“ ტელეფონის გვერდზე: პაროლი პირდაპირ Mac-ს მიდის, რომელიც მას დაბლოკვის ეკრანზე კრეფს. არასდროს ინახება და Claude ვერ ხედავს.",
+             VERROU: "სანამ Mac დაბლოკილია, ეკრანზე არ აწკაპუნებს და არ კრეფს (დაბლოკვის ეკრანზე მოხვდებოდა) და იყენებს იმას, რაც ეკრანის გარეშე მუშაობს: ფაილები, Mail, Messages, უხილავი ბრაუზერი…",
+             RESTER_EVEILLE: "როცა შორს ხარ, Mac სამუშაოს შუაში არ იბლოკება. ნაკლი: სამუშაოს დროს ღიაა ყველასთვის, ვინც გვერდით გაივლის.",
+             REVERROUILLER: "სამუშაოს ბოლოს, თუ Mac-თან არ ხარ, ის მაშინვე ხელახლა იბლოკება." } },
 };
 let ui = "fr", etat = null;
 const $ = (id) => document.getElementById(id);
@@ -227,6 +268,7 @@ function traduire() {
   for (const b of document.querySelectorAll("[data-ui]")) b.setAttribute("aria-pressed", String(b.dataset.ui === ui));
   $("t-titre").textContent = mot("titre"); $("t-claude").textContent = mot("claude");
   $("t-assistant").textContent = mot("assistant"); $("connecter").textContent = mot("connecter");
+  $("t-mac").textContent = mot("mac");
   $("reverifier").textContent = mot("reverifier"); $("enregistrer").textContent = mot("enregistrer");
   $("t-claude-aide").textContent = mot("claudeAide"); $("t-relance").textContent = mot("relance");
   $("t-bienvenue").textContent = mot("bienvenue"); $("t-bienvenue-texte").textContent = mot("bienvenueTexte");
@@ -295,11 +337,21 @@ function radios(nom, valeurs, depart, nomme = (v) => v) {
   }
 }
 
+// Le micro et ton Mac : des choix (écouteurs / auto / système, oui / non), et un micro nommé à la main (« Yeti »)
+// reste proposé, sinon « Enregistrer » le remettrait au défaut sans que tu l'aies demandé.
+const BASCULES = ["MICRO", "DEVERROUILLER", "VERROU", "RESTER_EVEILLE", "REVERROUILLER"];
+
 function remplirChoix(depuisFichier = false) {
   const c = depuisFichier ? etat.choisis : {};
-  if (depuisFichier) { $("MODELE").replaceChildren(); $("EFFORT").replaceChildren(); }
+  if (depuisFichier) for (const nom of ["MODELE", "EFFORT", ...BASCULES]) $(nom).replaceChildren();
   radios("MODELE", etat.modeles, c.MODELE);
   radios("EFFORT", etat.efforts, c.EFFORT, (v) => `${v} · ${(mot("vite") || {})[v] || ""}`.replace(/ · $/, ""));
+  const noms = mot("choix") || {};
+  for (const nom of BASCULES) {
+    const valeurs = [...(etat.choix[nom] || [])], a_la_main = etat.choisis[nom];
+    if (a_la_main && !valeurs.includes(a_la_main)) valeurs.push(a_la_main);
+    radios(nom, valeurs, c[nom], (v) => noms[v] || v);
+  }
 }
 
 function montrerClaude() {
@@ -355,6 +407,7 @@ function lire() {
     VOIX_NEURONALE: $("VOIX_NEURONALE").value,
     MODELE: (document.querySelector("input[name=MODELE]:checked") || {}).value || "",
     EFFORT: (document.querySelector("input[name=EFFORT]:checked") || {}).value || "",
+    ...Object.fromEntries(BASCULES.map((nom) => [nom, (document.querySelector(`input[name=${nom}]:checked`) || {}).value || ""])),
   };
 }
 

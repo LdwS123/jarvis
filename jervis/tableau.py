@@ -13,6 +13,7 @@ la même page, un bouton pour lui parler, après un code à 6 chiffres donné un
 from __future__ import annotations
 
 import ast
+import asyncio
 import ctypes
 import ctypes.util
 import datetime as dt
@@ -32,7 +33,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat, compteur, config, eveil, journee, ligne, reglages, poche, voix_locale
+from . import chat, compteur, config, deverrou, eveil, journee, ligne, reglages, poche, voix_locale
 
 PAGE = Path(__file__).with_name("tableau.html")
 APPAIRAGE = Path(__file__).with_name("appairage.html")
@@ -798,6 +799,13 @@ class Tableau:
                         if ou == "telephone":
                             poche.telephone_occupe("attend")
                         self._json({"n": n})  # le téléphone lira à voix haute la réponse qui suit ta bulle
+                elif self.path == "/mac/deverrouiller":  # ton mot de passe, de ton téléphone à l'écran de verrouillage
+                    if ou != "telephone":  # seulement de ton téléphone appairé (sur le Mac, tu as le clavier)
+                        self._repondre(403)
+                    else:  # ni gardé, ni noté, ni montré à Claude : il passe de ce corps au clavier, c'est tout
+                        self._json(asyncio.run(deverrou.deverrouiller(
+                            self._lire_json(corps).get("mot_de_passe", ""),
+                            poche.nom_appareil(self.headers.get("User-Agent", "")))))
                 elif self.path == "/au-telephone":  # ton téléphone t'écoute, ou lit sa réponse : le Mac se tait
                     d = self._lire_json(corps)
                     if ou != "telephone":

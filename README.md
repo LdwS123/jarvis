@@ -291,9 +291,11 @@ Son nom se change avec `JERVIS_PRENOM` (voir les réglages) ; `JERVIS_PRENOM=Jar
 - **Tu branches un casque ou tes AirPods : il t'écoute toujours.** Toutes les 1,5 s il demande à macOS quels
   appareils son sont branchés (sans rien envoyer nulle part). Dès que ça change, ou si le micro tombe, il rouvre
   son micro tout seul, sans redémarrer, et te répond dans le casque ; le journal dit « 🎧 … je t'écoute par
-  « Micro MacBook Air », je réponds par « AirPods… » ». Avec des AirPods (ou un casque Bluetooth, ou le micro de
-  ton iPhone), il garde le micro du Mac : le micro des AirPods les ferait passer en « qualité téléphone » tant
-  qu'il écoute (ta musique sonnerait mal). `JERVIS_MICRO=systeme` pour prendre quand même celui que macOS
+  « AirPods… », je réponds par « AirPods… » ». **Il t'écoute par tes écouteurs** : AirPods, casque Bluetooth
+  ou USB, il prend le micro de ce qui te parle dans les oreilles (un casque à prise jack, macOS le prend déjà) et
+  revient au micro du Mac quand tu les enlèves. Le revers : des AirPods passent en « qualité téléphone » tant
+  qu'il écoute (ta musique sonne moins bien). Pour garder leur bon son et l'écouter par le Mac :
+  `JERVIS_MICRO=auto` (ou page Réglages → Le micro). `JERVIS_MICRO=systeme` pour prendre celui que macOS
   choisit, ou un bout de son nom (`JERVIS_MICRO=Yeti`) pour un micro précis.
 - Il fait presque tout sans demander : ouvrir, créer, modifier, ranger, cliquer, coder. Il ne pose la question
   que pour ce qui ne se rattrape pas (voir « Ce qu'il te demande encore » plus bas). Réponds « oui » ou « non ».
@@ -1513,6 +1515,18 @@ travaille (ta demande, un agent de fond), `caffeinate` garde l'écran allumé (l
 (`JERVIS_REVERROUILLER`, oui par défaut). Un Mac déjà verrouillé le reste. Le revers : le temps du travail, ton Mac
 reste ouvert à qui passe devant ; c'est pourquoi c'est à toi de l'allumer.
 
+**Le déverrouiller depuis ton téléphone.** Sur ta page Steve, Ton Mac → **Déverrouiller** : tu tapes le mot de passe
+de ta session (ou le trousseau de l'iPhone le remplit), il va droit au Mac par Tailscale, et Steve le tape sur
+l'écran de verrouillage, touche par touche, comme un clavier. Il n'est jamais gardé (ni fichier, ni journal, ni
+presse-papiers), jamais montré à Claude, et jamais envoyé par iMessage ou WhatsApp (leur historique le garderait
+en clair) : Steve, le modèle, ne peut ni le demander ni lancer ce déverrouillage. Il ne tape que si le Mac est bien
+verrouillé, regardé juste avant (jamais ton mot de passe dans une autre app), seulement depuis ton téléphone
+appairé, et `JERVIS_DEVERROUILLER_ESSAIS` (3) essais au plus par quart d'heure (macOS ralentit après les erreurs).
+Le journal note « Mac déverrouillé depuis ton iPhone », jamais le mot de passe. La première fois, macOS doit laisser
+Steve taper au clavier (Réglages Système → Confidentialité et sécurité → Accessibilité) : la page te le dit sinon.
+Touch ID ou un autre compte à l'écran : il ne peut rien, la page te le dit. Après, le Mac reste ouvert : le bouton
+**Verrouiller** est juste à côté. `JERVIS_DEVERROUILLER=non` (ou page Réglages) pour retirer le bouton.
+
 ### Ce qu'il te demande encore
 
 **Presque rien : par défaut (`JERVIS_CONFIRMATIONS=autonome`), il fait tout seul et en prend la responsabilité.**
@@ -1733,6 +1747,8 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
   - **Presse-papiers** (sur ton téléphone seulement), dans les deux sens : lire ce que le Mac a copié (« Copier sur
     ce téléphone ») ou y mettre un texte (un lien, un code, une adresse) que tu colles ensuite avec ⌘V. Du texte
     seulement, 20 000 caractères au plus.
+  - **Déverrouiller** (sur ton téléphone seulement) : ton mot de passe, tapé ici, est tapé sur l'écran de
+    verrouillage du Mac, sans être gardé ni montré à Claude (voir « Le déverrouiller depuis ton téléphone »).
 - **＋ Nouveau** (en haut de la conversation, et « Nouvelle conversation » dans le chat en grand) : il repart sur
   une conversation neuve, plus rapide (moins à relire), **sans rien oublier** : sa mémoire reste, et il garde un
   résumé de la précédente (« et la suite ? » marche). La colonne se vide ; l'historique, lui, garde tout.
@@ -1826,6 +1842,11 @@ avant son premier lancement). La page est en français, English, 中文 ou ქ�
 - **Son nom** (Steve, Max, Léa…), **ta langue principale**, **les langues que tu lui parles**, **sa voix locale**,
   **sa voix Microsoft**, **son modèle** (sonnet, opus, haiku), **sa vitesse de réponse** (`low`, le défaut, répond
   le plus vite ; `medium` ou `high` réfléchissent plus avant de parler).
+- **Le micro et ton Mac** : **le micro** (`écouteurs`, le défaut : celui de tes AirPods ou de ton casque dès que tu
+  les branches ; `auto` : celui du Mac pour des AirPods, qui gardent leur bon son ; `système` : celui de macOS),
+  **déverrouiller depuis ton téléphone**, **Mac verrouillé : pas de gestes à l'écran**, **garder l'écran allumé
+  pendant qu'il travaille**, **reverrouiller ensuite**. Chacun a sa variable (`JERVIS_MICRO`, `JERVIS_DEVERROUILLER`,
+  `JERVIS_VERROU`, `JERVIS_RESTER_EVEILLE`, `JERVIS_REVERROUILLER`).
 - *Enregistrer* écrit `reglages.json` (à la racine, lisible par toi seul, jamais dans le dépôt). Relance-le ensuite.
 
 Une variable `JERVIS_…` l'emporte toujours sur la page (la page te dit lesquelles sont en place).
@@ -1883,7 +1904,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_STT` | parakeet | `whisper` pour l'ancien moteur de transcription |
 | `JERVIS_DEUXIEME_AVIS` | oui | `non` = il ne réécoute plus en français les deux ou trois mots sortis en anglais (0,4 s de gagné sur ces phrases-là) |
 | `JERVIS_ANTI_ECHO` | oui | `non` pour le couper (par ex. si ton micro a déjà le sien) |
-| `JERVIS_MICRO` | auto | le micro quand tu branches un casque : `auto` = celui de macOS, sauf AirPods / Bluetooth / iPhone (alors celui du Mac) ; `systeme` = toujours celui de macOS ; ou un bout de son nom (`Yeti`) |
+| `JERVIS_MICRO` | ecouteurs | le micro quand tu branches un casque : `ecouteurs` = celui de tes AirPods / casque (Bluetooth, USB), celui du Mac quand tu les enlèves ; `auto` = celui de macOS, sauf AirPods / Bluetooth / iPhone (alors celui du Mac, les AirPods gardent leur bon son) ; `systeme` = toujours celui de macOS ; ou un bout de son nom (`Yeti`) |
 | `JERVIS_SURVEILLANCE_SON_S` | 1.5 | toutes les combien de secondes il regarde si un casque a été branché ou si le micro est tombé |
 | `JERVIS_DEBRUITAGE` | detection | `tout` = débruite aussi ce qui est transcrit ; `non` = coupé |
 | `JERVIS_CHUCHOTEMENT` | oui | `non` = plus de gain, plus de second détecteur de voix ni de réponse plus basse (l'écoute d'avant) |
@@ -2040,6 +2061,8 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_RESTER_EVEILLE` | non | « oui » : l'écran reste allumé pendant qu'il travaille, le Mac ne se verrouille pas en route |
 | `JERVIS_RESTER_EVEILLE_MAX_S` | 1800 | combien de temps au plus il le garde allumé |
 | `JERVIS_REVERROUILLER` | oui | à la fin de son travail, si tu n'es pas devant, le Mac se reverrouille |
+| `JERVIS_DEVERROUILLER` | oui | le bouton Déverrouiller de ta page sur ton téléphone (ton mot de passe tapé sur l'écran de verrouillage, jamais gardé) ; `non` = coupé |
+| `JERVIS_DEVERROUILLER_ESSAIS` | 3 | essais au plus par quart d'heure |
 | `JERVIS_SCREENPIPE` | auto | `auto` = s'il tourne ; `oui` = toujours ; `non` = jamais |
 | `JERVIS_SCREENPIPE_MCP` | screenpipe-mcp@0.18.14 | version du connecteur screenpipe |
 | `JERVIS_TABLEAU` | oui | `non` = pas de tableau de bord |

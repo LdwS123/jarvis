@@ -563,10 +563,13 @@ DEUXIEME_AVIS = _env("DEUXIEME_AVIS", "oui").lower() not in {"non", "off", "0"}
 BOOST_NOM = float(_env("BOOST_NOM", "4" if _JARVIS else "0"))
 # Annulation d'écho : il n'entend plus sa propre voix dans le haut-parleur.
 ANTI_ECHO = _env("ANTI_ECHO", "oui").lower() not in {"non", "off", "0"}
-# Le micro quand tu branches un casque ou tes AirPods. « auto » : celui que macOS choisit, sauf un micro loin de
-# toi (AirPods, casque Bluetooth, iPhone) : alors celui du Mac, et tes AirPods gardent leur bon son (leur micro les
-# ferait passer en qualité téléphone). « systeme » : toujours celui de macOS. Ou un bout de son nom (« Yeti »).
-MICRO = _env("MICRO", "auto")
+# Le micro quand tu branches un casque ou tes AirPods. « ecouteurs » (le défaut) : il t'écoute par le micro de ce
+# qui te répond dans les oreilles (AirPods, casque Bluetooth ou USB ; un casque à prise jack, macOS le prend déjà),
+# et revient à celui du Mac quand tu les enlèves. Le revers : des AirPods passent en qualité téléphone tant qu'il
+# écoute (ta musique sonne moins bien). « auto » : celui que macOS choisit, sauf un micro loin de toi (AirPods,
+# casque Bluetooth, iPhone) : alors celui du Mac, tes AirPods gardent leur bon son. « systeme » : toujours celui de
+# macOS. Ou un bout de son nom (« Yeti »).
+MICRO = _env("MICRO", "ecouteurs")
 # Toutes les combien de secondes il vérifie qu'un casque n'a pas été branché (ou que le micro n'est pas tombé).
 SURVEILLANCE_SON_S = float(_env("SURVEILLANCE_SON_S", "1.5"))
 # Débruitage (DPDFNet) : « detection » = seulement pour savoir si tu parles, « tout » = aussi pour la transcription.
@@ -716,3 +719,8 @@ VERROU = _env("VERROU", "oui").lower() not in {"non", "off", "0"}
 RESTER_EVEILLE = _env("RESTER_EVEILLE", "non").lower() in {"oui", "on", "1"}
 RESTER_EVEILLE_MAX_S = float(_env("RESTER_EVEILLE_MAX_S", "1800"))   # au plus, même si un travail traîne
 REVERROUILLER = _env("REVERROUILLER", "oui").lower() not in {"non", "off", "0"}
+# Déverrouiller le Mac depuis ton téléphone (ta page Steve → Ton Mac → Déverrouiller) : ton mot de passe va droit au
+# Mac, qui le tape sur l'écran de verrouillage ; jamais gardé, jamais montré à Claude (jervis/deverrou.py).
+# DEVERROUILLER_ESSAIS essais au plus par quart d'heure.
+DEVERROUILLER = _env("DEVERROUILLER", "oui").lower() not in {"non", "off", "0"}
+DEVERROUILLER_ESSAIS = int(_env("DEVERROUILLER_ESSAIS", "3"))

@@ -239,6 +239,9 @@ body.micro-coupe #b-pause .pastille { border-color: var(--brume); color: var(--b
 .vue-mac textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; border: 1px solid var(--filet); border-radius: 6px;
   background: rgba(5, 17, 32, .6); color: var(--glace); font: 15px/1.4 var(--texte); }
 .vue-mac textarea:focus { outline: none; border-color: var(--cyan); }
+.vue-mac input[type=password] { display: block; width: 100%; box-sizing: border-box; margin: 14px 0 10px; padding: 11px 12px; border: 1px solid var(--filet);
+  border-radius: 6px; background: rgba(5, 17, 32, .6); color: var(--glace); font: 16px/1.4 var(--texte); }
+.vue-mac input[type=password]:focus { outline: none; border-color: var(--cyan); }
 .vue-mac .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .fil h2 .nouveau { order: 3; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px 4px 7px; border: 1px solid var(--filet); border-radius: 999px;
                    background: rgba(5, 17, 32, .55); color: var(--cyan); font: 12px/1 var(--texte); cursor: pointer; }
@@ -930,6 +933,10 @@ body::after {
       <button type="button" class="loin" data-vue="presse" title="Lire le presse-papiers du Mac, ou y mettre un texte d'ici (un lien, un code) à coller avec ⌘V">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="4.5" width="13" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 13.5h6M9 17h3.5"/></svg>
         <span class="texte"><b>Presse-papiers</b><small>Du Mac au téléphone, et retour</small></span>
+      </button>
+      <button type="button" class="loin" data-vue="deverrouiller" title="Ton Mac est verrouillé : tape ton mot de passe ici, il le tape sur l'écran de verrouillage (jamais gardé, jamais montré à Claude)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7M12 14.5v2.5"/></svg>
+        <span class="texte"><b>Déverrouiller</b><small>Avec ton mot de passe</small></span>
       </button>
     </section>
     <!-- Sur ton téléphone seulement. -->
@@ -2163,9 +2170,9 @@ let imageMac = null, retourVue = null;
 function ouvrirVue(quoi, bouton) {
   retourVue = bouton;
   vueMac.hidden = false;
-  $("titre-vue-mac").textContent = quoi === "ecran" ? "L'écran du Mac" : "Le presse-papiers du Mac";
+  $("titre-vue-mac").textContent = { ecran: "L'écran du Mac", deverrouiller: "Déverrouiller le Mac" }[quoi] || "Le presse-papiers du Mac";
   $("fermer-vue-mac").focus();
-  (quoi === "ecran" ? voirEcran : voirPresse)();
+  ({ ecran: voirEcran, deverrouiller: voirDeverrou }[quoi] || voirPresse)();
 }
 function fermerVue() {
   vueMac.hidden = true;
@@ -2534,6 +2541,43 @@ async function voirPresse() {
   const pied = el("div", "actions");
   pied.append(envoyer);
   corpsVue.replaceChildren(...haut, el("h3", "", "Envoyer au Mac"), zone, pied);
+}
+// Déverrouiller le Mac de loin : ton mot de passe part d'ici droit au Mac (POST /mac/deverrouiller, par Tailscale),
+// qui le tape sur l'écran de verrouillage. Le champ se vide aussitôt ; rien n'est gardé, ni ici, ni là-bas.
+function voirDeverrou() {
+  const champ = el("input");
+  champ.type = "password";
+  champ.autocomplete = "current-password";
+  champ.maxLength = 256;
+  champ.placeholder = "Le mot de passe de ta session sur le Mac";
+  champ.setAttribute("aria-label", "Le mot de passe de ta session sur le Mac");
+  const statut = el("p", "vide", "");
+  statut.setAttribute("role", "status");
+  const envoyer = boutonVue("Déverrouiller", async () => {
+    const secret = champ.value;
+    if (!secret) return champ.focus();
+    champ.value = "";
+    envoyer.disabled = true;
+    statut.className = "vide";
+    statut.textContent = "Je réveille l'écran et je tape ton mot de passe…";
+    let d = null;
+    try {
+      const r = await fetch("/mac/deverrouiller", { method: "POST", headers: { "X-Jeton": JETON, "Content-Type": "application/json" },
+                                                    body: JSON.stringify({ mot_de_passe: secret }), signal: AbortSignal.timeout(30000) });
+      if (r.ok) d = await r.json();
+    } catch { }
+    if (vueMac.hidden) return;
+    statut.className = d && d.ok ? "vide" : "erreur";
+    statut.textContent = d ? d.message : `${PRENOM} ne répond pas : réessaie dans un instant.`;
+    envoyer.disabled = false;
+  });
+  champ.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); envoyer.click(); } });
+  const pied = el("div", "actions");
+  pied.append(envoyer);
+  corpsVue.replaceChildren(el("p", "vide", "Ton mot de passe va droit au Mac, qui le tape sur l'écran de verrouillage. "
+                                          + "Il n'est gardé nulle part et Claude ne le voit jamais. Pense à reverrouiller quand tu as fini."),
+                           champ, pied, statut);
+  champ.focus();
 }
 for (const bouton of document.querySelectorAll(".ton-mac button[data-vue]")) {
   bouton.addEventListener("click", () => ouvrirVue(bouton.dataset.vue, bouton));
