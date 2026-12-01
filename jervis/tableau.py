@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat, compteur, config, deverrou, eveil, journee, ligne, reglages, poche, voix_locale
+from . import chat, coder, compteur, config, deverrou, eveil, journee, ligne, reglages, poche, voix_locale
 
 PAGE = Path(__file__).with_name("tableau.html")
 APPAIRAGE = Path(__file__).with_name("appairage.html")
@@ -710,6 +710,11 @@ class Tableau:
                     else:
                         frais = urllib.parse.parse_qs(requete).get("frais") == ["1"]
                         self._json({**journee.journee(frais=frais), "echanges": _souvenirs()["echanges_du_jour"]})
+                elif chemin == "/coder":  # l'atelier : ton projet du moment, tes serveurs de dev (pour la page)
+                    if not self._jeton_ok():
+                        self._repondre(403)
+                    else:
+                        self._json(coder.etat_garde(frais=urllib.parse.parse_qs(requete).get("frais") == ["1"]))
                 elif chemin == "/pouls":
                     self._json(tableau.pouls())
                 elif chemin == "/etat":
@@ -829,6 +834,17 @@ class Tableau:
                 elif self.path == "/presse-papiers":  # du texte de ton téléphone, prêt à coller sur le Mac (⌘V)
                     texte = self._lire_json(corps).get("texte", "")
                     self._repondre(204 if eveil.vers_presse_papiers(texte) else 400)
+                elif self.path == "/coder/projet":  # le projet de l'atelier (un vide : il suit Cursor)
+                    ok = coder.choisir(str(self._lire_json(corps).get("chemin", "")))
+                    self._repondre(204 if ok else 404)
+                elif m := re.fullmatch(r"/coder/(ouvrir/(editeur|terminal|finder|claude|github)|port/(\d{1,5})"
+                                       r"|arreter/(\d{1,5}))", self.path):
+                    if ou != "local" and not m[4]:  # ouvrir sur l'écran du Mac : rien à voir depuis ton téléphone
+                        self._repondre(403)
+                    else:  # (arrêter un serveur de dev, lui, marche aussi depuis ton téléphone)
+                        ok, message = (coder.ouvrir(m[2]) if m[2] else coder.ouvrir_port(int(m[3])) if m[3]
+                                       else coder.arreter(int(m[4])))
+                        self._json({"ok": ok, "message": message})
                 elif m := re.fullmatch(r"/repondre/(\d{1,12})/(oui|non)", self.path):
                     self._repondre(204 if chat.MESSAGERIE.repondre(int(m[1]), m[2] == "oui") else 410)
                 elif (action := tableau.action(nom := self.path.removeprefix("/action/"))) is None:

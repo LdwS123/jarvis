@@ -160,9 +160,9 @@ body.arret-envoye .stop { animation: none; background: var(--alerte); color: var
 .stop-tout:hover, .stop-tout:focus-visible { color: var(--alerte); outline: none; }
 .stop-tout[hidden] { display: none; }
 
-/* Deux rangées équilibrées (5 puis 4), centrées sous l'anneau ; chaque bouton répond au toucher. */
+/* Deux rangées équilibrées (6 puis 5), centrées sous l'anneau ; chaque bouton répond au toucher. */
 .boutons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 4px; padding-top: 10px;
-           max-width: calc(5 * 84px + 4 * 4px); margin-inline: auto; }
+           max-width: calc(6 * 84px + 5 * 4px); margin-inline: auto; }
 .boutons button {
   display: flex; flex-direction: column; align-items: center; gap: 7px; width: 84px;
   background: none; border: 0; padding: 0; color: var(--brume); font: 12px/1.2 var(--texte); cursor: pointer;
@@ -748,6 +748,66 @@ body.occupe .maintenant .quoi i { animation: battre 1.1s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   .journee *, .journee .cadre::after { animation: none !important; transition: none !important; }
 }
+/* --- L'atelier (Coder) : ton projet du moment, de quoi l'ouvrir, tes serveurs de dev --- */
+.a-corps { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(250px, 330px) minmax(0, 1fr);
+  gap: 34px; align-items: start; align-content: center; padding: 22px 2px; }
+.a-projet { display: grid; gap: 12px; align-content: start; min-width: 0; padding-top: 4px; }
+.a-tag { font: 11px/1 var(--texte); letter-spacing: .16em; text-transform: uppercase; color: var(--cyan); opacity: .85; }
+.a-nom { font: 400 clamp(34px, 4.2vw, 50px)/1.05 var(--affiche); color: var(--glace); overflow-wrap: anywhere; text-shadow: 0 0 26px rgba(243, 240, 232, .3); }
+.a-chemin { font: 12px/1.35 ui-monospace, "SF Mono", Menlo, monospace; color: var(--brume); overflow-wrap: anywhere; }
+.a-git { display: flex; flex-wrap: wrap; gap: 6px; }
+.a-git span { font: 12px/1 var(--texte); color: var(--brume); padding: 6px 8px 5px; border: 1px solid var(--filet); border-radius: 4px; }
+.a-git b { font: 400 13px/1 var(--chiffres); color: var(--glace); margin-right: 5px; letter-spacing: .03em; }
+.a-git .branche { color: var(--glace); border-color: rgba(243, 240, 232, .3); font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.a-git .branche::before { content: "⎇ "; color: var(--cyan); }
+.a-git .chaud { border-color: var(--cyan); }
+.a-git .conflit { color: var(--alerte); border-color: rgba(229, 72, 77, .6); }
+.a-sous { margin-top: 12px; font: 600 11px/1 var(--texte); letter-spacing: .16em; text-transform: uppercase; color: var(--brume); }
+.a-projets { display: flex; flex-wrap: wrap; gap: 6px; }
+.a-projets button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 1px solid var(--filet);
+  border-radius: 999px; color: var(--brume); font: 12px/1 var(--texte); padding: 7px 11px; cursor: pointer; }
+.a-projets button[aria-pressed="true"] { color: var(--glace); border-color: var(--cyan); background: rgba(243, 240, 232, .06); }
+.a-projets button:hover, .a-projets button:focus-visible { color: var(--glace); border-color: var(--cyan); outline: none; }
+.a-cartes .large { grid-column: 1 / -1; }
+.a-cartes .j-carte { min-height: 0; }
+.a-tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; }
+.a-tuile { display: grid; justify-items: start; gap: 7px; padding: 13px 13px 12px; border: 1px solid var(--filet); border-radius: 6px; cursor: pointer;
+  background: rgba(243, 240, 232, .03); color: var(--glace); font: 500 13px/1.2 var(--texte); text-align: left;
+  transition: border-color .15s, background .15s, box-shadow .15s, transform .12s; -webkit-tap-highlight-color: transparent; }
+.a-tuile svg { width: 22px; height: 22px; fill: none; stroke: var(--cyan); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.a-tuile small { color: var(--brume); font: 400 11px/1.25 var(--texte); }
+.a-tuile:hover, .a-tuile:focus-visible { outline: none; border-color: var(--cyan); background: rgba(243, 240, 232, .07); box-shadow: 0 0 16px rgba(243, 240, 232, .14); }
+.a-tuile:active { transform: scale(.97); }
+.a-tuile:disabled { opacity: .4; cursor: default; border-color: var(--filet); background: none; box-shadow: none; transform: none; }
+.a-demandes { display: grid; gap: 6px; }
+.a-demandes button { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border: 1px solid var(--filet);
+  border-radius: 6px; background: none; color: var(--glace); font: 13px/1.25 var(--texte); text-align: left; cursor: pointer; }
+.a-demandes small { display: block; margin-top: 2px; color: var(--brume); font-size: 11.5px; }
+.a-demandes button::after { content: "→"; flex: none; color: var(--cyan); opacity: .6; transition: transform .15s, opacity .15s; }
+.a-demandes button[data-remplir]::after { content: "…"; }
+.a-demandes button:hover, .a-demandes button:focus-visible { outline: none; border-color: var(--cyan); background: rgba(243, 240, 232, .05); }
+.a-demandes button:hover::after, .a-demandes button:focus-visible::after { opacity: 1; transform: translateX(3px); }
+.a-demandes button:disabled { opacity: .45; cursor: default; border-color: var(--filet); background: none; }
+.a-serveurs { list-style: none; padding: 0; margin: 0; display: grid; }
+.a-serveurs li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--filet); }
+.a-serveurs li:last-child { border-bottom: 0; }
+.a-port { display: inline-flex; align-items: center; gap: 8px; font: 400 18px/1 var(--chiffres); color: var(--glace); letter-spacing: .03em; }
+.a-port::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.a-serveurs .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--glace); font-size: 13px; }
+.a-serveurs small { display: block; color: var(--brume); font-size: 11.5px; }
+.a-gestes { display: flex; gap: 6px; }
+.a-gestes button { background: none; border: 1px solid var(--filet); border-radius: 6px; color: var(--brume); cursor: pointer; font: 12px/1 var(--texte); padding: 7px 10px; }
+.a-gestes button:hover, .a-gestes button:focus-visible { color: var(--glace); border-color: var(--cyan); outline: none; }
+.a-gestes .sur { color: var(--alerte); border-color: rgba(229, 72, 77, .6); }
+.j-releve.rate { color: var(--vigilance); }
+:root[data-distant="oui"] .atelier .ici { display: none; }
+@media (max-width: 900px) {
+  .a-corps { grid-template-columns: 1fr; align-items: start; gap: 22px; }
+}
+@media (max-width: 620px) {
+  .a-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .a-nom { font-size: 34px; }
+}
 .appairer { align-items: center; padding: 20px; }
 .appairer .cadre { height: auto; max-height: 100%; overflow-y: auto; width: min(620px, 100%); padding: 22px 28px 24px; background-color: rgba(14, 14, 13, .96); }
 .appairer-corps { padding-top: 18px; font-size: 14px; }
@@ -921,6 +981,10 @@ body.micro-coupe #b-pause .pastille { border-color: var(--alerte); color: var(--
       <button type="button" data-action="journee" title="Ta journée d'un coup d'œil : rappels, rendez-vous, météo, ton Mac">
         <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2.5M13.5 14H16M8 17.5h2.5"/></svg></span>
         <span>Ma journée</span>
+      </button>
+      <button type="button" data-action="atelier" title="Ton projet du moment : Cursor, le terminal, Claude Code, GitHub, tes serveurs de dev">
+        <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/></svg></span>
+        <span>Coder</span>
       </button>
       <button type="button" data-action="ronde" title="Ce qu'il surveille de lui-même (initiative.md)">
         <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></svg></span>
@@ -1131,6 +1195,52 @@ body.micro-coupe #b-pause .pastille { border-color: var(--alerte); color: var(--
       <button type="button" class="j-point" id="j-point"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg><span>Le point complet par <span class="prenom">Steve</span><small>ton agenda entier et tes mails, par Claude</small></span></button>
       <button type="button" class="relancer" id="j-actualiser">Actualiser</button>
       <span class="j-releve" id="j-releve"></span>
+    </footer>
+  </div>
+</div>
+
+<!-- L'atelier (Coder) : ton projet du moment, de quoi l'ouvrir, tes serveurs de dev (coder.py, GET /coder). -->
+<div class="salon journee atelier" id="atelier" role="dialog" aria-modal="true" aria-labelledby="titre-atelier" hidden>
+  <div class="cadre hud">
+    <header class="salon-tete">
+      <h2 id="titre-atelier">Coder</h2>
+      <button type="button" class="fermer" id="fermer-atelier" aria-label="Fermer (Échap)">Fermer</button>
+    </header>
+    <div class="a-corps">
+      <section class="a-projet" aria-label="Ton projet du moment">
+        <div class="a-tag" id="a-tag">Projet du moment</div>
+        <div class="a-nom" id="a-nom">…</div>
+        <div class="a-chemin" id="a-chemin"></div>
+        <div class="a-git" id="a-git"></div>
+        <div class="a-sous">Projets récents</div>
+        <div class="a-projets" id="a-projets"></div>
+      </section>
+      <div class="j-cartes a-cartes">
+        <section class="j-carte hud large" aria-labelledby="a-t-ouvrir"><h3 id="a-t-ouvrir"><span class="n">01</span>Ouvrir</h3>
+          <div class="a-tuiles">
+            <button type="button" class="a-tuile ici" data-ouvrir="editeur"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5"/></svg><span id="a-editeur">Cursor</span><small>le projet entier</small></button>
+            <button type="button" class="a-tuile ici" data-ouvrir="claude"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v17M4.6 7.75l14.8 8.5M4.6 16.25l14.8-8.5"/></svg><span>Claude Code</span><small>dans ce dossier</small></button>
+            <button type="button" class="a-tuile ici" data-ouvrir="terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg><span id="a-terminal">Terminal</span><small>dans son dossier</small></button>
+            <button type="button" class="a-tuile ici" data-ouvrir="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5h6l2 2h9v10h-17z"/></svg><span>Finder</span><small>ses fichiers</small></button>
+            <button type="button" class="a-tuile" data-ouvrir="github"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="5.5" r="2"/><circle cx="6.5" cy="18.5" r="2"/><circle cx="17.5" cy="7.5" r="2"/><path d="M6.5 7.5v9M17.5 9.5c0 4.5-11 2.5-11 7"/></svg><span>GitHub</span><small>sa page, ses PR</small></button>
+          </div>
+        </section>
+        <section class="j-carte hud" aria-labelledby="a-t-demander"><h3 id="a-t-demander"><span class="n">02</span>Demander à <span class="prenom">Steve</span></h3>
+          <div class="a-demandes">
+            <button type="button" data-dire="Où en est mon projet {projet} ? Sa branche, ce qui n'est pas commité, ce qui reste à pousser et ses derniers commits. Court."><span>Où en est mon code<small>branche, changements, derniers commits</small></span></button>
+            <button type="button" data-dire="Relis les changements pas encore commités de {projet} (git diff) : y a-t-il un bug, un oubli ou une faille ? Ne modifie rien."><span>Revois mes changements<small>bugs et oublis, sans rien toucher</small></span></button>
+            <button type="button" data-dire="Lance les tests de {projet} et dis-moi ce qui casse."><span>Lance les tests<small>le résultat à voix haute à la fin</small></span></button>
+            <button type="button" data-dire="Propose-moi un message de commit clair pour les changements de {projet}, sans commiter."><span>Écris le message de commit<small>tu commites toi-même</small></span></button>
+            <button type="button" data-dire="Où en sont mes PR et la CI de {projet} sur GitHub ?"><span>Mes PR et la CI<small>sur GitHub</small></span></button>
+            <button type="button" data-remplir="Explique-moi cette erreur dans {projet} et comment la corriger : "><span>Explique une erreur<small>colle-la, il cherche</small></span></button>
+          </div>
+        </section>
+        <section class="j-carte hud" aria-labelledby="a-t-serveurs"><h3 id="a-t-serveurs"><span class="n">03</span>Serveurs locaux <span class="tot" id="a-serveurs-tot"></span></h3><div id="a-serveurs"></div></section>
+      </div>
+    </div>
+    <footer class="j-pied">
+      <button type="button" class="relancer" id="a-actualiser">Actualiser</button>
+      <span class="j-releve" id="a-releve" aria-live="polite"></span>
     </footer>
   </div>
 </div>
@@ -2516,6 +2626,171 @@ $("j-point").addEventListener("click", () => {   // Claude n'a plus qu'à lire l
   envoyer();
 });
 
+// --- L'atelier (Coder) : ton projet du moment, de quoi l'ouvrir, tes serveurs de dev (GET /coder) -------------
+// Ce qui ouvre quelque chose sur l'écran du Mac (l'éditeur, Claude Code, le terminal, le Finder, un localhost) n'est
+// pas montré sur ton téléphone ; GitHub s'y ouvre dans Safari. Une demande part dans le chat comme si tu l'avais
+// tapée, avec le nom du projet et son dossier : Steve sait de quel projet tu parles.
+const atelierVue = $("atelier");
+let atelierDonnees = null, atelierTexte = "", atelierRetour = null, atelierHorloge = 0, atelierArret = null;
+
+function atelierProjet() {
+  const p = atelierDonnees?.projet;
+  return p ? `${p.nom} (${p.montre})` : "mon projet du moment";
+}
+function atelierPuce(texte, classe, nombre) {
+  const s = el("span", classe);
+  if (nombre !== undefined) s.append(el("b", "", String(nombre)));
+  s.append(texte);
+  return s;
+}
+function peindreServeurs(d) {
+  const liste = d?.serveurs ?? [];
+  $("a-serveurs-tot").textContent = liste.length || "";
+  if (!d) return enAttente($("a-serveurs"), "…");
+  if (!liste.length) return $("a-serveurs").replaceChildren(el("p", "j-note", "Aucun serveur de dev ne tourne. Lance-en un (npm run dev…), il apparaît ici."));
+  const ul = el("ul", "a-serveurs");
+  for (const s of liste) {
+    const nom = el("span", "t", s.commande), gestes = el("span", "a-gestes");
+    if (s.projet) nom.append(el("small", "", s.projet));
+    const voir = el("button", "ici", "Ouvrir"), stop = el("button", atelierArret === s.port ? "sur" : "", atelierArret === s.port ? "Sûr ?" : "Arrêter");
+    voir.type = stop.type = "button";
+    voir.title = `localhost:${s.port} dans ton navigateur`;
+    stop.title = `Arrête ${s.commande} proprement (il peut finir ce qu'il faisait)`;
+    voir.addEventListener("click", () => atelierFaire(`/coder/port/${s.port}`));
+    stop.addEventListener("click", () => {
+      if (atelierArret !== s.port) {   // un premier toucher demande « Sûr ? », le second arrête
+        atelierArret = s.port;
+        peindreServeurs(atelierDonnees);
+        setTimeout(() => { if (atelierArret === s.port) { atelierArret = null; peindreServeurs(atelierDonnees); } }, 4000);
+        return;
+      }
+      atelierArret = null;
+      atelierFaire(`/coder/arreter/${s.port}`);
+    });
+    gestes.append(voir, stop);
+    const li = el("li");
+    li.append(el("span", "a-port", ":" + s.port), nom, gestes);
+    ul.append(li);
+  }
+  $("a-serveurs").replaceChildren(ul);
+}
+function peindreAtelier(d) {
+  const p = d?.projet, g = p?.git;
+  $("a-tag").textContent = !d ? "Projet du moment" : d.choisi ? "Projet choisi" : `Projet du moment · suit ${d.editeur}`;
+  $("a-nom").textContent = p ? p.nom : d ? "Aucun projet" : "…";
+  $("a-chemin").textContent = p ? p.montre : d ? `Ouvre un dossier dans ${d.editeur}, ou règle JERVIS_PROJETS.` : "";
+  const puces = [];
+  if (g) {
+    if (g.branche) puces.push(atelierPuce(g.branche, "branche"));
+    if (g.conflits) puces.push(atelierPuce("en conflit", "conflit", g.conflits));
+    const touches = g.modifies + g.nouveaux;
+    puces.push(touches ? atelierPuce("à commiter", "", touches) : atelierPuce("tout est commité", ""));
+    if (g.avance) puces.push(atelierPuce("à pousser", "chaud", g.avance));
+    if (g.retard) puces.push(atelierPuce("à récupérer", "", g.retard));
+  } else if (p) puces.push(atelierPuce("pas de git", ""));
+  $("a-git").replaceChildren(...puces);
+  $("a-editeur").textContent = d?.editeur || "Cursor";
+  $("a-terminal").textContent = d?.terminal || "Terminal";
+  for (const b of atelierVue.querySelectorAll("[data-ouvrir]")) {
+    const quoi = b.dataset.ouvrir;
+    b.disabled = !p || (quoi === "claude" && !d.claude) || (quoi === "github" && !p.github);
+    if (quoi === "github") b.title = p?.github ? p.github.replace("https://", "") : "Pas de dépôt GitHub (origin)";
+    if (quoi === "claude") b.title = d && !d.claude ? "Claude Code n'est pas installé" : "Claude Code dans ce projet, dans Terminal";
+  }
+  for (const b of atelierVue.querySelectorAll(".a-demandes button")) b.disabled = saisie.disabled || !p;
+  peindreServeurs(d);
+  const suivre = el("button", "", `Suivre ${d?.editeur || "Cursor"}`), puces2 = [suivre];
+  suivre.type = "button";
+  suivre.title = `Le dernier dossier ouvert dans ${d?.editeur || "Cursor"}`;
+  suivre.setAttribute("aria-pressed", String(!!d && !d.choisi));
+  suivre.addEventListener("click", () => atelierChoisir(""));
+  for (const q of d?.projets ?? []) {
+    const b = el("button", "", q.nom);
+    b.type = "button";
+    b.title = q.montre;
+    b.setAttribute("aria-pressed", String(!!d.choisi && q.chemin === p?.chemin));
+    b.addEventListener("click", () => atelierChoisir(q.chemin));
+    puces2.push(b);
+  }
+  $("a-projets").replaceChildren(...puces2);
+}
+async function chargerAtelier(frais = false) {
+  try {
+    const r = await fetch(`/coder${frais ? "?frais=1" : ""}`, { cache: "no-store", headers: { "X-Jeton": JETON }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error(r.status);
+    const texte = await r.text();
+    if (texte === atelierTexte && !frais) return;   // rien n'a bougé : on ne repeint pas (le focus reste où il est)
+    atelierTexte = texte;
+    atelierDonnees = JSON.parse(texte);
+  } catch {
+    if (!atelierVue.hidden) $("a-releve").textContent = `${PRENOM} ne répond pas : réessaie dans un instant.`;
+    return;
+  }
+  if (!atelierVue.hidden) peindreAtelier(atelierDonnees);
+}
+async function atelierFaire(chemin, corps) {
+  const releve = $("a-releve");
+  releve.classList.remove("rate");
+  releve.textContent = "…";
+  try {
+    const r = await fetch(chemin, { method: "POST", signal: AbortSignal.timeout(15000),
+                                    headers: { "X-Jeton": JETON, ...(corps ? { "Content-Type": "application/json" } : {}) },
+                                    ...(corps ? { body: JSON.stringify(corps) } : {}) });
+    const d = r.status === 204 ? { ok: true, message: "" } : r.ok ? await r.json()
+      : { ok: false, message: r.status === 403 ? "Ça s'ouvre devant le Mac seulement." : r.status === 404 ? "Ce projet n'est plus là." : `Erreur ${r.status}.` };
+    releve.textContent = d.message;
+    releve.classList.toggle("rate", !d.ok);
+  } catch { releve.textContent = `${PRENOM} ne répond pas : réessaie dans un instant.`; }
+  await chargerAtelier(true);
+}
+const atelierChoisir = chemin => atelierFaire("/coder/projet", { chemin });
+function ouvrirAtelier(bouton) {
+  atelierRetour = bouton;
+  atelierVue.hidden = false;
+  atelierVue.classList.remove("allume");
+  void atelierVue.offsetWidth;   // relance l'allumage à chaque ouverture
+  atelierVue.classList.add("allume");
+  $("a-releve").textContent = "";
+  peindreAtelier(atelierDonnees);
+  $("fermer-atelier").focus();
+  chargerAtelier();
+  clearInterval(atelierHorloge);
+  atelierHorloge = setInterval(() => chargerAtelier(), 4000);   // un serveur qui démarre, un commit : il le voit
+}
+function fermerAtelier() {
+  atelierVue.hidden = true;
+  clearInterval(atelierHorloge);
+  atelierArret = null;
+  atelierRetour?.focus();
+}
+$("fermer-atelier").addEventListener("click", fermerAtelier);
+atelierVue.addEventListener("click", e => { if (e.target === atelierVue) fermerAtelier(); });
+$("a-actualiser").addEventListener("click", async () => {
+  $("a-releve").classList.remove("rate");
+  $("a-releve").textContent = "J'actualise…";
+  await chargerAtelier(true);
+  if ($("a-releve").textContent === "J'actualise…") $("a-releve").textContent = "";
+});
+for (const b of atelierVue.querySelectorAll("[data-ouvrir]")) {
+  b.addEventListener("click", () => {
+    const p = atelierDonnees?.projet;
+    if (b.dataset.ouvrir === "github" && DISTANT && p?.github) return void window.open(p.github, "_blank", "noopener");
+    atelierFaire(`/coder/ouvrir/${b.dataset.ouvrir}`);
+  });
+}
+for (const b of atelierVue.querySelectorAll(".a-demandes button")) {
+  b.addEventListener("click", () => {
+    if (saisie.disabled || !atelierDonnees?.projet) return;
+    const texte = (b.dataset.dire || b.dataset.remplir).replaceAll("{projet}", atelierProjet());
+    fermerAtelier();
+    saisie.value = texte;
+    ajuster();
+    if (b.dataset.dire) return envoyer();
+    saisie.focus();
+    saisie.setSelectionRange(saisie.value.length, saisie.value.length);
+  });
+}
+
 vueMac.addEventListener("click", e => { if (e.target === vueMac) fermerVue(); });
 function boutonVue(mot, quoi) {
   const b = el("button", "relancer", mot);
@@ -2627,6 +2902,7 @@ for (const bouton of document.querySelectorAll(".boutons button")) {
     if (bouton.dataset.action === "conversations") return ouvrirSalon();
     if (bouton.dataset.action === "telephone") return ouvrirAppairer();
     if (bouton.dataset.action === "journee") return ouvrirJournee(bouton);
+    if (bouton.dataset.action === "atelier") return ouvrirAtelier(bouton);
     bouton.disabled = true;
     try { await fetch("/action/" + bouton.dataset.action, { method: "POST", headers: { "X-Jeton": JETON } }); } catch { }
     await instantane();
@@ -2780,6 +3056,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !appairer.hidden) { fermerAppairer(); return; }
   if (e.key === "Escape" && !vueMac.hidden) { fermerVue(); return; }
   if (e.key === "Escape" && !journeeVue.hidden) { fermerJournee(); return; }
+  if (e.key === "Escape" && !atelierVue.hidden) { fermerAtelier(); return; }
   if (e.key === "Escape") {
     if (salon.hidden) { if (!champ) arreter(); return; }
     if (document.activeElement === chercher && chercher.value) return;   // Échap vide d'abord la recherche

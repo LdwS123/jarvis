@@ -1794,9 +1794,29 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
   - *Les rappels* : la première fois, macOS demande si Steve peut piloter **Rappels** ; sinon Réglages Système ›
     Confidentialité et sécurité › Automatisation. L'app Rappels est refermée après si elle ne l'était pas.
   - Comme tout le tableau, `/journee` ne répond qu'avec le jeton de la page.
+- **Coder** (le bouton `</>`, à côté de Ma journée) : ton atelier, ouvert tout de suite, sans attendre Claude.
+  À gauche, le **projet du moment** : le dernier dossier ouvert dans Cursor (ou VS Code), sinon le dépôt que tu as
+  touché le plus récemment ; sa branche, ce qui reste à commiter, à pousser, à récupérer, les conflits. Les puces
+  **Projets récents** en choisissent un autre (**Suivre Cursor** revient au dernier dossier de Cursor). À droite,
+  trois cartes :
+  - **Ouvrir** : le projet dans ton éditeur (Cursor par défaut, `JERVIS_EDITEUR`), dans **Claude Code** (un
+    terminal s'ouvre dans le dossier avec `claude` lancé, sans autorisation Automatisation à donner), dans ton
+    terminal (iTerm, puis Warp, sinon Terminal), dans le Finder, ou sa page **GitHub**.
+  - **Demander à Steve** : *Où en est mon code*, *Revois mes changements* (bugs et oublis, il ne touche à rien),
+    *Lance les tests* (le résultat à voix haute à la fin), *Écris le message de commit* (tu commites toi-même),
+    *Mes PR et la CI*, et *Explique une erreur* (la saisie s'ouvre : colle l'erreur, il cherche). Chacune lui
+    donne le nom et le dossier du projet.
+  - **Serveurs locaux** : ce qui écoute sur tes ports (node, Python, rails…), son projet ; **Ouvrir** le met dans
+    ton navigateur (`localhost:port`), **Arrêter** (deux appuis) lui envoie un SIGTERM. Jamais macOS, une app ni
+    Steve lui-même (les mêmes règles que « libère le port 3000 »).
+  - Tout se lit sur le Mac (le `storage.json` de Cursor, git, lsof, ps) : rien ne part ailleurs. Depuis ton
+    téléphone, tu vois l'atelier, tu choisis le projet, tu arrêtes un serveur, tu ouvres GitHub et tu lui demandes
+    quelque chose ; ce qui s'ouvrirait sur l'écran du Mac (éditeur, terminal, Finder, Claude Code, un port) reste
+    devant le Mac. La page relit l'atelier toutes les 4 s tant qu'il est ouvert (`/coder`, avec le jeton de la
+    page) ; `GARDE_S` (3 s), `PROJETS_MAX` (8 puces) et `TERMINAUX` sont en haut de `jervis/coder.py`.
 - **Les boutons** (deux rangées, sous l'anneau) : couper ou rallumer le micro, ouvrir sa mémoire, discuter (le chat
-  en grand), son briefing, **Ma journée** (le même panneau que le raccourci du chat, aussi sur ton téléphone), sa
-  ronde, son carnet de leçons, son journal, ses réglages, ton téléphone. Un bouton qui
+  en grand), son briefing, **Ma journée** (le même panneau que le raccourci du chat, aussi sur ton téléphone),
+  **Coder** (ton atelier, ci-dessus), sa ronde, son carnet de leçons, son journal, ses réglages, ton téléphone. Un bouton qui
   attend le Mac tourne autour de sa pastille.
 - **Ton Mac** (sous les boutons, en grille de deux colonnes ; une seule sur un écran étroit) : utilisables du Mac
   comme de ton téléphone.
@@ -2174,7 +2194,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_RECHERCHE_MAX` | 15 | le nombre de fichiers que rend `chercher_fichiers` |
 | `JERVIS_PROJETS` | `~` | où il cherche tes projets git (plusieurs dossiers séparés par `:`, comme `~/code:~/work`) |
 | `JERVIS_PROJETS_PROFONDEUR` | 4 | jusqu'à combien de dossiers sous ceux-là il descend |
-| `JERVIS_EDITEUR` | Cursor | où « ouvre Jervis » ouvre un projet (`VS Code`, `Zed`, `Xcode`, `Terminal`…) |
+| `JERVIS_EDITEUR` | Cursor | où « ouvre Jervis » et le bouton Coder ouvrent un projet (`VS Code`, `Zed`, `Xcode`, `Terminal`…) |
 | `JERVIS_TESTS_ATTENTE_S` | 40 | au-delà, il te rend la main et te dit le résultat des tests à voix haute plus tard |
 | `JERVIS_TESTS_MAX_MIN` | 20 | des tests plus longs sont arrêtés |
 | `JERVIS_CI_MAX_MIN` | 60 | il surveille une CI au plus ce temps-là |
