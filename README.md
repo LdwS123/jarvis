@@ -1458,7 +1458,9 @@ Sans compte ni clé, il a en plus :
 Wikipédia et arXiv ne se branchent que si `uv` est installé (`brew install uv`, puis relance Steve). Pour une
 question de code ou de doc, il les préfère à une recherche web. Ils ne sont chargés qu'au besoin : quand il a
 beaucoup d'outils, Claude Code ne lui en montre d'abord que les noms (ToolSearch), alors que ses outils à lui
-restent toujours chargés.
+restent toujours chargés. Pareil pour tes connecteurs claude.ai (Gmail, Drive, Zapier, Vercel…) : chargés en
+entier, leurs centaines d'outils remplissaient son contexte avant même qu'il commence (« Autocompact is
+thrashing ») ; ils n'arrivent plus que par leur nom, lui comme ses agents de fond.
 
 **Ajouter les tiens.** Crée `~/Jervis/mcp.json` au format de Claude Code, puis relance Steve :
 

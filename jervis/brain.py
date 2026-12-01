@@ -573,6 +573,13 @@ def avec_extras(serveurs: dict) -> dict:
     return {**{n: s for n, s in extras.serveurs().items() if n not in siens}, **siens}
 
 
+# Ses outils intégrés. ToolSearch en fait partie : sans lui, Claude Code charge en entier la description de chaque
+# outil de chaque serveur (tes connecteurs claude.ai : Gmail, Drive, Zapier, Vercel… des centaines d'outils, jusqu'à
+# 2 Mo de texte) à chaque requête, et le contexte se remplit avant même qu'il commence (« Autocompact is
+# thrashing »). Avec lui, ceux-là n'arrivent que par leur nom, chargés quand il en a besoin ; les siens restent là.
+OUTILS_INTEGRES = ["Bash", "WebSearch", "WebFetch", "Read", "Glob", "Grep", "Write", "Edit", "ToolSearch"]
+
+
 def env_outils() -> dict[str, str]:
     """JERVIS_RECHERCHE_OUTILS, passé à Claude Code s'il est rempli (sinon son réglage à lui)."""
     return {"ENABLE_TOOL_SEARCH": config.RECHERCHE_OUTILS} if config.RECHERCHE_OUTILS else {}
@@ -773,7 +780,7 @@ class Cerveau:
             system_prompt=_consignes(ecran=self._ecran),
             model=config.MODELE_CLAUDE,
             # Peu d'outils intégrés = démarrage et réponses plus rapides. Les grosses tâches partent en fond (fond.py).
-            tools=["Bash", "WebSearch", "WebFetch", "Read", "Glob", "Grep", "Write", "Edit"],
+            tools=OUTILS_INTEGRES,
             thinking={"type": "adaptive"} if config.REFLEXION else {"type": "disabled"},
             effort=config.EFFORT,
             # Ignore tes réglages Claude Code perso : sinon ton « Bash(*) » autorisé court-circuiterait

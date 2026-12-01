@@ -27,7 +27,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
 from . import apis, attente, coffre, compteur, config, extras, infos, infos2, outils, permissions, processus, savoir_faire
-from .brain import (EXPERT, _maintenant, avec_extras, carnet, documents, env_outils, navigateur_fond,
+from .brain import (EXPERT, OUTILS_INTEGRES, _maintenant, avec_extras, carnet, documents, env_outils, navigateur_fond,
                     preparer_connecteurs)
 from .permissions import Gardien, est_lecture, noter_outil
 
@@ -283,7 +283,7 @@ class Taches:
             model=config.MODELE_EXPERT,
             effort=config.EFFORT_EXPERT,
             thinking={"type": "adaptive"},
-            tools=["Bash", "WebSearch", "WebFetch", "Read", "Glob", "Grep", "Write", "Edit"],
+            tools=OUTILS_INTEGRES,
             setting_sources=[],
             cwd=str(config.ESPACE),
             mcp_servers=serveurs,

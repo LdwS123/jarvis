@@ -177,6 +177,8 @@ verifier("le serveur maison garde son instance", tout["jervis"]["instance"] is s
 verifier("les siens ne sont pas modifiés en place", "alwaysLoad" in siens["mac"], False)
 verifier("les extras : à la demande", (tout["deepwiki"]["alwaysLoad"], tout["notes"]["alwaysLoad"]), (False, False))
 verifier("RECHERCHE_OUTILS vide : le réglage de Claude Code", brain.env_outils(), {})
+verifier("ToolSearch dans ses outils : les connecteurs n'arrivent que par leur nom", "ToolSearch" in brain.OUTILS_INTEGRES,
+         True)
 config.RECHERCHE_OUTILS = "auto:5"
 verifier("RECHERCHE_OUTILS : passé à Claude Code", brain.env_outils(), {"ENABLE_TOOL_SEARCH": "auto:5"})
 config.RECHERCHE_OUTILS = ""
