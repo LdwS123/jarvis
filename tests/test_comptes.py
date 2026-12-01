@@ -222,6 +222,14 @@ async def gardien_pendant_le_collage():
             ("lire la page", "mcp__navigateur__browser_snapshot", {}),
             ("la capture de son Chrome", "mcp__claude-in-chrome__computer", {"action": "screenshot"}),
             ("un raccourci", "mcp__jervis__lancer_raccourci", {"nom": "Presse-papiers"}),
+            ("le texte sélectionné", "mcp__jervis__texte_selectionne", {}),
+            ("une tâche de fond", "mcp__jervis__lancer_tache_de_fond", {"tache": "lis le presse-papiers"}),
+            ("un agent", "Task", {"prompt": "pbpaste"}),
+            ("l'agent du Mac", "mcp__mac__agent", {"task": "lis le presse-papiers"}),
+            ("un menu du Mac", "mcp__mac__menu", {"app": "Finder", "path": "Édition > Afficher le presse-papiers"}),
+            ("ouvrir son mail", "mcp__navigateur__browser_navigate", {"url": "https://mail.google.com/mail/u/0/#inbox"}),
+            ("garder le code du mail", "mcp__jervis__garder_code_mail", {"site": "openfigi.com"}),
+            ("guetter le CAPTCHA", "mcp__jervis__attendre_ton_geste", {"geste": "captcha", "site": "openfigi.com"}),
             ("cliquer dans le champ", "mcp__navigateur__browser_click", {"ref": "e12"}),
             ("cliquer dans son Chrome", "mcp__claude-in-chrome__computer", {"action": "left_click"})]:
         vu[nom] = await lu(outil, entree)
@@ -237,13 +245,31 @@ async def gardien_pendant_le_collage():
 appels.clear()
 comptes.COLLAGE_S = 0.1
 D, A = "PermissionResultDeny", "PermissionResultAllow"
-verifier("gardien : tant que le mot de passe y est, ni commande ni code ; coller, oui ; puis tout se rouvre",
+verifier("gardien : tant que le mot de passe y est, ni commande, ni code, ni agent ; regarder, ouvrir un mail, "
+         "guetter et coller, oui ; puis tout se rouvre",
          asyncio.run(gardien_pendant_le_collage()),
          {"ouvert": True, "pbpaste": D, "une commande déguisée": D, "un simple ls": D, "un outil clipboard": D,
-          "du code dans la page": D, "du code dans Chrome": D, "une photo de la page": D, "lire la page": D,
-          "la capture de son Chrome": D, "un raccourci": D, "cliquer dans le champ": A, "cliquer dans son Chrome": A,
+          "du code dans la page": D, "du code dans Chrome": D, "une photo de la page": A, "lire la page": A,
+          "la capture de son Chrome": A, "un raccourci": D, "le texte sélectionné": D, "une tâche de fond": D,
+          "un agent": D, "l'agent du Mac": D, "un menu du Mac": D, "ouvrir son mail": A, "garder le code du mail": A,
+          "guetter le CAPTCHA": A, "cliquer dans le champ": A, "cliquer dans son Chrome": A,
           "coller": A, "encore fermé juste après": True,
           "rouvert après le collage": False, "vidé": "", "pbpaste ensuite": A})
+
+
+# Ce qu'il regarde ensuite ne montre pas le mot de passe : la page qui le recopie (la valeur du champ dans un
+# instantané de Playwright) le rend masqué. Le code d'un mail ne l'est pas (il n'est pas un secret durable).
+from jervis import coffre  # noqa: E402
+
+instantane = '- textbox "Mot de passe" [ref=e12]: Secret-123\n- textbox "Code" [ref=e14]: 482913'
+verifier("masqué : le mot de passe collé, dans la page que Claude lit",
+         ("Secret-123" in coffre.masquer(instantane), "[🔒 mot de passe]" in coffre.masquer(instantane)), (False, True))
+verifier("masqué : pas un code de vérification", "482913" in coffre.masquer(instantane), True)
+config.COFFRE = False
+verifier("sans coffre : rien ne masque, donc la liste stricte (ni photo ni lecture de la page)",
+         (lit_le_presse_papiers("mcp__navigateur__browser_snapshot", {}),
+          lit_le_presse_papiers("mcp__navigateur__browser_click", {"ref": "e12"})), (True, False))
+config.COFFRE = True
 
 
 async def macos_muet():
@@ -416,8 +442,12 @@ async def faux_onglet():
     return ONGLET[0]
 
 
-async def faux_coller(secret, url):
+MASQUES: list[bool] = []
+
+
+async def faux_coller(secret, url, masquer=True):
     COLLES.append((secret, url))
+    MASQUES.append(masquer)
     return REFUS[0]
 
 
@@ -526,6 +556,18 @@ verifier("code du mail : de la banque → jamais",
 verifier("code du mail : un fil → le dernier message",
          comptes.code_du_mail(["<noreply@resend.com>", "Your code", "111111", "<noreply@resend.com>", "Your code",
                                "222222"], "resend.com")[0], "222222")
+verifier("code du mail : en lettres et chiffres, seul sur sa ligne (OpenFIGI)",
+         comptes.code_du_mail(["<no-reply@openfigi.com>", "Your verification code is:", "K7QF2M9X",
+                               "It expires in 10 minutes."], "openfigi.com"), ("K7QF2M9X", ""))
+verifier("code du mail : en lettres et chiffres, dans la phrase, avec un tiret",
+         comptes.code_du_mail(["support@notion.so", "Votre code de connexion : 4HD-9KQ"], "notion.so")[0], "4HD-9KQ")
+verifier("code du mail : une lettre devant les chiffres n'est pas coupée",
+         comptes.code_du_mail(["<noreply@resend.com>", "Your code is A1234567"], "resend.com")[0], "A1234567")
+verifier("code du mail : des mots en capitales sans chiffre ne sont pas un code",
+         comptes.code_du_mail(["<noreply@resend.com>", "Your code", "CONFIRM", "Code : 482913"], "resend.com")[0],
+         "482913")
+verifier("code du mail : sans mot « code » autour, des lettres et chiffres ne suffisent pas",
+         comptes.code_du_mail(["<news@resend.com>", "Nouveautés", "AB12CD34"], "resend.com")[0], None)
 verifier("code du mail : sans mot « code » autour, un nombre ne suffit pas",
          comptes.code_du_mail(["<news@resend.com>", "Nos 2024 nouveautés", "120000"], "resend.com")[0], None)
 ONGLET[0] = GMAIL
@@ -539,6 +581,7 @@ verifier("… collé sur la page du site qui l'a envoyé (un sous-domaine), sans
          (COLLES, "730914" in texte(r), "Code du mail de resend.com collé" in texte(r)),
          ([("730914", "https://app.resend.com/verify")], False, True))
 verifier("… une seule fois", comptes._CODES_MAIL, {})
+verifier("… et pas ajouté aux mots de passe à masquer (ce n'est qu'un code)", MASQUES[-1], False)
 ONGLET[0] = GMAIL
 garder()
 ONGLET[0] = "https://resend.xyz/verify"

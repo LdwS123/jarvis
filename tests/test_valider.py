@@ -159,8 +159,9 @@ comptes._lancer = sans_notification  # pas de vraie notification sur ton Mac
 from jervis import attente  # noqa: E402
 attente.LANCER, attente.AU_LOIN = sans_notification, None
 r = asyncio.run(comptes.signaler_captcha.handler({"site": "exemple.fr"}))
-verifier("signaler_captcha l'envoie vers attendre_validation, geste et site donnés",
-         "attendre_validation avec geste = « captcha » et site = « exemple.fr »" in texte(r), True)
+verifier("signaler_captcha l'envoie guetter la page (geste et site donnés), jamais vers attendre_validation",
+         ("attendre_ton_geste avec geste = « captcha » et site = « exemple.fr »" in texte(r),
+          "attendre_validation" in texte(r)), (True, False))
 verifier("le geste est une liste fermée", comptes.attendre_validation.input_schema["properties"]["geste"]["enum"],
          ["captcha", "cle", "code", "connexion", "macos", "telephone"])
 

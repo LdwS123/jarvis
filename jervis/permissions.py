@@ -946,25 +946,41 @@ def motif_interdit(outil: str, entree: dict[str, Any]) -> str:
     return ""
 
 
-# Tant qu'un mot de passe de comptes.py peut être dans le presse-papiers, il ne peut que cliquer, taper et coller :
-# tout le reste attend (commande, code, capture, photo de la page, raccourci…). Une liste de ce qui est permis, pas
-# de ce qui est interdit : un nouvel outil qui lirait le presse-papiers est fermé d'office. Cela dure au plus
-# PRESSE_PAPIERS_S, et quinze secondes après le dernier collage (cmd+v).
+# Tant qu'un mot de passe de comptes.py peut être dans le presse-papiers (PRESSE_PAPIERS_S au plus, quinze
+# secondes après le dernier collage), seul ce qui peut LIRE le presse-papiers attend : une commande (Bash, un
+# raccourci, commande_admin…), du code dans la page (browser_evaluate, javascript_tool), un agent (qui ferait tout
+# cela à sa place), l'outil presse-papiers du Mac ou un menu (« Afficher le presse-papiers »). Le reste continue :
+# regarder la page, ouvrir un mail, attendre ton geste. Ce qu'il voit ne montre pas le mot de passe : le coffre le
+# remplace par « [🔒 mot de passe] » dans la sortie de chaque outil (coffre.trouver), même là où une page le
+# recopie (la photo d'un champ mot de passe n'a que des points). Sans coffre (JERVIS_COFFRE=non), rien ne masque :
+# on revient à la liste stricte, il ne peut que cliquer, taper et coller.
+LIT_LE_PRESSE_PAPIERS = {"Bash", "BashOutput", "Task", "Agent",
+                         "texte_selectionne", "commande_admin", "processus", "lancer_tache_de_fond", "dire_a_un_agent",
+                         "lancer_tests", "serveur_de_dev", "lancer_raccourci", "ecrire_dans_cursor", "ranger_secret",
+                         "ranger_cle_api", "run", "menu"}
+_LIT_LE_PRESSE_PAPIERS = re.compile(r"clipboard|paste|presse|evaluate|javascript|run_code|script|shell|terminal|"
+                                    r"agent|exec|command", re.IGNORECASE)
 GESTES_PENDANT_COLLAGE = {"browser_click", "browser_press_key", "browser_type", "browser_hover", "browser_wait_for",
                           "click", "type", "press", "hotkey", "scroll", "form_input",
                           "creer_mot_de_passe", "copier_mot_de_passe", "copier_secret", "demander_accord",
                           "signaler_captcha", "coller_code_recu", "garder_code_mail", "coller_cle_api",
-                          "attendre_validation"}
+                          "attendre_validation", "attendre_ton_geste"}
 GESTES_CHROME = {"left_click", "double_click", "triple_click", "key", "type", "scroll", "wait", "hover"}
 _COLLER = re.compile(r"\b(meta|cmd|command|control|ctrl)\s*\+\s*v\b", re.IGNORECASE)
 
 
 def lit_le_presse_papiers(outil: str, entree: dict[str, Any]) -> bool:
-    """Vrai pour tout ce qui n'est pas un geste : ce qui pourrait voir le presse-papiers, ou la page où il est collé."""
+    """Vrai pour ce qui pourrait lire le presse-papiers pendant qu'un mot de passe y est (sans coffre : tout ce qui
+    n'est pas un geste)."""
     action = nom_action(outil)
-    if action == "computer":   # l'outil de son Chrome : ses gestes oui, sa capture d'écran non
-        return entree.get("action") not in GESTES_CHROME
-    return action not in GESTES_PENDANT_COLLAGE
+    if not config.COFFRE:
+        if action == "computer":   # l'outil de son Chrome : ses gestes oui, sa capture d'écran non
+            return entree.get("action") not in GESTES_CHROME
+        return action not in GESTES_PENDANT_COLLAGE
+    if action in GESTES_PENDANT_COLLAGE:   # ses propres outils de collage (coller_cle_api, copier_secret…)
+        return False
+    return outil in LIT_LE_PRESSE_PAPIERS or action in LIT_LE_PRESSE_PAPIERS \
+        or bool(_LIT_LE_PRESSE_PAPIERS.search(action))
 
 
 def colle(outil: str, entree: dict[str, Any]) -> bool:
@@ -2478,9 +2494,11 @@ class Gardien:
                 return await self._processus(entree, _ctx)
         if comptes.secret_au_presse_papiers():
             if lit_le_presse_papiers(outil, entree):
-                return PermissionResultDeny(message="Un mot de passe est dans le presse-papiers : tant qu'il y est, tu "
-                                                    "ne peux que cliquer, taper et coller (cmd+v). Colle-le dans le champ "
-                                                    "mot de passe (et sa confirmation) : le reste se rouvre peu après.")
+                return PermissionResultDeny(message="Un mot de passe est dans le presse-papiers : tant qu'il y est, pas "
+                                                    "de commande, de code dans la page ni d'agent (le reste marche : "
+                                                    "regarder la page, ouvrir un mail, attendre son geste). Colle-le "
+                                                    "(cmd+v) dans le champ mot de passe et sa confirmation : ça se "
+                                                    "rouvre peu après.")
             if colle(outil, entree):
                 comptes.apres_collage()
         if motif := motif_paiement(outil, entree):

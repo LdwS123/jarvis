@@ -8,8 +8,9 @@ Ton IBAN, ton numéro de sécu, tes identifiants de l'État (FranceConnect, impo
   numéro de sécu ou un numéro de carte qu'il ne connaît pas encore est masqué de la même façon ; un IBAN, un numéro
   de sécu ou un « mon mot de passe impots c'est … » que tu lui donnes est rangé tout seul dans le coffre ;
 - pour remplir un champ, il appelle copier_secret : la valeur passe du Trousseau au presse-papiers (90 secondes au
-  plus, 15 après le collage), il clique dans le champ et colle (cmd+v). Tant qu'il y est, il ne peut que cliquer,
-  taper et coller (permissions.py) : rien ne peut le lire.
+  plus, 15 après le collage), il clique dans le champ et colle (cmd+v). Tant qu'il y est, ni commande, ni code dans
+  la page, ni agent (permissions.py) : rien ne peut le lire. Ce qu'il voit ensuite de la page ne le montre pas non
+  plus : la valeur collée (et les mots de passe de comptes.py) y est remplacée par « [🔒 nom] ».
 
 Où il peut coller : sur les sites liés à ce secret (ceux que tu as donnés en le rangeant, ou ceux à qui tu as déjà
 dit oui), seulement si la page ouverte est bien ce site. Ailleurs, le Gardien te pose la question, écrite par le
@@ -206,7 +207,8 @@ def trouver(texte: str, phrases: bool = False, connus_seulement: bool = False) -
         if not any(t.debut < p.fin and p.debut < t.fin for p in pris):
             pris.append(t)
 
-    for nom, valeur in sorted(_valeurs.items(), key=lambda nv: -len(nv[1])):
+    connues = [*_valeurs.items(), *(("mot de passe", v) for v in comptes.a_masquer() if v not in _valeurs.values())]
+    for nom, valeur in sorted(connues, key=lambda nv: -len(nv[1])):
         if len(valeur) >= MASQUE_MIN:
             for m in re.finditer(re.escape(valeur), texte):
                 ajouter(Trouve(m.start(), m.end(), "connu", valeur, nom))

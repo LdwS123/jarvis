@@ -891,8 +891,13 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    rangé dans ton **Trousseau macOS** au nom du site (app Mots de passe ou Trousseau d'accès → cherche « Steve »),
    puis mis dans le presse-papiers le temps qu'il le colle (cmd+v). Il en part 15 secondes après le dernier
    collage (le temps de remplir aussi la confirmation), 90 secondes au plus, sauf si tu as copié autre chose
-   entre-temps. Tant qu'il y est, Steve ne peut que cliquer, taper et coller : ni commande, ni code, ni capture
-   ou lecture de la page (et si macOS ne répond pas pour le retirer, ça reste fermé jusqu'à ce qu'il soit parti). Il ne ressort d'ailleurs que les mots de passe qu'il a rangés
+   entre-temps. Tant qu'il y est, rien de ce qui peut lire le presse-papiers ne marche : ni commande (Bash, un
+   raccourci, `commande_admin`), ni code dans la page, ni agent, ni l'outil presse-papiers ou les menus du Mac (et si
+   macOS ne répond pas pour le retirer, ça reste fermé jusqu'à ce qu'il soit parti). Le reste continue : il regarde
+   la page, ouvre ton mail pour le code, guette ton CAPTCHA. Ce qu'il voit ne montre pas le mot de passe : sur le
+   Mac, avant que Claude lise la sortie d'un outil, chaque mot de passe qu'il a collé y devient « [🔒 mot de passe] »
+   (même la valeur d'un champ qu'une page recopie). Sans coffre (`JERVIS_COFFRE=non`), rien ne masque : il ne peut
+   alors que cliquer, taper et coller. Il ne ressort d'ailleurs que les mots de passe qu'il a rangés
    lui-même (étiquette « site (Steve) »), jamais les autres de ton Trousseau. Steve ne reçoit que « c'est rangé » : rien ne part chez
    Claude, rien n'est dit à voix haute, rien n'est écrit dans ses conversations. La liste des comptes créés
    (`espace/comptes.jsonl`) n'a que le site, l'identifiant et la date.
@@ -918,7 +923,8 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    Chrome (Gmail, le bon compte, `from:resend.com`, le plus récent) ; le Mac lit le mail ouvert comme VoiceOver le
    lit (Accessibilité, rien ne sort du Mac), vérifie que **l'expéditeur est de ce site** (`noreply@resend.com` pour
    resend.com, ou un sous-domaine), refuse un mail qui parle d'argent, prend le code (dans une phrase « votre code :
-   1234 », ou seul sur sa ligne sous « verification code ») et le garde 10 minutes. Puis, la page du site devant,
+   1234 », ou seul sur sa ligne sous « verification code » ; en chiffres, ou en lettres et chiffres comme
+   « K7QF2M9X » ou « 4HD-9KQ ») et le garde 10 minutes. Puis, la page du site devant,
    `coller_code_recu` le colle **sur ce site seulement** (l'expéditeur lie le code à l'adresse, comme
    « @accounts.google.com #123456 » : pas de question) et l'oublie. Claude ne reçoit que « gardé » et « collé » : il
    ne recopie plus jamais un code et ne te demande plus de le faire. Le mail doit être ouvert (pas la boîte de
@@ -943,8 +949,8 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    de lui faire réinitialiser un de tes comptes), `JERVIS_CONFIRMATIONS=confiance`. Un **CAPTCHA** (« je
    ne suis pas un robot », images à cocher, puzzle), c'est toi : il ne le résout pas et ne le contourne jamais (ni
    service qui les résout, ni astuce). Il t'envoie une notification « Un CAPTCHA t'attend sur reddit.com », te le
-   dit, et reprend où il en était quand tu dis « Steve, c'est bon » (outil `attendre_validation`). Tu n'es pas devant
-   le Mac ? La question part sur ton iPhone (voir « Valider depuis l'iPhone » plus bas).
+   dit, **guette la page et reprend tout seul** dès que c'est passé (outil `attendre_ton_geste`) : tu n'as rien à lui
+   confirmer. Tant que tu n'as pas fini, il continue de guetter en silence (`JERVIS_ATTENTE_GESTE_TOTAL_S`).
 
 **Payer : coupé par défaut.** Il ne paie jamais, même si tu le lui demandes : arrivé à un paiement (carte, PayPal,
 Apple Pay, un « essai gratuit » qui demande une carte), il s'arrête et te dit ce qu'il faudrait payer, où et
@@ -1495,7 +1501,8 @@ rapide à chaque fois.
 
 Un CAPTCHA, un « c'est bien vous ? » sur ton téléphone, une autorisation macOS : un geste que toi seul peux faire
 (un lien de confirmation reçu par mail, il l'ouvre lui-même). D'abord il guette et reprend seul dès que c'est fait
-(`attendre_ton_geste`, plus haut) ; si rien ne bouge, il te le dit à voix haute (outil `attendre_validation`), et reprend quand tu réponds
+(`attendre_ton_geste`, plus haut), sans te demander de confirmer. Pour ce qu'il ne peut pas guetter (un code ou une
+clé à faire vérifier une fois, une autorisation qui ne se lit pas), il te le dit à voix haute (outil `attendre_validation`), et reprend quand tu réponds
 « c'est fait » (ou « oui », « c'est réglé », « done » ; « pas encore » = non, il ne touche plus à rien et te dit où il
 en est). **Tu n'es pas devant le Mac** (pas de réponse à voix haute, et ni clavier ni souris touchés depuis
 `JERVIS_PRESENT_S` secondes) : la même question part sur ton iPhone, dans la dernière conversation où tu lui as écrit
@@ -1522,7 +1529,7 @@ reprend tout seul, sans que tu aies à dire « c'est bon » :
 - **Mot de passe ou Touch ID** : il attend que la fenêtre de macOS se ferme. Il ne tape jamais ton mot de passe.
 - **Approbation sur ton téléphone** (« c'est bien vous ? ») : il te prévient avec le nom du site (vérifié, en lettres
   simples) et guette la page dans ton Chrome (ci-dessous) ; sans Chrome, il attend `JERVIS_ATTENTE_TELEPHONE_S`
-  secondes et regarde de nouveau.
+  secondes, regarde de nouveau et continue de guetter s'il le faut.
 - **Un CAPTCHA, ton mot de passe sur un site, un autre geste sur une page de ton Chrome** (gestes `captcha`,
   `connexion`, `page`) : tu le fais, **il guette et reprend tout seul**. Le code du Mac regarde ton Chrome sans rien
   y toucher ni le passer devant : l'adresse et le titre des onglets du site (AppleScript), et la page devant, lue
@@ -1530,7 +1537,9 @@ reprend tout seul, sans que tu aies à dire « c'est bon » :
   compteur « (3) » ne comptent pas), qu'il se ferme, que la case « Je ne suis pas un robot » est cochée ou que le
   CAPTCHA a disparu, ou que le champ du mot de passe s'en va. Il ne résout jamais un CAPTCHA et ne tape jamais ton
   mot de passe ; rien de la page ne remonte à Claude, que la raison (« Le CAPTCHA est passé »). Au bout de
-  `JERVIS_ATTENTE_MAX_S` sans rien qui bouge, il regarde la page et te demande (`attendre_validation`). Rien à
+  `JERVIS_ATTENTE_MAX_S` sans rien qui bouge, il regarde la page et continue de guetter, sans te prévenir une
+  deuxième fois ni te demander de confirmer, jusqu'à `JERVIS_ATTENTE_GESTE_TOTAL_S` en tout ; ensuite seulement il te
+  dit ce qui attend ton geste. Rien à
   allumer dans Chrome (pas besoin de « JavaScript depuis les événements Apple »).
 - **Autorisation macOS** (disque, accessibilité, écran, clavier) : Réglages s'ouvre à la bonne page, et il reprend
   quand l'interrupteur « Jervis » est allumé (pour l'écran, macOS demande souvent de le relancer).
@@ -2122,6 +2131,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_ATTENTE_MAX_S` | 300 | combien de temps `attendre_ton_geste` guette ton geste (déverrouiller, mot de passe, autorisation, CAPTCHA, connexion, page) |
 | `JERVIS_ATTENTE_PAS_S` | 3 | il regarde toutes les tant de secondes si c'est fait |
 | `JERVIS_ATTENTE_RAPPEL_S` | 180 | une même notification ne repart pas avant ce délai |
+| `JERVIS_ATTENTE_GESTE_TOTAL_S` | 1800 | un CAPTCHA, une connexion ou une approbation plus longs : il guette encore, en silence, jusqu'à ce total ; ensuite il te dit ce qui attend |
 | `JERVIS_ATTENTE_TELEPHONE_S` | 45 | sans Chrome à guetter, le temps qu'il te laisse pour approuver une connexion sur ton téléphone |
 | `JERVIS_APPEL_LOIN` | oui | loin du Mac, « appelle … » t'envoie le numéro sur l'iPhone à toucher ; `non` = le Mac sonne |
 | `JERVIS_FOND_COMPTES` | oui | ses agents de fond ouvrent une copie des sessions de son navigateur (sans mots de passe) ; `non` = navigateur vide |

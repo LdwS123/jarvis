@@ -338,6 +338,10 @@ _CAPTCHA_PASSE = re.compile(r"you are verified|vous [êe]tes valid[ée]|v[ée]ri
                             r"verification (?:successful|complete)|^success!?$|^op[ée]ration r[ée]ussie",
                             re.IGNORECASE)
 _COMPTEUR = re.compile(r"^\(\d+\+?\)\s*")   # « (3) LinkedIn » : une notification ne change pas la page
+# Depuis quand il guette ce geste sur ce site ({"captcha-reddit.com": quand}). Un CAPTCHA, une connexion peuvent
+# prendre plus d'ATTENTE_MAX_S : Claude rappelle l'outil sans rien te demander, et il continue de guetter sans te
+# prévenir une deuxième fois, jusqu'à ATTENTE_GESTE_TOTAL_S en tout. Ensuite seulement, il te dit ce qui attend.
+_DEBUTS: dict[str, float] = {}
 
 
 def _lire_page_vraie() -> list[tuple[str, str, str, int | None]] | None:
@@ -390,14 +394,31 @@ async def _sur_la_page(geste: str, brut: Any) -> dict[str, Any]:
     site = _site(brut)
     if site is None:
         return _erreur("`site` = le domaine de la page qui attend son geste (« reddit.com »).")
-    ou = await prevenir(PHRASES[geste].format(site=site), f"{geste}-{site}")
+    cle, maintenant = f"{geste}-{site}", time.monotonic()
+    if maintenant - _DEBUTS.get(cle, -1e9) < config.ATTENTE_GESTE_TOTAL_S:
+        ou = "il est déjà prévenu"   # la suite de la même attente : pas une deuxième notification
+    else:
+        _DEBUTS[cle] = maintenant
+        ou = await prevenir(PHRASES[geste].format(site=site), cle)
+
+    def encore(vu: str) -> str:
+        """Rien n'a bougé : il rappelle l'outil en silence, ou (au bout d'ATTENTE_GESTE_TOTAL_S) il le lui dit."""
+        if time.monotonic() - _DEBUTS.get(cle, 0) < config.ATTENTE_GESTE_TOTAL_S:
+            return (f"({ou}) {vu} Il est sans doute encore en train : rappelle tout de suite attendre_ton_geste "
+                    f"(geste = « {geste} », site = « {site} »), sans rien lui dire ni lui demander de confirmer, "
+                    "et reprends dès qu'il te rend la main. Ne contourne rien (ni CAPTCHA, ni mot de passe, ni "
+                    "approbation).")
+        _DEBUTS.pop(cle, None)
+        return (f"({ou}) {vu} Ça fait {config.ATTENTE_GESTE_TOTAL_S / 60:.0f} min : dis-lui en une phrase ce qui "
+                "attend son geste, puis fais le reste. Ne contourne rien (ni CAPTCHA, ni mot de passe, ni "
+                "approbation).")
+
     depart = await onglets() or {}
     suivis = {i: v for i, v in depart.items() if _du_site(v[1], site)} or {i: v for i, v in depart.items() if v[0]}
     if not suivis:   # pas de Chrome à regarder : il laisse le temps du geste, puis Claude regarde
         await ATTENDRE(config.ATTENTE_TELEPHONE_S)
-        return _texte(f"({ou}) Je ne vois pas son Chrome : j'ai attendu {config.ATTENTE_TELEPHONE_S:.0f} s, regarde "
-                      "de nouveau la page. Si elle attend toujours, attendre_validation pour qu'il te dise quand c'est "
-                      "fait.")
+        return _texte(encore(f"Je ne vois pas son Chrome : j'ai attendu {config.ATTENTE_TELEPHONE_S:.0f} s. "
+                             "Regarde la page : si c'est passé, reprends ; sinon"))
     vu, raison = {"bloque": False}, [""]
 
     async def fait() -> bool:
@@ -427,13 +448,11 @@ async def _sur_la_page(geste: str, brut: Any) -> dict[str, Any]:
         return False
 
     if await _jusqu_a(fait, config.ATTENTE_MAX_S):
+        _DEBUTS.pop(cle, None)
         return _texte(f"({ou}) {raison[0]} : c'est fait de son côté. Regarde la page et reprends où tu en étais, sans "
-                      "lui demander. Si c'est encore bloqué, rappelle attendre_ton_geste une fois, puis dis-lui ce que "
-                      "tu vois.")
-    suite = (f"attendre_validation (geste = « {geste} », site = « {site} ») pour qu'il te dise quand c'est fait"
-             if geste != "page" else "dis-lui en une phrase ce qui attend son geste")
-    return _texte(f"({ou}) Rien n'a bougé sur {site} en {_minutes()} : regarde la page. Si elle attend toujours, "
-                  f"{suite}. Ne contourne rien (ni CAPTCHA, ni mot de passe, ni approbation).")
+                      "lui demander. Si c'est encore bloqué, rappelle attendre_ton_geste, sans lui demander de "
+                      "confirmer.")
+    return _texte(encore(f"Rien n'a encore bougé sur {site} en {_minutes()}."))
 
 
 @tool("attendre_ton_geste", "Un geste que lui seul peut faire te bloque, et tu veux reprendre tout seul dès qu'il "
@@ -478,7 +497,9 @@ Ce qui n'est qu'à lui (tu ne le fais jamais à sa place, mais tu ne restes pas 
 - Dans son Chrome, un geste à lui te bloque : un CAPTCHA (signaler_captcha, puis attendre_ton_geste « captcha »),
   son mot de passe que le navigateur ne propose pas (« connexion »), un autre geste sur la page (« page ») ; avec le
   site. Le Mac guette la page et tu reprends tout seul dès que c'est fait : ne lui demande pas de te dire « c'est
-  bon », et ne t'arrête pas là. Il le fait pendant que tu attends ; dès que l'outil rend la main, enchaîne.
+  bon », et ne t'arrête pas là. Il le fait pendant que tu attends ; dès que l'outil rend la main, enchaîne. Rien
+  n'a bougé ? Rappelle attendre_ton_geste en silence (il n'est pas reprévenu) : jamais attendre_validation pour
+  ces gestes, il ne doit pas avoir à te confirmer qu'il a fini.
 - Une autorisation macOS qui manque (disque, accessibilité, écran, clavier) → attendre_ton_geste « autorisation »
   avec le volet : Réglages s'ouvre à la bonne page et tu reprends quand l'interrupteur est allumé.
 - Un fait récent (actualité, prix, version d'un logiciel, qui dirige quoi, résultats, lois, horaires) : ce que tu

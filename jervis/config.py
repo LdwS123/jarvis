@@ -703,6 +703,10 @@ ATTENTE_MAX_S = float(_env("ATTENTE_MAX_S", "300"))
 ATTENTE_PAS_S = float(_env("ATTENTE_PAS_S", "3"))
 ATTENTE_RAPPEL_S = float(_env("ATTENTE_RAPPEL_S", "180"))   # jamais deux fois la même notification en moins de ça
 ATTENTE_TELEPHONE_S = float(_env("ATTENTE_TELEPHONE_S", "45"))   # le temps d'approuver sur ton téléphone
+# Un CAPTCHA, une connexion, une approbation qui prennent plus d'ATTENTE_MAX_S : il continue de guetter la page en
+# silence (sans te prévenir deux fois ni te demander de confirmer), ATTENTE_GESTE_TOTAL_S en tout ; ensuite il te dit
+# ce qui attend ton geste.
+ATTENTE_GESTE_TOTAL_S = float(_env("ATTENTE_GESTE_TOTAL_S", "1800"))
 # « Appelle maman » quand tu n'es pas devant le Mac : le numéro part sur ton iPhone, à toucher. « non » : le Mac sonne.
 APPEL_LOIN = _env("APPEL_LOIN", "oui").lower() not in {"non", "off", "0"}
 # Ses agents de fond ouvrent une copie du profil de son navigateur à lui (les sites où tu t'es connecté dans sa

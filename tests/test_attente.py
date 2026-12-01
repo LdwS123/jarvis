@@ -83,6 +83,7 @@ attente.AU_LOIN = faux_iphone
 attente.LIRE_PAGE = lambda: list(chrome["page"])
 outils.autorisations_manquantes = lambda: set(mac["manquantes"])
 config.ATTENTE_MAX_S, config.ATTENTE_PAS_S, config.ATTENTE_RAPPEL_S, config.PRESENT_S = 30, 3, 180, 120
+config.ATTENTE_GESTE_TOTAL_S = 1800
 
 
 def geste(**args) -> dict:
@@ -92,6 +93,7 @@ def geste(**args) -> dict:
 def remise() -> None:
     lances.clear(), iphone.clear(), attentes.clear(), attentes_actions.clear()
     attente._DERNIER.clear()
+    attente._DEBUTS.clear()
     attente._DEMANDE.update(origine="", quand=-1e9)
     chrome.update(onglets=None, page=[])
 
@@ -188,8 +190,9 @@ remise()
 r = texte(geste(geste="telephone", site="https://accounts.google.com/signin"))
 verifier("telephone : le site, en lettres simples", any("accounts.google.com te demande" in " ".join(c) for c in lances),
          True)
-verifier("telephone : pas de Chrome → il attend puis regarde la page", (attentes, "regarde de nouveau la page" in r),
-         ([config.ATTENTE_TELEPHONE_S], True))
+verifier("telephone : pas de Chrome → il attend, regarde la page, et rappelle l'outil sans rien demander",
+         (attentes, "Regarde la page" in r, "rappelle tout de suite attendre_ton_geste" in r,
+          "attendre_validation" in r), ([config.ATTENTE_TELEPHONE_S], True, True, False))
 
 # --- Une page de son Chrome : il guette et reprend seul -----------------------------------------------------
 CASE = ("AXCheckBox", "", "Je ne suis pas un robot", 0)
@@ -233,13 +236,23 @@ chrome["onglets"] = {"7": (True, "https://www.reddit.com/register", "Reddit")}
 attentes_actions.extend([lambda: chrome["onglets"].update({"7": (True, "https://www.reddit.com/register#x",
                                                                  "(4) Reddit")})])
 r = texte(geste(geste="captcha", site="reddit.com"))
-verifier("captcha : une ancre ou un compteur ne comptent pas", ("Rien n'a bougé" in r, "Ne contourne rien" in r,
-                                                                "attendre_validation" in r), (True, True, True))
+verifier("captcha : une ancre ou un compteur ne comptent pas, il continue de guetter sans rien demander",
+         ("Rien n'a encore bougé" in r, "Ne contourne rien" in r, "rappelle tout de suite attendre_ton_geste" in r,
+          "attendre_validation" in r), (True, True, True, False))
+avant = len(lances)
+r = texte(geste(geste="captcha", site="reddit.com"))
+verifier("captcha : rappelé, il guette encore sans le prévenir une deuxième fois",
+         ("il est déjà prévenu" in r, any("osascript" in c and "display notification" in " ".join(c)
+                                           for c in lances[avant:])), (True, False))
+attentes_actions.extend([lambda: chrome["onglets"].update({"7": (True, "https://www.reddit.com/", "Reddit")})])
+r = texte(geste(geste="captcha", site="reddit.com"))
+verifier("captcha : … et il reprend seul quand c'est passé", ("La page est passée à la suite" in r,
+                                                              attente._DEBUTS), (True, {}))
 remise()
 chrome["onglets"] = {"7": (True, "https://www.reddit.com/register", "Reddit")}
 chrome["page"] = []   # pas de CAPTCHA vu : une page vide ne veut pas dire « passé »
 r = texte(geste(geste="captcha", site="reddit.com"))
-verifier("captcha : jamais vu → il ne croit pas que c'est passé", "Rien n'a bougé" in r, True)
+verifier("captcha : jamais vu → il ne croit pas que c'est passé", "Rien n'a encore bougé" in r, True)
 remise()
 chrome["onglets"] = {"7": (True, "https://accounts.google.com/v3/signin", "Connexion"),
                      "9": (False, "https://www.youtube.com/", "YouTube")}
@@ -254,7 +267,7 @@ chrome["onglets"] = {"7": (False, "https://accounts.google.com/v3/signin", "Conn
                      "9": (True, "https://www.youtube.com/", "YouTube")}
 chrome["page"] = []   # il est sur un autre onglet : la page de devant ne dit rien du site
 r = texte(geste(geste="connexion", site="google.com"))
-verifier("connexion : un autre onglet devant ne compte pas", "Rien n'a bougé" in r, True)
+verifier("connexion : un autre onglet devant ne compte pas", "Rien n'a encore bougé" in r, True)
 remise()
 chrome["onglets"] = {"7": (True, "https://www.linkedin.com/checkpoint", "Vérification")}
 attentes_actions.extend([lambda: chrome["onglets"].pop("7")])
@@ -262,9 +275,11 @@ r = texte(geste(geste="page", site="linkedin.com"))
 verifier("page : l'onglet fermé → il reprend", "L'onglet s'est fermé" in r, True)
 remise()
 chrome["onglets"] = {"7": (True, "https://www.linkedin.com/checkpoint", "Vérification")}
+config.ATTENTE_GESTE_TOTAL_S = 0
 r = texte(geste(geste="page", site="linkedin.com"))
-verifier("page : rien ne bouge → il le lui dit, sans attendre_validation", ("dis-lui" in r, "attendre_validation" in r),
-         (True, False))
+verifier("page : rien ne bouge pendant tout ATTENTE_GESTE_TOTAL_S → il le lui dit, sans attendre_validation",
+         ("dis-lui" in r, "attendre_validation" in r, attente._DEBUTS), (True, False, {}))
+config.ATTENTE_GESTE_TOTAL_S = 1800
 remise()
 chrome["onglets"] = {"3": (True, "https://www.notion.so/", "Notion")}   # le site n'est pas ouvert : l'onglet devant
 attentes_actions.extend([lambda: chrome["onglets"].update({"3": (True, "https://www.notion.so/x", "Notion")})])

@@ -10,15 +10,15 @@ Les codes de vérification reçus par SMS (iPhone → Mac) : chercher_code_recu 
 le Mac, et ne rend que le code. Il faut l'Accès complet au disque pour Jervis (Réglages → Confidentialité).
 
 Ce qui reste à toi : les CAPTCHA (« je ne suis pas un robot » : il ne les contourne jamais, il te prévient par la
-voix et une notification, et reprend quand tu dis « c'est bon » ; si tu n'es pas devant le Mac, attendre_validation
-te pose la question sur l'iPhone et ton « ok » le fait reprendre), la validation 3-D Secure de ta banque, et payer :
+voix et une notification, guette la page et reprend tout seul dès que c'est passé, sans te demander de confirmer :
+attendre_ton_geste), la validation 3-D Secure de ta banque, et payer :
 par défaut il ne paie jamais (config.PAIEMENTS) ; un numéro de carte ne passe jamais par ses outils.
 
 Ses comptes à lui (Google perso et pro, LinkedIn…) : noter_mon_compte les retient (espace/mes_comptes.jsonl :
 le service, l'adresse, à quoi il sert ; jamais de mot de passe), et la liste est écrite dans ses consignes. Sur un
 site, il regarde quel compte est ouvert et passe tout seul sur le bon (?authuser=… chez Google, le sélecteur de
-comptes ailleurs) ; un mot de passe que le navigateur ne propose pas, c'est toi qui le tapes (attendre_validation,
-geste « connexion »).
+comptes ailleurs) ; un mot de passe que le navigateur ne propose pas, c'est toi qui le tapes (attendre_ton_geste,
+geste « connexion » : il reprend dès que tu es connecté).
 
 Faire connaître un projet (Oko…) : un vrai compte par site, à ton nom, sur les annuaires et communautés qui
 l'acceptent, en respectant leurs règles. Ce qu'il publie, et où, est noté dans espace/publications.jsonl
@@ -273,6 +273,7 @@ _minuteur: asyncio.TimerHandle | None = None
 _copie_jusqua = 0.0   # tant qu'un mot de passe peut être dans le presse-papiers, rien ne le lit (permissions.py)
 _secret: str | None = None
 _en_attente: set[str] = set()   # tous les secrets copiés pas encore vus partis (un ancien peut y être resté)
+_a_masquer: set[str] = set()    # les mots de passe et clés qu'il a copiés : masqués dans tout ce que Claude lit (coffre)
 _tour = 0             # chaque copie a son numéro : un minuteur d'une copie précédente ne touche plus à rien
 COLLAGE_S = 15.0      # une fois collé, il part vite : le temps de coller aussi dans le champ de confirmation
 REESSAI_S = 5.0       # macOS n'a pas répondu : on réessaie de le retirer
@@ -280,6 +281,13 @@ REESSAI_S = 5.0       # macOS n'a pas répondu : on réessaie de le retirer
 
 def secret_au_presse_papiers() -> bool:
     return time.monotonic() < _copie_jusqua
+
+
+def a_masquer() -> set[str]:
+    """Les mots de passe (et clés d'API) passés par le presse-papiers depuis le lancement : le coffre les remplace par
+    « [🔒 mot de passe] » dans la sortie de chaque outil, même quand une page les recopie (la valeur d'un champ dans
+    un instantané de Playwright). Pas les codes de vérification : eux ne sont pas des secrets durables."""
+    return set(_a_masquer)
 
 
 def _vider_dans(delai: float) -> None:
@@ -291,9 +299,12 @@ def _vider_dans(delai: float) -> None:
     _minuteur = asyncio.get_running_loop().call_later(delai, lambda: asyncio.ensure_future(_vider_si(tour)))
 
 
-async def copier(secret: str) -> str | None:
-    """Met le secret dans le presse-papiers, et l'en retire après PRESSE_PAPIERS_S secondes s'il y est encore."""
+async def copier(secret: str, masquer: bool = True) -> str | None:
+    """Met le secret dans le presse-papiers, et l'en retire après PRESSE_PAPIERS_S secondes s'il y est encore.
+    `masquer` : masqué ensuite dans tout ce que Claude lit (un mot de passe, une clé ; pas un code reçu)."""
     global _secret, _tour, _copie_jusqua, _minuteur
+    if masquer:
+        _a_masquer.add(secret)
     # Tout est fermé et à son nom AVANT d'attendre macOS : un ancien minuteur qui se réveille entre-temps
     # voit que ce n'est plus son tour et ne rouvre rien.
     _tour += 1
@@ -576,6 +587,21 @@ CODE_MAIL_S = 600
 _GMAIL_OUVERT = re.compile(r"^https://mail\.google\.com/mail/[^#]*#[^/?]+(?:/[^/?]+)*/[A-Za-z0-9]{16,}$")
 _ADRESSE = re.compile(r"[\w.+-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)", re.IGNORECASE)
 _CODE_SEUL = re.compile(r"\s*(?:[A-Z]{1,3}-)?(\d{4,8})\s*", re.IGNORECASE)
+# Un code en lettres et chiffres (OpenFIGI, Notion… : « K7QF2M9X », « 4HD-9KQ ») : en capitales, au moins un chiffre
+# et une lettre. Cherché avant les chiffres seuls : sinon « A1234567 » donnerait « 1234567 ».
+_CODE_MIXTE = re.compile(r"(?<![\w-])((?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])(?:[A-Z0-9]{3,6}-[A-Z0-9]{3,6}|[A-Z0-9]{4,12}))"
+                         r"(?![\w-])")
+
+
+def code_mixte(ligne: str, seul: bool) -> str | None:
+    """Le code en lettres et chiffres de cette ligne : seul sur sa ligne (4 caractères au moins), ou au milieu d'une
+    phrase qui parle de code (5 au moins)."""
+    if seul:
+        m = _CODE_MIXTE.fullmatch(ligne.strip())
+        return m.group(1) if m else None
+    if not _MOTS_CODE.search(ligne):
+        return None
+    return next((m.group(1) for m in _CODE_MIXTE.finditer(ligne) if len(m.group(1).replace("-", "")) >= 5), None)
 
 
 def code_du_mail(textes: list[str], site: str) -> tuple[str | None, str]:
@@ -590,9 +616,12 @@ def code_du_mail(textes: list[str], site: str) -> tuple[str | None, str]:
     if _ARGENT.search("\n".join(mail)):
         return None, "ce mail parle d'argent (banque, carte, paiement) : son code n'est jamais pris"
     for i, t in enumerate(mail):
+        au_dessus = _MOTS_CODE.search(" ".join(mail[max(0, i - 4):i]))
+        if code := code_mixte(t, seul=False) or (code_mixte(t, seul=True) if au_dessus else None):
+            return code, ""
         if code := code_dans(t):
             return code, ""
-        if (m := _CODE_SEUL.fullmatch(t)) and _MOTS_CODE.search(" ".join(mail[max(0, i - 4):i])):
+        if (m := _CODE_SEUL.fullmatch(t)) and au_dessus:
             return m.group(1), ""   # le code seul sur sa ligne, « Votre code de vérification » juste au-dessus
     return None, "je ne trouve pas de code dans ce mail"
 
@@ -606,10 +635,10 @@ async def onglet_devant() -> str | None:
     return sortie.splitlines()[0]
 
 
-async def coller(secret: str, url: str) -> str | None:
+async def coller(secret: str, url: str, masquer: bool = True) -> str | None:
     """Colle le secret (cmd+v) dans l'onglet de son Chrome dont l'adresse est `url`, puis le retire du
     presse-papiers. None si c'est collé, sinon ce qui a coincé."""
-    if probleme := await copier(secret):
+    if probleme := await copier(secret, masquer):
         return f"le presse-papiers ne répond pas ({probleme})"
     code, sortie = await _lancer("osascript", "-", url, entree=_COLLER_DANS_CHROME, delai=8)
     if _en_attente:
@@ -799,7 +828,7 @@ async def coller_code_recu(args: dict[str, Any]) -> dict[str, Any]:
         return _erreur(f"{h} n'est pas en https : je n'y colle pas de code.")
     if du_mail := _code_mail_pour(url):   # l'expéditeur du mail est ce site : lié à l'adresse, comme _CODE_LIE
         site, code = du_mail
-        if probleme := await coller(code, url):
+        if probleme := await coller(code, url, masquer=False):
             return _erreur(f"Pas collé : {probleme}.")
         _CODES_MAIL.pop(site, None)
         return _texte(f"Code du mail de {site} collé dans la page de {h}. Valide le formulaire si le site ne le fait "
@@ -822,7 +851,7 @@ async def coller_code_recu(args: dict[str, Any]) -> dict[str, Any]:
         return _texte(f"Je ne colle pas encore de code dans {h} : une page qui imite un site (google.xyz pour "
                       f"google.com) le recevrait aussi. Appelle attendre_validation avec geste = « code » et site = "
                       f"« {h} » : il vérifie l'adresse une fois pour toutes ; s'il dit oui, rappelle coller_code_recu.")
-    if probleme := await coller(code, url):
+    if probleme := await coller(code, url, masquer=False):
         return _erreur(f"Pas collé : {probleme}.")
     return _texte(f"Code collé dans la page de {h} (reçu il y a {il_y_a // 60} min {il_y_a % 60} s). Valide le "
                   "formulaire si le site ne le fait pas seul ; s'il le refuse, redemande un code au site.")
@@ -841,7 +870,7 @@ async def signaler_captcha(args: dict[str, Any]) -> dict[str, Any]:
     return _texte(f"Il est {ou.removeprefix('il est ')}. Arrête-toi là, ne touche plus à la page, et appelle tout de "
                   f"suite attendre_ton_geste avec geste = « captcha » et site = « {nom} » : le Mac guette la page et "
                   "tu reprends tout seul dès que le CAPTCHA est passé, sans attendre qu'il dise « c'est bon ». Si "
-                  f"rien ne bouge, attendre_validation avec geste = « captcha » et site = « {nom} ».")
+                  "rien ne bouge, rappelle attendre_ton_geste, sans lui demander de confirmer.")
 
 
 # Ce que attendre_validation peut lui dire, mot pour mot : Claude choisit le geste et donne le site, le code écrit la
@@ -887,8 +916,8 @@ def texte_validation(args: dict[str, Any]) -> str | None:
       "coller_code_recu). Jamais pour un paiement (c'est demander_accord) ni pour une décision : c'est un « préviens-"
       "moi quand c'est fait ». D'abord attendre_ton_geste, qui reprend tout seul dès que c'est fait, sans attendre "
       "qu'il le dise : le Mac verrouillé, une fenêtre de mot de passe ou Touch ID, une autorisation macOS précise, "
-      "une approbation sur son téléphone, un CAPTCHA ou son mot de passe dans son Chrome ; attendre_validation "
-      "seulement si rien n'a bougé.",
+      "une approbation sur son téléphone, un CAPTCHA ou son mot de passe dans son Chrome : pour eux, jamais "
+      "attendre_validation (s'il n'a pas fini, rappelle attendre_ton_geste, sans lui faire confirmer).",
       {"type": "object",
        "properties": {"geste": {"type": "string", "enum": sorted(GESTES_A_VALIDER)}, "site": {"type": "string"}},
        "required": ["geste"]})
@@ -981,7 +1010,7 @@ CONSIGNE = """\
   https://accounts.google.com/AccountChooser?Email=ADRESSE&continue=LA_PAGE. Ailleurs (LinkedIn, GitHub, Slack…) :
   le sélecteur de comptes du site, sinon déconnexion puis connexion. Pas encore connecté à ce compte : « Ajouter un
   compte », tape l'adresse, puis le mot de passe par le remplissage automatique (voir 3. plus bas) ; s'il ne le
-  propose pas, attendre_validation (geste connexion, le site) : c'est lui qui le tape, tu reprends ensuite. Un
+  propose pas, attendre_ton_geste (geste connexion, le site) : c'est lui qui le tape, tu reprends tout seul. Un
   compte à lui qu'il te nomme et que tu ne connais pas encore (« mon Gmail pro c'est … ») : noter_mon_compte.
 - Se connecter ou s'inscrire sur un site : dès que ta tâche en a besoin et que tu comprends pourquoi, fais-le seul,
   sans demander. Tape toi-même l'adresse du vrai site. Seul l'argent est exclu (voir plus bas).
@@ -998,9 +1027,9 @@ CONSIGNE = """\
   2. Un compte que tu as créé : copier_mot_de_passe, puis cmd+v.
   3. Un compte à lui : clique dans le champ et laisse le remplissage automatique du navigateur (ou son
      gestionnaire de mots de passe) proposer l'identifiant et le mot de passe ; valide la suggestion, sans la lire.
-  4. Si une double vérification arrive (code sur son téléphone, « c'est bien vous ? », notification), arrête-toi
-     et appelle attendre_validation (geste telephone, et le site) ; tu reprends à son « c'est fait » (à voix haute, ou sur
-     son iPhone s'il n'est pas là). Un code reçu par SMS : coller_code_recu ; par mail : garder_code_mail, puis
+  4. Si une double vérification arrive (« c'est bien vous ? » sur son téléphone, notification), arrête-toi et
+     appelle attendre_ton_geste (geste telephone, et le site) : tu reprends tout seul dès que la page change, sans
+     lui demander de confirmer. Un code reçu par SMS : coller_code_recu ; par mail : garder_code_mail, puis
      coller_code_recu.
   5. Ce code (connexion, inscription, validation, création d'une clé d'API), sans le lui demander : il te l'a
      autorisé une fois pour toutes, sur ses comptes à lui. Par SMS : la page du site ouverte dans son Chrome,
