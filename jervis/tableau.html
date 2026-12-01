@@ -919,6 +919,31 @@ body.micro-coupe #b-pause .pastille { border-color: var(--alerte); color: var(--
 .ton-mac b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 520px) { .ton-mac { grid-template-columns: minmax(0, 1fr); } }
 :root[data-distant="oui"] .ton-mac { grid-template-columns: minmax(0, 1fr); }
+/* --- Une vraie page : moins de décor, plus de lecture ---------------------------------------------------------------
+   L'orange ne veut plus dire qu'une chose : vivant, maintenant (il t'écoute, aujourd'hui, ce qui est allumé, la
+   dernière réponse). Les titres sont des titres, pas des étiquettes en capitales espacées. Ce qui va bien ne porte
+   plus de coche : seul ce qui demande ton œil a un signe. À l'ouverture, un seul moment : l'anneau. --- */
+h2 { font: 600 14px/1.2 var(--texte); letter-spacing: -.005em; text-transform: none; color: var(--glace); margin-bottom: 12px; }
+h2::after, .j-carte h3::after { background: none; }
+.j-carte h3, .a-sous { font: 600 14px/1.2 var(--texte); letter-spacing: -.005em; text-transform: none; color: var(--glace); }
+.j-jour, .a-tag { font: 500 13px/1.2 var(--texte); letter-spacing: 0; text-transform: none; color: var(--brume); opacity: 1; }
+.tuile .nom { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.stop { font: 500 13px/1 var(--texte); letter-spacing: 0; text-transform: none; }
+.signe.ok { display: none; }
+.systemes .signe.ok { display: inline-block; visibility: hidden; }
+.ton-mac svg { stroke: var(--brume); }
+.ton-mac button:hover, .ton-mac button:focus-visible { border-color: rgba(243, 240, 232, .28); }
+.ton-mac button[aria-pressed="true"] svg { stroke: var(--cyan); }
+.ton-mac button[aria-pressed="true"] small { color: var(--glace); }
+.fil h2 .tout-voir, .fil h2 .nouveau { color: var(--brume); }
+.fil h2 .tout-voir:hover, .fil h2 .tout-voir:focus-visible, .fil h2 .nouveau:hover, .fil h2 .nouveau:focus-visible { color: var(--glace); }
+.etapes .part { background: rgba(243, 240, 232, .55); }
+.geste .domaine { font: 12px/1.3 var(--texte); letter-spacing: 0; }
+.reglette, .scene > * > section, .faits, .bas > section, .systemes li.allume { animation: none; }
+.raccourcis svg { stroke: var(--brume); }
+.raccourcis button:hover, .raccourcis button:focus-visible { border-color: rgba(243, 240, 232, .28); }
+.ecrire button[type="submit"] { color: var(--glace); border-color: rgba(243, 240, 232, .28); }
+.ecrire button[type="submit"]:hover, .ecrire button[type="submit"]:focus-visible { border-color: var(--glace); }
 </style>
 </head>
 <body data-etat="demarre">
@@ -1793,7 +1818,7 @@ function peindreFil({ echanges, neuf }) {
   const enBas = filColle;
   fil.replaceChildren(...echanges.map(t => {
     const tour = el("div", "tour " + t.qui + (t.ecrit ? " ecrit" : ""));
-    const ou = t.ecrit ? " · " + (t.canal === "chat" ? "écrit" : t.canal) : "";
+    const ou = t.ecrit ? (t.canal === "chat" ? ", par écrit" : ", " + t.canal) : "";
     tour.append(el("span", "qui", (t.qui === "toi" ? "Toi" : PRENOM) + ou),
                 t.qui === "steve" && t.ecrit ? md(t.texte) : el("p", "", t.texte));
     return tour;
@@ -1886,9 +1911,9 @@ function peindreAgents(agents) {
       li.append(stop);
     }
     li.append(el("span", "detail", a.statut === "en cours"
-      ? (a.action || "démarre") + (a.etapes > 1 ? " · " + a.etapes + " étapes" : "")
+      ? (a.action || "démarre") + (a.etapes > 1 ? ", " + a.etapes + " étapes" : "")
       : a.statut + (a.fini_il_y_a != null ? ", il y a " + tempsEcoule(a.fini_il_y_a) : "")
-        + (a.jetons ? " · " + jetons(a.jetons) : "")));
+        + (a.jetons ? ", " + jetons(a.jetons) : "")));
     return li;
   }));
   peindreOccupe();
@@ -2006,7 +2031,7 @@ function peindreTuiles(e, agents) {
       : tuile("Processeur", typeof e.systeme?.processeur === "number" ? String(pourcent(e.systeme.processeur)) : "–", "%", "du Mac"),
     tuile("Agents", String(agents.length), "", agents.length ? agents[0].titre
           : (e.bilan_agents?.finies ? `${e.bilan_agents.finies} fini${e.bilan_agents.finies > 1 ? "s" : ""} aujourd'hui` : "aucun en cours")),
-    tuile("Aujourd'hui", s ? String(n) : "–", "", `échange${n > 1 ? "s" : ""}${s ? ` · ${s.faits} souvenir${s.faits > 1 ? "s" : ""}` : ""}`),
+    tuile("Aujourd'hui", s ? String(n) : "–", "", `échange${n > 1 ? "s" : ""}${s ? `, ${s.faits} souvenir${s.faits > 1 ? "s" : ""}` : ""}`),
     l ? tuile("Claude", String(pourcent(l.part)), "%", l.retour ? "remise à zéro " + l.retour : majuscule(l.nom.replace(/^la /, "")),
               l.part >= .8 ? "attention" : "")
       : tuile("Claude", "–", "", "après sa prochaine réponse"));
@@ -2209,7 +2234,7 @@ function peindreDirect() {
   direct.replaceChildren(...enCours.map(m => {
     if (m.qui === "question") return blocQuestion(m);
     const tour = el("div", "tour ecrit " + (m.qui === "toi" ? "toi attend" : "steve"));
-    tour.append(el("span", "qui", m.qui === "toi" ? "Toi" + (m.dit ? " · 🎙️ dit" : m.origine === "téléphone" ? " · 📱" : "") : PRENOM),
+    tour.append(el("span", "qui", m.qui === "toi" ? "Toi" + (m.dit ? ", à voix haute" : m.origine === "téléphone" ? ", du téléphone" : "") : PRENOM),
                 m.qui === "toi" ? el("p", "", m.texte) : md(m.texte || "…"));
     return tour;
   }));
@@ -2326,10 +2351,10 @@ function peindreMac(e) {
   son.querySelector(".ondes").style.display = m.son_coupe ? "none" : "";
   son.querySelector(".muet").style.display = m.son_coupe ? "" : "none";
   $("s-son").textContent = m.son_coupe === true ? "Son coupé" : (m.son_coupe === false ? "Son allumé" : "Son du Mac")
-    + (typeof m.volume === "number" ? ` · ${m.volume} %` : "");
+    + (typeof m.volume === "number" ? `, ${m.volume} %` : "");
   const mu = m.musique;
   document.querySelector('[data-mac="musique"]').setAttribute("aria-pressed", String(mu?.etat === "en lecture"));
-  $("s-musique").textContent = mu ? `${mu.appli} · ${mu.etat}` : "Aucune musique ouverte";
+  $("s-musique").textContent = mu ? `${mu.appli}, ${mu.etat}` : "Aucune musique ouverte";
   document.querySelector('[data-mac="sombre"]').setAttribute("aria-pressed", String(m.sombre === true));
   $("s-sombre").textContent = m.sombre === true ? "Le Mac est en sombre" : m.sombre === false ? "Le Mac est en clair" : "Apparence du Mac";
 }
@@ -2438,14 +2463,14 @@ function dessinerCadran(d) {
     const em = versMinutes(e.debut);
     if (em === null) continue;
     const [x, y] = surCadran(em, 130), c = svgEl("circle", { cx: x, cy: y, r: 5 }, "j-rdv"), titre = svgEl("title");
-    titre.textContent = `${e.debut.slice(11)} · ${e.titre}`;
+    titre.textContent = `${e.debut.slice(11)}\u2002${e.titre}`;
     c.append(titre);
     pieces.push(c);
   }
   for (const r of d?.rappels?.rappels ?? []) {
     if (!r.quand?.startsWith(jour)) continue;
     const [x, y] = surCadran(versMinutes(r.quand), 130), c = svgEl("circle", { cx: x, cy: y, r: 3.4 }, `j-rappel${r.etat === "retard" ? " retard" : ""}`), titre = svgEl("title");
-    titre.textContent = `${r.quand.slice(11)} · ${r.titre}`;
+    titre.textContent = `${r.quand.slice(11)}\u2002${r.titre}`;
     c.append(titre);
     pieces.push(c);
   }
