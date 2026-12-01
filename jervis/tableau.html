@@ -841,6 +841,12 @@ body.micro-coupe #b-pause .pastille { border-color: var(--alerte); color: var(--
 @keyframes entree { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: none; } }
 .salon-tete h2, .journee h2 { white-space: nowrap; }
 #etat-aide { font-size: 11.5px; max-width: none; }
+.ton-mac { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-width: 540px; margin-top: 12px; }
+.ton-mac button, .ton-mac .duo { max-width: none; }
+.ton-mac button { min-height: 44px; padding: 5px 12px 5px 11px; }
+.ton-mac b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 520px) { .ton-mac { grid-template-columns: minmax(0, 1fr); } }
+:root[data-distant="oui"] .ton-mac { grid-template-columns: minmax(0, 1fr); }
 </style>
 </head>
 <body data-etat="demarre">
@@ -912,6 +918,10 @@ body.micro-coupe #b-pause .pastille { border-color: var(--alerte); color: var(--
         <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.5h18M6.5 17.5a5.5 5.5 0 0 1 11 0M12 5.5v3M4.9 9.6l2 2M19.1 9.6l-2 2"/></svg></span>
         <span>Briefing</span>
       </button>
+      <button type="button" data-action="journee" title="Ta journée d'un coup d'œil : rappels, rendez-vous, météo, ton Mac">
+        <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2.5M13.5 14H16M8 17.5h2.5"/></svg></span>
+        <span>Ma journée</span>
+      </button>
       <button type="button" data-action="ronde" title="Ce qu'il surveille de lui-même (initiative.md)">
         <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></svg></span>
         <span>Ronde</span>
@@ -948,6 +958,19 @@ body.micro-coupe #b-pause .pastille { border-color: var(--alerte); color: var(--
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M9 20.5h6M12 16.5v4M14.5 7.5a3 3 0 1 0 2 4.2 2.4 2.4 0 0 1-2-4.2z"/></svg>
         <span class="texte"><b>Éteindre l'écran</b><small id="s-ecran">Tout continue de tourner</small></span>
       </button>
+      <button type="button" data-mac="sombre" aria-pressed="false" title="Passe le Mac en mode sombre, ou en mode clair s'il l'était (Réglages Système › Apparence)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></svg>
+        <span class="texte"><b>Mode sombre</b><small id="s-sombre">Apparence du Mac</small></span>
+        <i class="voyant" aria-hidden="true"></i>
+      </button>
+      <button type="button" data-mac="masquer" title="Comme ⌥⌘H : masque toutes les apps sauf celle de devant. Rien n'est fermé : un clic dans le Dock les ramène">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="13" height="11" rx="1.5"/><path d="M7.5 5h12A1.5 1.5 0 0 1 21 6.5V15"/></svg>
+        <span class="texte"><b>Masquer les autres</b><small id="s-masquer">Garde l'app de devant</small></span>
+      </button>
+      <button type="button" data-mac="ejecter" title="Éjecte les clés, disques externes et images montées, avant de les débrancher (un disque encore utilisé reste monté, rien n'est forcé)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5l7.5 8.5h-15zM4.5 18.5h15"/></svg>
+        <span class="texte"><b>Éjecter les disques</b><small id="s-ejecter">Clés, disques, images</small></span>
+      </button>
       <div class="duo" role="group" aria-label="Le son du Mac">
       <button type="button" data-mac="son" aria-pressed="false" title="Coupe ou rallume le son du Mac">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="ondes" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="muet" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
@@ -963,6 +986,7 @@ body.micro-coupe #b-pause .pastille { border-color: var(--alerte); color: var(--
         <span class="texte"><b>Musique</b><small id="s-musique">Aucune musique ouverte</small></span>
         <i class="voyant" aria-hidden="true"></i>
       </button>
+      <button type="button" class="mini" data-mac="musique-precedent" aria-label="Morceau précédent" title="Morceau précédent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-8 6 8 6zM6.5 6v12"/></svg></button>
       <button type="button" class="mini" data-mac="musique-suivant" aria-label="Morceau suivant" title="Morceau suivant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l8 6-8 6zM17.5 6v12"/></svg></button>
       </div>
       <button type="button" class="loin" data-vue="ecran" title="Une photo de l'écran du Mac, à l'instant (elle ne va qu'ici, jamais à Claude)">
@@ -2158,9 +2182,13 @@ function peindreMac(e) {
   const mu = m.musique;
   document.querySelector('[data-mac="musique"]').setAttribute("aria-pressed", String(mu?.etat === "en lecture"));
   $("s-musique").textContent = mu ? `${mu.appli} · ${mu.etat}` : "Aucune musique ouverte";
+  document.querySelector('[data-mac="sombre"]').setAttribute("aria-pressed", String(m.sombre === true));
+  $("s-sombre").textContent = m.sombre === true ? "Le Mac est en sombre" : m.sombre === false ? "Le Mac est en clair" : "Apparence du Mac";
 }
 const MOTS_MAC = { ecran: ["s-ecran", "Écran éteint", "Tout continue de tourner"],
-                   verrouiller: ["s-verrou", "Mac verrouillé", "Tout continue de tourner"] };
+                   verrouiller: ["s-verrou", "Mac verrouillé", "Tout continue de tourner"],
+                   masquer: ["s-masquer", "Les autres apps sont masquées", "Garde l'app de devant"],
+                   ejecter: ["s-ejecter", "Demandé au Finder", "Clés, disques, images"] };
 for (const bouton of document.querySelectorAll(".ton-mac button[data-mac]")) {
   bouton.addEventListener("click", async () => {
     const quoi = bouton.dataset.mac, mots = MOTS_MAC[quoi];
@@ -2598,6 +2626,7 @@ for (const bouton of document.querySelectorAll(".boutons button")) {
   bouton.addEventListener("click", async () => {
     if (bouton.dataset.action === "conversations") return ouvrirSalon();
     if (bouton.dataset.action === "telephone") return ouvrirAppairer();
+    if (bouton.dataset.action === "journee") return ouvrirJournee(bouton);
     bouton.disabled = true;
     try { await fetch("/action/" + bouton.dataset.action, { method: "POST", headers: { "X-Jeton": JETON } }); } catch { }
     await instantane();

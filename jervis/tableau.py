@@ -41,12 +41,13 @@ REGLES = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; co
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 _PROXY = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Tailscale-User-Login", "Tailscale-Funnel-Request")
 # Depuis ton téléphone : le micro en pause, une conversation neuve, « Ton Mac » (rester éveillé, verrouiller, éteindre
-# l'écran, le son et le volume, la musique) et le × d'un agent. Le reste ouvre un fichier sur l'écran du Mac : il
+# l'écran, le son et le volume, la musique, le mode sombre, masquer les autres apps, éjecter les disques) et le × d'un agent. Le reste ouvre un fichier sur l'écran du Mac : il
 # n'aurait rien à y voir. (Voir l'écran et le presse-papiers passent par GET /capture et /presse-papiers.)
 ACTIONS_MAC = {"eveil": eveil.rester_eveille, "verrouiller": eveil.verrouiller, "ecran": eveil.eteindre_ecran,
                "son": eveil.couper_son, "volume-moins": lambda: eveil.changer_volume(-eveil.PAS_VOLUME),
                "volume-plus": lambda: eveil.changer_volume(eveil.PAS_VOLUME), "musique": eveil.musique,
-               "musique-suivant": lambda: eveil.musique("suivant")}
+               "musique-suivant": lambda: eveil.musique("suivant"), "musique-precedent": lambda: eveil.musique("precedent"),
+               "sombre": eveil.basculer_mode_sombre, "masquer": eveil.masquer_les_autres, "ejecter": eveil.ejecter_disques}
 ACTIONS_DISTANTES = {"pause", "nouveau-chat", *ACTIONS_MAC}
 JOURNAL = config.DOSSIER / "jervis.log"
 FIN_DU_JOURNAL = 96 * 1024   # on ne relit que la fin du journal : assez pour une longue conversation
@@ -504,9 +505,9 @@ class Tableau:
     @staticmethod
     def _mac() -> dict[str, Any]:
         """« Ton Mac » : gardé éveillé ou pas (depuis, jusqu'à), son son coupé ou pas et son volume (None : on ne
-        sait pas), et la musique ouverte (None : aucune)."""
+        sait pas), la musique ouverte (None : aucune) et le mode sombre."""
         return {"eveil": eveil.etat(), "son_coupe": eveil.son_coupe(), "volume": eveil.volume(),
-                "musique": eveil.musique_etat()}
+                "musique": eveil.musique_etat(), "sombre": eveil.mode_sombre()}
 
     def _ton_mac(self, nom: str) -> None:
         ACTIONS_MAC[nom]()

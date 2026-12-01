@@ -1,6 +1,6 @@
 """Ton Mac, d'un toucher sur le tableau de bord ou sur ton téléphone : le garder éveillé, le verrouiller, éteindre son
-écran, son son et son volume, la musique, et depuis le téléphone voir son écran et passer du texte par son
-presse-papiers.
+écran, son son et son volume, la musique (morceau précédent, lecture, suivant), le mode sombre, masquer les autres
+apps, éjecter les disques, et depuis le téléphone voir son écran et passer du texte par son presse-papiers.
 
 « Rester éveillé » : tu pars avec ton téléphone, le Mac reste allumé et joignable (Steve, ses agents, ton code qui
 tourne, ta session à distance). C'est caffeinate, l'outil d'Apple : -i (pas de veille quand personne ne touche au
@@ -201,7 +201,7 @@ def verrouiller() -> None:
 # La musique : Spotify s'il est ouvert, sinon Musique, sinon rien (on n'ouvre pas d'app de loin). Le « run script »
 # n'est compilé que si l'app tourne : un Mac sans Spotify ne voit jamais de « Où est Spotify ? ».
 _ETATS_MUSIQUE = {"playing": "en lecture", "paused": "en pause", "stopped": "arrêtée"}
-_GESTES_MUSIQUE = {"lecture-pause": "playpause", "suivant": "next track"}
+_GESTES_MUSIQUE = {"lecture-pause": "playpause", "suivant": "next track", "precedent": "previous track"}
 
 
 def _lecteur() -> str | None:
@@ -224,12 +224,42 @@ def musique_etat() -> dict[str, str] | None:
 
 
 def musique(geste: str = "lecture-pause") -> dict[str, str] | None:
-    """Lecture / pause (ou morceau suivant) dans l'app de musique ouverte. Rend son nouvel état, None sans musique."""
+    """Lecture / pause (ou morceau suivant, précédent) dans l'app de musique ouverte. Rend son nouvel état, None sans musique."""
     appli = _lecteur()
     if appli is None or geste not in _GESTES_MUSIQUE:
         return None
     _demander_au_lecteur(appli, _GESTES_MUSIQUE[geste])
     return musique_etat()
+
+
+def mode_sombre() -> bool:
+    """Le Mac est-il en mode sombre ? Lu dans les préférences (defaults), sans piloter d'app : la page le lit souvent."""
+    return SORTIE("defaults", "read", "-g", "AppleInterfaceStyle").strip().lower() == "dark"
+
+
+def basculer_mode_sombre() -> bool:
+    """Passe le Mac en mode sombre, ou en mode clair s'il l'était (Réglages Système › Apparence). Rend le nouvel état.
+    La première fois, macOS demande si Steve peut piloter « System Events »."""
+    SORTIE("osascript", "-e", 'tell application "System Events" to tell appearance preferences to set dark mode to not dark mode')
+    return mode_sombre()
+
+
+def masquer_les_autres() -> None:
+    """Comme ⌥⌘H : masque toutes les apps sauf celle de devant (Steve, si tu touches le bouton sur le Mac). Rien n'est
+    fermé ni perdu : un clic dans le Dock les ramène."""
+    SORTIE("osascript", "-e", 'tell application "System Events" to set visible of '
+                              '(every process whose visible is true and frontmost is false) to false')
+
+
+def ejecter_disques() -> int | None:
+    """Éjecte les clés, disques externes et images montées (ce que le Finder dit éjectable), avant de les débrancher.
+    Rend combien il y en avait ; None si le Finder a refusé (un disque encore utilisé : il reste monté, rien n'est
+    forcé)."""
+    texte = SORTIE("osascript", "-e", 'tell application "Finder"\n'
+                                      'set n to count of (every disk whose ejectable is true)\n'
+                                      'if n > 0 then eject (every disk whose ejectable is true)\n'
+                                      'return n\nend tell').strip()
+    return int(texte) if texte.isdigit() else None
 
 
 def presse_papiers() -> str:

@@ -1783,9 +1783,11 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
     Confidentialité et sécurité › Automatisation. L'app Rappels est refermée après si elle ne l'était pas.
   - Comme tout le tableau, `/journee` ne répond qu'avec le jeton de la page.
 - **Les boutons** (deux rangées, sous l'anneau) : couper ou rallumer le micro, ouvrir sa mémoire, discuter (le chat
-  en grand), son briefing, sa ronde, son carnet de leçons, son journal, ses réglages, ton téléphone. Un bouton qui
+  en grand), son briefing, **Ma journée** (le même panneau que le raccourci du chat, aussi sur ton téléphone), sa
+  ronde, son carnet de leçons, son journal, ses réglages, ton téléphone. Un bouton qui
   attend le Mac tourne autour de sa pastille.
-- **Ton Mac** (sous les boutons) : utilisables du Mac comme de ton téléphone.
+- **Ton Mac** (sous les boutons, en grille de deux colonnes ; une seule sur un écran étroit) : utilisables du Mac
+  comme de ton téléphone.
   - **Rester éveillé** : tu pars avec ton téléphone, le Mac reste allumé et joignable (Steve, ses agents, ton code
     qui tourne, ta session à distance). C'est `caffeinate`, l'outil d'Apple : l'écran peut s'éteindre, tout le
     reste tourne. Le voyant dit depuis quand (et jusqu'à quand) ; le choix survit à un redémarrage de Steve ou du
@@ -1799,8 +1801,14 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
   - **Verrouiller** : le Mac se verrouille (⌃⌘Q, comme le menu Pomme) et l'écran s'éteint ; tout continue de tourner
     derrière. Il faut autoriser Steve dans Réglages Système › Confidentialité › Accessibilité ; sans ça, l'écran
     éteint verrouille quand même si ton Mac demande le mot de passe au réveil.
-  - **Musique** : ⏯ lecture / pause et ⏭ morceau suivant, dans Spotify ou Musique, **seulement s'il est déjà
-    ouvert** (rien n'est lancé de loin) ; la touche dit ce qui joue (en lecture, en pause).
+  - **Musique** : ⏯ lecture / pause, ⏮ morceau précédent et ⏭ suivant, dans Spotify ou Musique, **seulement s'il
+    est déjà ouvert** (rien n'est lancé de loin) ; la touche dit ce qui joue (en lecture, en pause).
+  - **Mode sombre** : passe le Mac en sombre, ou en clair s'il l'était ; le voyant dit où il en est (lu dans les
+    préférences, sans piloter d'app). La première fois, macOS demande si Steve peut piloter « System Events ».
+  - **Masquer les autres** : comme ⌥⌘H, toutes les apps sauf celle de devant sont masquées (rien n'est fermé, un
+    clic dans le Dock les ramène). Pratique avant de partager ton écran.
+  - **Éjecter les disques** : les clés, disques externes et images montées, avant de les débrancher. Un disque
+    encore utilisé reste monté : rien n'est forcé.
   - **Voir l'écran** (sur ton téléphone seulement) : une photo de l'écran du Mac, réduite, pour voir où en est un
     téléchargement ou ce qui est resté ouvert. Elle ne va qu'à ta page (jamais à Claude) et n'est pas gardée ; une
     bulle le note sur le Mac. Il faut autoriser Steve dans Réglages Système › Confidentialité › Enregistrement de

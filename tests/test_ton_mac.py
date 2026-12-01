@@ -1,10 +1,11 @@
-"""« Ton Mac » et « ＋ Nouveau » : rester éveillé, verrouiller, éteindre l'écran, le son et le volume, la musique, voir
+"""« Ton Mac » et « ＋ Nouveau » : rester éveillé, verrouiller, éteindre l'écran, le son et le volume, la musique, le
+mode sombre, masquer les autres apps, éjecter les disques, voir
 l'écran et le presse-papiers (eveil.py, tableau), Steve.app (outils/steve_app.swift), et une conversation neuve qui garde sa mémoire et le fil de la
 précédente (brain, chat, tableau).
 
     cd ~/Jervis && PYTHONPATH=. .venv/bin/python tests/test_ton_mac.py
 
-Rien ne touche au vrai Mac : caffeinate, ps, pmset, osascript, pbcopy, pbpaste et screencapture sont remplacés par
+Rien ne touche au vrai Mac : caffeinate, ps, pmset, osascript, defaults, pbcopy, pbpaste et screencapture sont remplacés par
 des faux, eveil.json est écrit dans un dossier temporaire.
 """
 
@@ -45,7 +46,8 @@ vivants: dict[int, str] = {}  # pid → nom du programme
 tues: list[int] = []
 commandes: list[tuple[str, ...]] = []
 mac = {"muet": False, "osascript": True, "volume": 40, "lecteur": "", "lecture": "paused", "gestes": [],
-       "presse": "", "image": b"\xff\xd8faux jpeg", "frappes": 0}
+       "presse": "", "image": b"\xff\xd8faux jpeg", "frappes": 0, "sombre": False, "masquer": 0, "disques": 2,
+       "occupe": False}
 prochain_pid = [4000]
 
 
@@ -60,10 +62,24 @@ def fausse_sortie(*commande: str) -> str:
     commandes.append(commande)
     if commande[:2] == ("ps", "-p"):
         return vivants.get(int(commande[2]), "") + "\n"
+    if commande[:3] == ("defaults", "read", "-g"):
+        return "Dark\n" if mac["sombre"] else ""   # en clair, la clé n'existe pas : rien sur la sortie
     if commande[0] == "osascript":
         if not mac["osascript"]:
             return ""
         script = commande[2]
+        if "set dark mode to not dark mode" in script:
+            mac["sombre"] = not mac["sombre"]
+            return ""
+        if "frontmost is false" in script:
+            mac["masquer"] += 1
+            return ""
+        if script.startswith('tell application "Finder"'):
+            assert "eject" in script and "ejectable is true" in script, script
+            if mac["occupe"]:
+                return ""   # le Finder refuse (un disque encore utilisé) : osascript finit en erreur
+            n, mac["disques"] = mac["disques"], 0
+            return f"{n}\n"
         if script == "output volume of (get volume settings)":
             return f"{mac['volume']}\n" if mac["volume"] is not None else "missing value\n"
         if script.startswith("set volume output volume "):
@@ -191,9 +207,25 @@ verifier("musique : un toucher → lecture", eveil.musique(), {"appli": "Spotify
 verifier("musique : morceau suivant", (eveil.musique("suivant")["etat"], mac["gestes"]),
          ("en lecture", ["playpause", "next track"]))
 verifier("musique : un geste inconnu ne part pas", (eveil.musique("supprimer"), len(mac["gestes"])), (None, 2))
+verifier("musique : morceau précédent", (eveil.musique("precedent")["etat"], mac["gestes"][-1]),
+         ("en lecture", "previous track"))
 mac["lecteur"], mac["lecture"] = "Music", "playing"
 verifier("musique : l'app Musique, nommée en français", eveil.musique(), {"appli": "Musique", "etat": "en pause"})
 mac["lecteur"] = ""
+
+# --- Le mode sombre, masquer les autres, éjecter les disques -----------------------------------------
+verifier("sombre : lu dans les préférences, sans osascript", (eveil.mode_sombre(), commandes[-1][0]), (False, "defaults"))
+verifier("sombre : un toucher le passe en sombre", (eveil.basculer_mode_sombre(), mac["sombre"]), (True, True))
+verifier("sombre : un 2e le repasse en clair", (eveil.basculer_mode_sombre(), mac["sombre"]), (False, False))
+eveil.masquer_les_autres()
+verifier("masquer : toutes les apps sauf celle de devant (rien n'est fermé)",
+         (mac["masquer"], "quit" in commandes[-1][2]), (1, False))
+verifier("éjecter : il dit combien il y en avait", (eveil.ejecter_disques(), mac["disques"]), (2, 0))
+verifier("éjecter : plus rien à éjecter → 0", eveil.ejecter_disques(), 0)
+mac["disques"], mac["occupe"] = 1, True
+verifier("éjecter : un disque encore utilisé → None, il reste monté", (eveil.ejecter_disques(), mac["disques"]), (None, 1))
+verifier("éjecter : jamais forcé", any("force" in " ".join(c) for c in commandes), False)
+mac["disques"], mac["occupe"] = 2, False
 
 # --- Le presse-papiers et l'écran -------------------------------------------------------------------
 mac["presse"] = "https://exemple.org/café"
@@ -231,14 +263,15 @@ verifier("journal : sans marque, rien ne change", "neuf" in tableau.lire_journal
 etat = types.SimpleNamespace(nom="veille", oreilles=None)
 ecran = tableau.Tableau(etat, {}, journal=dossier / "jervis.log")
 for nom in ("nouveau-chat", "eveil", "ecran", "son", "verrouiller", "volume-moins", "volume-plus", "musique",
-            "musique-suivant"):
+            "musique-suivant", "musique-precedent", "sombre", "masquer", "ejecter"):
     verifier(f"tableau : le bouton « {nom} » existe", callable(ecran.action(nom)), True)
     verifier(f"tableau : « {nom} » marche depuis ton téléphone", nom in tableau.ACTIONS_DISTANTES, True)
 for nom in ("memoire", "journal", "carnet", "reglages"):
     verifier(f"tableau : « {nom} » reste réservé au Mac", nom in tableau.ACTIONS_DISTANTES, False)
 eveil._ecrire({"voulu": False})
 verifier("tableau : « mac » dans ce que la page reçoit", ecran.instantane()["mac"],
-         {"eveil": {"eveille": False, "depuis": None, "jusqu_a": None}, "son_coupe": True, "volume": 40, "musique": None})
+         {"eveil": {"eveille": False, "depuis": None, "jusqu_a": None}, "son_coupe": True, "volume": 40, "musique": None,
+          "sombre": False})
 ecran.action("eveil")()
 verifier("tableau : le bouton l'allume, la page le voit tout de suite", ecran.instantane()["mac"]["eveil"]["eveille"], True)
 ecran.action("son")()
@@ -253,13 +286,18 @@ mac["lecteur"], mac["lecture"] = "Spotify", "paused"
 ecran.action("musique")()
 verifier("tableau : la musique", ecran.instantane()["mac"]["musique"], {"appli": "Spotify", "etat": "en lecture"})
 mac["lecteur"] = ""
+ecran.action("sombre")()
+verifier("tableau : le mode sombre, la page le voit tout de suite", ecran.instantane()["mac"]["sombre"], True)
+ecran.action("sombre")()
 verifier("tableau : « nouveau-chat » quand il n'écoute pas encore → rien", ecran.action("nouveau-chat")(), False)
 
 page = tableau.PAGE.read_text(encoding="utf-8")
 for morceau in ('data-mac="eveil"', 'data-mac="ecran"', 'data-mac="son"', 'id="s-eveil"', 'id="s-ecran"', 'id="s-son"',
                 'id="b-nouveau"', 'id="b-nouveau-salon"', '"/action/nouveau-chat"', "peindreMac(e);", 'id="message"',
                 'data-mac="verrouiller"', 'data-mac="volume-moins"', 'data-mac="volume-plus"', 'data-mac="musique"',
-                'data-mac="musique-suivant"', 'data-vue="ecran"', 'data-vue="presse"', 'id="vue-mac"', '"/capture"',
+                'data-mac="musique-suivant"', 'data-mac="musique-precedent"', 'data-mac="sombre"', 'id="s-sombre"',
+                'data-mac="masquer"', 'data-mac="ejecter"', 'data-action="journee"',
+                'if (bouton.dataset.action === "journee") return ouvrirJournee(bouton);', 'data-vue="ecran"', 'data-vue="presse"', 'id="vue-mac"', '"/capture"',
                 '"/presse-papiers"', "URL.revokeObjectURL(imageMac)"):
     verifier(f"page : {morceau}", morceau in page, True)
 
