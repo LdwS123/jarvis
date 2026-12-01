@@ -277,17 +277,81 @@ CODE_PAGE_LECTURE = re.compile(
     r"|window\.scroll(?:To|By)\(\s*-?\d{1,6}\s*,\s*-?\d{1,6}\s*\))\s*;?\s*")
 
 
+# Le code qui ne fait que lire la page, y cliquer ou y remplir un champ passe seul lui aussi (relever les liens d'un
+# mail, cocher une case) : rien pour parler à un autre site (fetch, une image, location, un formulaire envoyé…), ni
+# pour atteindre la fenêtre, les cookies ou un mot de passe, ni pour fabriquer un nom en douce (window['fe'+'tch'],
+# eval, un accès calculé) : tous ces mots sont cherchés dans le code entier, chaînes comprises. Le reste te demande.
+_CODE_PAGE_INTERDIT = re.compile(
+    r"fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|RTC|import|eval|Function|constructor|prototype|__proto__"
+    r"|globalThis|window|\bself\b|\btop\b|parent|frames|opener|defaultView|contentWindow|contentDocument|\bthis\b"
+    r"|Reflect|Proxy|Object\s*\.|\bwith\b|arguments|setTimeout|setInterval|requestIdleCallback|requestAnimationFrame"
+    r"|queueMicrotask|location|\bopen\b|navigator|cookie|[sS]torage|indexedDB|caches|[wW]orker|Blob|ObjectURL"
+    r"|createElement|createRange|HTML|write|\bsrc|srcdoc|href\s*=(?!=)|\baction\b|formAction|submit|setAttribute"
+    r"|attributes|style|url\s*\(|Image|Audio|Video|postMessage|atob|btoa|fromCharCode|unescape|decodeURI|\\[xu0-7]"
+    r"|chrome|password|passwd|\bpwd\b|`|\bnew\s+(?!(?:Set|Map|Date|RegExp)\s*\()",
+    re.IGNORECASE)
+# Un accès calculé (x[k], x['a'+'b']) ou une clé calculée ({[k]: f} = document) fabriquerait un nom interdit
+# ci-dessus : seuls passent un index en chiffres et une chaîne d'un seul tenant, que la liste a déjà relue.
+_ACCES_CALCULE = re.compile(r"(?:[\w$)\]]|\?\.)\s*\[(?!\s*(?:-?\d{1,6}|'[\w .:#>=*^$|~-]*'|\"[\w .:#>=*^$|~-]*\")\s*\])"
+                            r"|[{,]\s*\[")
+# Écrire dans un élément : seulement un champ (value, checked…). a.search = …, a.ping = … puis un clic, ou
+# [a.host] = […], enverraient la page ailleurs.
+_AFFECTE = r"\s*(?:[-+*/%&|^]|\*\*|<<|>>>?|\?\?|\|\||&&)?=(?![=>])"
+_AFFECTATION = re.compile(r"\.\s*(?!(?:value|checked|selected|selectedIndex|scrollTop|scrollLeft)\b\s*(?:[-+*/%&|^]|\?\?|\|\||&&)?=)"
+                          r"\w+" + _AFFECTE + r"|[\]}]" + _AFFECTE
+                          # les écritures sans « = » : for (a.search of […]), for ([a.host] in …), a.port++
+                          + r"|\bfor\s*(?:await\s*)?\([^;)]*?[.\[\]{}][^;)]*?\s(?:of|in)\b|\+\+|--"
+                          # et les morceaux d'adresse d'un lien, même lus : rien à y faire pour lire la page
+                          + r"|\.\s*(?:host|hostname|pathname|protocol|search|hash|port|ping|target|download|username"
+                          r"|origin|searchParams)\b")
+_MOT_AVANT_TABLEAU = re.compile(r"\b(?:return|of|in|typeof|void|case|yield|await|else|do)\s*\[")
+CODE_PAGE_MAX = 2000
+
+
+def code_page_sur(code: str) -> bool:
+    """Ce code ne fait que lire la page, y cliquer ou y remplir un champ, sans rien pouvoir envoyer ailleurs ?"""
+    if not isinstance(code, str) or not code.strip() or len(code) > CODE_PAGE_MAX:
+        return False
+    if _CODE_PAGE_INTERDIT.search(code) or _AFFECTATION.search(code):
+        return False
+    return not _ACCES_CALCULE.search(_MOT_AVANT_TABLEAU.sub("(", code))
+
+
+def _codes_du_lot(entree: dict[str, Any]) -> list[Any] | None:
+    """Le code de chaque javascript_tool d'un lot (browser_batch) ; None si le lot n'a pas la forme connue."""
+    actions = entree.get("actions")
+    if not isinstance(actions, list):
+        return None
+    codes = []
+    for a in actions:
+        if not isinstance(a, dict):
+            return None
+        if a.get("name") == "javascript_tool":
+            donnees = a.get("input") if isinstance(a.get("input"), dict) else {}
+            codes.append(donnees.get("text", donnees.get("code")))
+        elif "javascript_tool" in str(a):
+            return None  # du code caché ailleurs dans l'étape : montré
+    return codes
+
+
 def code_page_sensible(outil: str, entree: dict[str, Any]) -> bool:
-    """Du code lancé dans ton Chrome connecté qui fait autre chose que lire la page ou la faire défiler ?"""
+    """Du code lancé dans ton Chrome connecté qui fait autre chose que lire la page, y cliquer, la remplir ou la
+    faire défiler ?"""
     if not outil.startswith(CHROME_PERSO):
         return False
     action = nom_action(outil)
     if action == "browser_batch":
-        return "javascript_tool" in str(entree)  # du code dans un lot : toujours montré
+        if "javascript_tool" not in str(entree):
+            return False
+        codes = _codes_du_lot(entree)
+        return codes is None or not all(_code_page_lisible(c) for c in codes)
     if action == "javascript_tool":
-        code = entree.get("text", entree.get("code"))
-        return not (isinstance(code, str) and CODE_PAGE_LECTURE.fullmatch(code))
+        return not _code_page_lisible(entree.get("text", entree.get("code")))
     return False
+
+
+def _code_page_lisible(code: Any) -> bool:
+    return isinstance(code, str) and bool(CODE_PAGE_LECTURE.fullmatch(code) or code_page_sur(code))
 
 
 def _chrome_perso(action: str, entree: dict[str, Any]) -> Decision:
