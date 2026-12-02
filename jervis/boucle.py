@@ -523,7 +523,10 @@ def gardien() -> Callable[..., Awaitable[Any]]:
 # s'inscrire avec ses mots de passe à lui et le code reçu, pousser le code). Pas de détruire, ni de payer.
 _PUBLIER = re.compile(r"(?:(?<![a-zA-Z])|(?<=[a-z])(?=[A-Z]))(?i:publish|tweet|post)s?(?![a-z])")
 _COMPTES_EN_BOUCLE = {"creer_mot_de_passe", "copier_mot_de_passe", "chercher_code_recu"}
-_GIT_PUSH = re.compile(r"\s*(?:cd\s+[\w./~-]+\s*&&\s*)?git\s+push(?:\s+(?:-u|--set-upstream|[\w./:-]+))*\s*")
+# git push seul, vers un dépôt déjà nommé (origin) : ni option (--receive-pack, --exec lanceraient un programme), ni
+# adresse ou chemin (le code partirait chez un inconnu), ni refspec « a:b ».
+_GIT_PUSH = re.compile(r"\s*(?:cd\s+[\w./~][\w./~-]*\s*&&\s*)?git\s+push(?:\s+(?:-u|--set-upstream))?"
+                       r"(?:\s+[A-Za-z_][\w.-]*(?:\s+[A-Za-z_][\w./-]*)?)?\s*")
 
 
 def _permis_en_boucle_libre(outil: str, entree: dict[str, Any]) -> bool:
