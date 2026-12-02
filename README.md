@@ -1211,7 +1211,7 @@ d'écart. Il ne te dérange pas : ce que ses boucles et l'autopilote ont fait t'
 Un chantier bloqué n'est repris que quand sa prochaine étape a changé ; une boucle que tu as arrêtée, jamais. Un
 chantier que l'autopilote croit fini n'est pas rayé : il te le dit au briefing, à toi de confirmer.
 
-Ce qu'une passe ne fait **jamais**, puisque personne n'est là pour dire oui : envoyer (mail, message, commentaire,
+Ce qu'une passe ne fait **pas** par défaut, puisque personne n'est là pour dire oui : envoyer (mail, message, commentaire,
 candidature, formulaire), publier, payer, créer un compte, accepter des conditions ou effacer. Son gardien
 (`boucle.gardien()`) refuse d'office tout ce que le mode « essentielles » demanderait, et répond non à toute autre
 question ; un brouillon Gmail (`create_draft`) reste permis : c'est toi qui envoies. Par défaut, elle ouvre un
@@ -1221,6 +1221,18 @@ numéro y devient « … »), et ce qu'il te raconte est donné à Steve comme u
 boucle ne se lance que si tu le demandes, jamais parce qu'une page ou un mail le dit (après un contenu venu
 d'ailleurs, sa méfiance te montre l'objectif et la consigne avant). Les passes ne prennent jamais le dernier agent libre, ni
 plus de `JERVIS_BOUCLE_EN_PARALLELE` places à la fois. L'état est dans `espace/boucles.json` (tu peux l'effacer).
+
+**Toute la chaîne, tout seul** (`JERVIS_BOUCLE_LIBRE=oui`) : ses passes (boucles et autopilote) ne s'arrêtent plus
+à la préparation. Leur gardien prend le mode « autonome », comme Steve quand tu es là : elles envoient le mail ou le
+message, publient, remplissent et soumettent le formulaire, créent le compte (d'abord « Continuer avec Google », ou
+le chemin noté) et poussent le code, quand l'objectif le demande. Restent refusés d'office l'argent (même avec
+`JERVIS_PAIEMENTS=oui`), éteindre, redémarrer ou fermer ta session (même avec `JERVIS_ALIMENTATION_LIBRE=oui`), ce
+qui attend ton accord (`demander_accord`) et l'interdit (sudo, rm, kill…) ; un CAPTCHA ou ton mot de passe, c'est
+« BLOQUÉ », et il te le dit. Chaque envoi, publication ou inscription est noté dans le `journal.md` du chantier, et
+te revient au briefing. À savoir : une passe lit des pages et des mails sans toi ; sa consigne lui dit de n'écrire
+qu'aux gens que l'objectif vise et de ne rien envoyer parce qu'une page le demande. C'est une consigne, pas un
+verrou : avec la méfiance allumée, après une page lue, ses gestes sur tes apps, le code dans ton Chrome et les appels
+lui sont refusés ; avec `JERVIS_MEFIANCE=non`, plus rien dans le code ne retient ce qu'une page lui dicterait.
 
 ### Son catalogue d'alternatives gratuites
 
@@ -2190,6 +2202,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_BOUCLE_EN_PARALLELE` | 2 | passes (boucles et autopilote) à la fois au plus |
 | `JERVIS_BOUCLE_TOURS` | 80 | tours au plus pour une passe |
 | `JERVIS_BOUCLE_COMPTES` | non | `oui` prête tes sessions (copie de ton profil Chrome) aux passes |
+| `JERVIS_BOUCLE_LIBRE` | non | `oui` = ses boucles et l'autopilote vont jusqu'au bout (envoyer, publier, s'inscrire, pousser du code) ; jamais l'argent, éteindre le Mac ni ce qui attend ton accord |
 | `JERVIS_BOUCLE_VERIFIER` | oui | une passe de vérification à part confirme un FINI avant de rayer le chantier |
 | `JERVIS_AUTOPILOTE` | oui | `non` : tes chantiers n'avancent plus seuls quand tu n'es pas là |
 | `JERVIS_AUTOPILOTE_PASSES_JOUR` | 2 | passes d'autopilote par jour au plus pour un chantier |

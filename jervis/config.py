@@ -298,7 +298,7 @@ OBJECTIFS_MAX = int(_env("OBJECTIFS_MAX", "12"))
 # BOUCLES_MAX boucles en route, BOUCLE_PASSES_JOUR passes par jour et BOUCLE_PASSES_MAX en tout pour chacune, entre
 # BOUCLE_DELAI_MIN et BOUCLE_DELAI_MAX minutes entre deux passes, BOUCLE_EN_PARALLELE passes à la fois (jamais le
 # dernier agent libre) et BOUCLE_TOURS tours par passe. Une passe ne demande jamais rien : ce qui envoie, publie, paie
-# ou efface est refusé d'office. BOUCLE_COMPTES=oui lui prête tes sessions (copie de ton profil Chrome) ; par défaut
+# ou efface est refusé d'office (sauf BOUCLE_LIBRE, plus bas). BOUCLE_COMPTES=oui lui prête tes sessions (copie de ton profil Chrome) ; par défaut
 # elle a un navigateur vierge : elle cherche et prépare, sans pouvoir rien faire en ton nom.
 BOUCLES = _env("BOUCLES", "oui").lower() not in {"non", "off", "0"}
 BOUCLES_MAX = int(_env("BOUCLES_MAX", "4"))
@@ -309,6 +309,11 @@ BOUCLE_DELAI_MAX = float(_env("BOUCLE_DELAI_MAX", "1440"))
 BOUCLE_EN_PARALLELE = int(_env("BOUCLE_EN_PARALLELE", "2"))
 BOUCLE_TOURS = int(_env("BOUCLE_TOURS", "80"))
 BOUCLE_COMPTES = _env("BOUCLE_COMPTES", "non").lower() in {"oui", "on", "1"}
+# BOUCLE_LIBRE=oui : ses boucles et son autopilote vont jusqu'au bout de la chaîne, comme lui quand tu es là (mode
+# autonome) : envoyer, publier, s'inscrire, remplir un formulaire, pousser du code. Restent refusés d'office l'argent,
+# ce qui attend ton accord, éteindre ou redémarrer le Mac et l'interdit (sudo, rm, kill…) ; un CAPTCHA ou ton mot de
+# passe, c'est BLOQUÉ. Par défaut (non), une passe prépare et c'est toi qui envoies.
+BOUCLE_LIBRE = _env("BOUCLE_LIBRE", "non").lower() in {"oui", "on", "1", "libre"}
 # Une passe qui dit FINI n'est pas crue sur parole : s'il reste une case à cocher dans le plan.md du chantier, elle
 # continue ; sinon une passe de vérification (un agent neuf, exigeant, qui relit et revérifie) doit confirmer avant
 # que le chantier soit rayé. BOUCLE_VERIFIER=non : la passe qui dit FINI suffit (le plan compte toujours).

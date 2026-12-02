@@ -306,6 +306,44 @@ async def gardien() -> None:
 
 asyncio.run(gardien())
 
+
+# JERVIS_BOUCLE_LIBRE=oui : toute la chaîne, sauf l'argent, éteindre le Mac et ce qui attend son accord
+async def gardien_libre() -> None:
+    config.BOUCLE_LIBRE, avant = True, (config.ALIMENTATION_LIBRE, config.PAIEMENTS)
+    config.ALIMENTATION_LIBRE = config.PAIEMENTS = True   # même ainsi, une passe ne paie ni n'éteint
+    try:
+        garde = boucle.gardien()
+        for outil, entree, refuse in [
+            ("mcp__claude_ai_Gmail__send_message", {"to": "a@b.fr", "body": "bonjour"}, False),
+            ("mcp__claude_ai_Gmail__reply", {}, False),
+            ("mcp__claude_ai_Google_Drive__share_file", {}, False),
+            ("WebSearch", {"query": "annuaires startups"}, False),
+            ("mcp__jervis__demander_accord", {"question": "j'envoie ?"}, True),
+            ("mcp__jervis__alimentation", {"action": "eteindre"}, True),
+            ("mcp__jervis__alimentation", {"action": "redemarrer"}, True),
+            ("mcp__boutique__checkout", {}, True),
+            ("mcp__boutique__buy_domain", {"domaine": "oko.fr"}, True),
+            ("Bash", {"command": "sudo rm -rf /"}, True),
+        ]:
+            resultat = await garde(outil, entree, None)
+            verifier(f"gardien libre : {outil} {entree.get('action', '')} {'refusé' if refuse else 'permis'}",
+                     (isinstance(resultat, PermissionResultDeny), isinstance(resultat, PermissionResultAllow)),
+                     (refuse, not refuse))
+            if refuse:
+                verifier(f"gardien libre : le refus dit de le noter pour lui ({outil})", resultat.message,
+                         boucle.REFUS_LIBRE)
+        brief = boucle.brief_passe("Faire connaître Oko", False, 3)
+        verifier("passe libre : la consigne dit d'aller jusqu'au bout, pas de préparer",
+                 ("tu vas jusqu'au bout de la chaîne" in brief, "tu n'envoies rien" in brief,
+                  "restent pour lui : l'argent" in brief, "journal.md (à qui ou où" in brief), (True, False, True, True))
+    finally:
+        config.BOUCLE_LIBRE = False
+        config.ALIMENTATION_LIBRE, config.PAIEMENTS = avant
+    resultat = await boucle.gardien()("mcp__claude_ai_Gmail__send_message", {"to": "a@b.fr"}, None)
+    verifier("sans BOUCLE_LIBRE : l'envoi est de nouveau refusé", isinstance(resultat, PermissionResultDeny), True)
+
+asyncio.run(gardien_libre())
+
 # --- 7. Le moteur, avec de fausses tâches --------------------------------------------------------------------------
 class FaussesTaches:
     def __init__(self) -> None:
