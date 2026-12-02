@@ -524,9 +524,10 @@ def gardien() -> Callable[..., Awaitable[Any]]:
 _PUBLIER = re.compile(r"(?:(?<![a-zA-Z])|(?<=[a-z])(?=[A-Z]))(?i:publish|tweet|post)s?(?![a-z])")
 _COMPTES_EN_BOUCLE = {"creer_mot_de_passe", "copier_mot_de_passe", "chercher_code_recu"}
 # git push seul, vers un dépôt déjà nommé (origin) : ni option (--receive-pack, --exec lanceraient un programme), ni
-# adresse ou chemin (le code partirait chez un inconnu), ni refspec « a:b ».
-_GIT_PUSH = re.compile(r"\s*(?:cd\s+[\w./~][\w./~-]*\s*&&\s*)?git\s+push(?:\s+(?:-u|--set-upstream))?"
-                       r"(?:\s+[A-Za-z_][\w.-]*(?:\s+[A-Za-z_][\w./-]*)?)?\s*")
+# adresse ou chemin (le code partirait chez un inconnu), ni refspec « a:b ». Des espaces seulement, jamais un retour à
+# la ligne : « git push\nrm x » serait deux commandes.
+_GIT_PUSH = re.compile(r"[ \t]*(?:cd[ \t]+[\w./~][\w./~-]*[ \t]*&&[ \t]*)?git[ \t]+push(?:[ \t]+(?:-u|--set-upstream))?"
+                       r"(?:[ \t]+[A-Za-z_][\w.-]*(?:[ \t]+[A-Za-z_][\w./-]*)?)?[ \t]*")
 
 
 def _permis_en_boucle_libre(outil: str, entree: dict[str, Any]) -> bool:
