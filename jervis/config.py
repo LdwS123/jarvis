@@ -145,8 +145,10 @@ CONFIRMATIONS = _env("CONFIRMATIONS", "autonome").lower()
 # un script.
 MEFIANCE = _env("MEFIANCE", "oui").lower() not in {"non", "off", "0"}
 # Ses gestes à l'écran dans WhatsApp (ajouter quelqu'un à un groupe…) : ton oui une fois par demande, jamais Entrée,
-# coller ni Envoyer, jamais après une page, un mail ou une commande lus. JERVIS_WHATSAPP_GESTES=non : plus du tout.
-WHATSAPP_GESTES = _env("WHATSAPP_GESTES", "oui").lower() not in {"non", "off", "0"}
+# coller ni Envoyer, jamais après une page, un mail ou une commande lus. JERVIS_WHATSAPP_GESTES=non : plus du tout ;
+# « libre » : sans question (sauf juste après une page, un mail ou une commande lus, quand la méfiance est là).
+WHATSAPP_GESTES = _env("WHATSAPP_GESTES", "oui").strip().lower()
+WHATSAPP_GESTES = "non" if WHATSAPP_GESTES in {"non", "off", "0"} else "libre" if WHATSAPP_GESTES == "libre" else "oui"
 
 # --- Cursor ----------------------------------------------------------------------
 # Quand tu dis « écris ça dans Cursor » sans préciser, où va le prompt ?

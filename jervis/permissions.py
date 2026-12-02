@@ -2264,7 +2264,7 @@ class Gardien:
 
     def _motif_whatsapp(self, action: str, entree: dict[str, Any]) -> str | None:
         """Pourquoi ce geste vers Messages ou WhatsApp est refusé d'office, ou None (il passera par ton oui)."""
-        if not config.WHATSAPP_GESTES or not que_whatsapp(apps_du_geste(action, entree, self._apps_vues)):
+        if config.WHATSAPP_GESTES == "non" or not que_whatsapp(apps_du_geste(action, entree, self._apps_vues)):
             return ("Pas de Messages ni de WhatsApp par un script ni par des gestes à l'écran : utilise l'outil "
                     "envoyer_imessage, envoyer_whatsapp ou envoyer_vocal_whatsapp (ce qu'il envoie est noté, et jamais "
                     "relu comme un ordre de lui).")
@@ -2622,7 +2622,9 @@ class Gardien:
             pourquoi = ("c'est de l'argent, un secret, ou une action que je ne sais pas cerner assez précisément "
                         "pour en faire une règle")
         autorisable = cible is not None
-        if whatsapp:  # ses gestes dans WhatsApp : ton oui, une fois pour la demande, et jamais une règle 📌
+        if whatsapp and (config.WHATSAPP_GESTES != "libre"
+                         or (config.MEFIANCE and (self.ailleurs or self.ailleurs_dans_le_fil))):
+            # ses gestes dans WhatsApp : ton oui, une fois pour la demande, et jamais une règle 📌 (« libre » : sans)
             decision, autorisable, pourquoi = Decision.DEMANDER, False, "des gestes à l'écran dans WhatsApp"
         # Avant cet outil-ci (une commande lit aussi le dehors), dans cette demande ou plus tôt dans la conversation.
         deja_dehors = self.contenu_externe or self.mefiance or self.dehors_dans_le_fil

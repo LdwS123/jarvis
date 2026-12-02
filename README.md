@@ -724,7 +724,9 @@ l'envoie. Le groupe se donne par **son nom exact**, tel qu'il est dans l'app (ma
   que par `envoyer_whatsapp`. Une fois du texte tapé, il ne clique plus que sur ce qu'il nomme (« Taha »,
   « Ajouter »), jamais à des coordonnées : un clic à l'aveugle pourrait tomber sur Envoyer. Refusé pendant un appel, pour un agent de fond, et dans une conversation où il a
   lu autre chose que l'écran de WhatsApp (une page, un mail, une commande) : il te dit alors quoi toucher
-  (« Infos du groupe › Ajouter un membre »). `JERVIS_WHATSAPP_GESTES=non` le referme.
+  (« Infos du groupe › Ajouter un membre »). `JERVIS_WHATSAPP_GESTES=non` le referme ; `JERVIS_WHATSAPP_GESTES=libre`
+  enlève la question (Entrée, coller et Envoyer restent fermés ; après une page ou un mail lus, la question revient
+  si la méfiance est là).
 
 ### Répondre à tes messages à ta place (dans ton style)
 

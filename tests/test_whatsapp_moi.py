@@ -435,10 +435,18 @@ async def gestes_whatsapp() -> dict:
     o["pendant un appel"] = nom(await g("mcp__mac__click", {"query": "Infos"}, None))
     g.nouvelle_demande(mefiance=True)
     o["un agent"] = nom(await g("mcp__mac__click", {"query": "Infos"}, None))
-    config.WHATSAPP_GESTES = False
+    config.WHATSAPP_GESTES = "libre"
+    reponse["oui"] = False
+    g.nouvelle_demande()
+    avant = len(questions)
+    o["libre"] = nom(await g("mcp__mac__click", {"query": "Infos"}, None))
+    o["libre : questions"] = len(questions) - avant
+    o["libre : Envoyer reste fermé"] = nom(await g("mcp__mac__click", {"query": "Envoyer"}, None))
+    reponse["oui"] = True
+    config.WHATSAPP_GESTES = "non"
     g.nouvelle_demande()
     o["réglage non"] = (await g("mcp__mac__click", {"query": "Infos"}, None)).message
-    config.WHATSAPP_GESTES = True
+    config.WHATSAPP_GESTES = "oui"
     return o
 
 vrai_devant, permissions._app_devant = permissions._app_devant, lambda: "WhatsApp"
@@ -477,6 +485,9 @@ verifier("WhatsApp : … reposée à la demande suivante de la conversation, et 
 verifier("WhatsApp : une conversation neuve le rouvre (avec ton oui)", w["conversation neuve"], "PermissionResultAllow")
 verifier("WhatsApp : pendant un appel ou pour un agent, refusé",
          (w["pendant un appel"], w["un agent"]), ("PermissionResultDeny", "PermissionResultDeny"))
+verifier("WhatsApp : JERVIS_WHATSAPP_GESTES=libre, plus de question (Envoyer reste fermé)",
+         (w["libre"], w["libre : questions"], w["libre : Envoyer reste fermé"]),
+         ("PermissionResultAllow", 0, "PermissionResultDeny"))
 verifier("WhatsApp : JERVIS_WHATSAPP_GESTES=non le referme",
          w["réglage non"].startswith("Pas de Messages ni de WhatsApp"), True)
 verifier("WhatsApp : l'ouvrir, c'est son écran ; une autre app, non",
