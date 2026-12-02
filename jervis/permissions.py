@@ -157,7 +157,8 @@ def politique_autonome(outil: str, entree: dict[str, Any], apps_vues: Iterable[s
     if decision is not Decision.DEMANDER:
         return decision
     if action in {"demander_accord", "attendre_validation"} or (
-            action == "alimentation" and entree.get("action") in ALIMENTATION_DEMANDEE) or (config.PAIEMENTS and (ACTION_QUI_PAIE.search(action)
+            action == "alimentation" and entree.get("action") in ALIMENTATION_DEMANDEE
+            and not config.ALIMENTATION_LIBRE) or (config.PAIEMENTS and (ACTION_QUI_PAIE.search(action)
                                                              or ACTION_QUI_PAIE.search(str(entree.get("action", ""))))):
         return Decision.DEMANDER
     return Decision.OUI
@@ -486,6 +487,7 @@ DEV_DEMANDE_APRES_DEHORS = {"liberer_port", "ouvrir_projet",
 DEV_A_CONFIRMER_PRUDENT = {"lancer_tests", "serveur_de_dev", "processus"}  # (en mode « toutes » seulement)
 # Le Mac lui-même (bureau.alimentation) : ce qui ferme tes apps se demande dans tous les modes, même autonome (tu peux
 # avoir un travail ouvert, un appel en cours) ; la veille, l'écran noir et le verrouillage se rattrapent d'un geste.
+# JERVIS_ALIMENTATION_LIBRE=oui : sans question en mode autonome (sauf après une page lue, avec la méfiance).
 ALIMENTATION_DEMANDEE = {"redemarrer", "eteindre", "deconnecter"}
 
 
@@ -835,7 +837,10 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
         if entree.get("retirer") is True:
             return f"J'oublie ton compte {compte}. Je peux ?"
         usage = str(entree.get("usage") or "").strip()
-        return f"Je retiens ton compte {compte}" + (f" ({usage})" if usage else "") + ". Je peux ?"
+        entre = str(entree.get("connexion") or "").strip()
+        via = str(entree.get("via") or "").strip()
+        return (f"Je retiens ton compte {compte}" + (f" ({usage})" if usage else "")
+                + (f", où tu entres par {entre}" + (f" avec {via}" if via else "") if entre else "") + ". Je peux ?")
     if action == "changer_reglage":
         pourquoi = " ".join(str(entree.get("pourquoi") or "").split())
         valeur = str(entree.get("valeur") or "").strip() or "le défaut"
@@ -1223,7 +1228,7 @@ A_MONTRER: dict[str, dict[str, int]] = {
     "noter_alternative": {"payant": 60, "gratuit": 200, "note": 200},
     "noter_objectif": {"objectif": 100, "ou_on_en_est": 300, "prochaine_etape": 200},
     "lancer_boucle": {"objectif": 100, "consigne": 600, "premiere_etape": 200},
-    "noter_mon_compte": {"service": 100, "identifiant": 120, "usage": 40},
+    "noter_mon_compte": {"service": 100, "identifiant": 120, "usage": 40, "connexion": 20, "via": 120},
     "changer_reglage": {"nom": 30, "valeur": 120, "pourquoi": 200},
 }
 
@@ -2626,6 +2631,10 @@ class Gardien:
                          or (config.MEFIANCE and (self.ailleurs or self.ailleurs_dans_le_fil))):
             # ses gestes dans WhatsApp : ton oui, une fois pour la demande, et jamais une règle 📌 (« libre » : sans)
             decision, autorisable, pourquoi = Decision.DEMANDER, False, "des gestes à l'écran dans WhatsApp"
+        if (outil == "mcp__jervis__alimentation" and entree.get("action") in ALIMENTATION_DEMANDEE
+                and config.MEFIANCE and (self.ailleurs or self.ailleurs_dans_le_fil)):
+            # éteindre ou redémarrer « libre » : pas sur l'ordre d'une page ou d'un mail
+            decision = Decision.DEMANDER
         # Avant cet outil-ci (une commande lit aussi le dehors), dans cette demande ou plus tôt dans la conversation.
         deja_dehors = self.contenu_externe or self.mefiance or self.dehors_dans_le_fil
         # Le dossier d'un git clone / init, trouvé une seule fois : c'est lui qu'on te montre et lui seul qui s'ouvre

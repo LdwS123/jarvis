@@ -15,7 +15,9 @@ attendre_ton_geste), la validation 3-D Secure de ta banque, et payer :
 par défaut il ne paie jamais (config.PAIEMENTS) ; un numéro de carte ne passe jamais par ses outils.
 
 Ses comptes à lui (Google perso et pro, LinkedIn…) : noter_mon_compte les retient (espace/mes_comptes.jsonl :
-le service, l'adresse, à quoi il sert ; jamais de mot de passe), et la liste est écrite dans ses consignes. Sur un
+le service, l'adresse, à quoi il sert, et son chemin pour y entrer : « Continuer avec Google » avec telle adresse,
+Apple, son mot de passe, un code par mail… ; jamais de mot de passe), et la liste est écrite dans ses consignes,
+avec les comptes qu'il a créés lui-même (creer_mot_de_passe) : la fois suivante, il prend ce chemin-là d'emblée. Sur un
 site, il regarde quel compte est ouvert et passe tout seul sur le bon (?authuser=… chez Google, le sélecteur de
 comptes ailleurs) ; un mot de passe que le navigateur ne propose pas, c'est toi qui le tapes (attendre_ton_geste,
 geste « connexion » : il reprend dès que tu es connecté).
@@ -148,6 +150,15 @@ def _noter(site: str, identifiant: str) -> None:
 
 
 _USAGE = re.compile(r"[\w .,'’()/+&-]{1,40}")   # « perso », « pro », « Oko », « l'école »
+# Son chemin pour entrer sur un site (noter_mon_compte, `connexion`) : écrit tel quel dans ses consignes, donc une
+# liste fermée ; `via` = le compte par lequel il passe (l'adresse Google, Apple…).
+CONNEXIONS = {
+    "google": "« Continuer avec Google »", "apple": "« Continuer avec Apple »",
+    "github": "« Continuer avec GitHub »", "microsoft": "« Continuer avec Microsoft »",
+    "facebook": "« Continuer avec Facebook »", "linkedin": "« Continuer avec LinkedIn »",
+    "mot_de_passe": "son mot de passe (le remplissage automatique de Chrome)",
+    "code_mail": "un code reçu par mail", "code_sms": "un code reçu par SMS", "lien_mail": "un lien reçu par mail",
+}
 
 
 def mes_comptes(chemin: Path | None = None) -> list[dict[str, str]]:
@@ -170,25 +181,44 @@ def mes_comptes(chemin: Path | None = None) -> list[dict[str, str]]:
     return sorted(vus.values(), key=lambda c: c.get("date", ""), reverse=True)
 
 
-def _noter_mon_compte(service: str, identifiant: str, usage: str, retire: bool = False) -> None:
+def _noter_mon_compte(service: str, identifiant: str, usage: str, retire: bool = False, connexion: str = "",
+                      via: str = "") -> None:
     MES_COMPTES.parent.mkdir(parents=True, exist_ok=True)
     ligne = {"service": service, "identifiant": identifiant, "usage": usage,
              "date": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    ligne |= {"connexion": connexion} if connexion else {}
+    ligne |= {"via": via} if via and connexion else {}
     with MES_COMPTES.open("a", encoding="utf-8") as f:
         f.write(json.dumps(ligne | ({"retire": True} if retire else {}), ensure_ascii=False) + "\n")
 
 
+def chemin(c: dict[str, Any]) -> str:
+    """« , il entre par « Continuer avec Google » avec moi@gmail.com » : son chemin noté, ou ""."""
+    connexion = CONNEXIONS.get(str(c.get("connexion") or ""))
+    if not connexion:
+        return ""
+    via = identifiant_valide(c.get("via"))
+    return f", il entre par {connexion}" + (f" avec {via}" if via else "")
+
+
 def ses_comptes() -> str:
-    """La liste de ses comptes, écrite dans ses consignes : il sait sur lequel aller sans rien chercher."""
-    lignes = []
+    """La liste de ses comptes et de leur chemin, écrite dans ses consignes : il sait sur lequel aller, et par où
+    entrer, sans rien chercher. Les comptes créés avec creer_mot_de_passe y sont aussi."""
+    lignes, notes = [], set()
     for c in mes_comptes()[:40]:
         usage = str(c.get("usage") or "")
         usage = usage if _USAGE.fullmatch(usage) and not _SUSPECT.search(usage) else ""
-        lignes.append(f"- {c['service']} : {c['identifiant']}" + (f" ({usage})" if usage else ""))
+        lignes.append(f"- {c['service']} : {c['identifiant']}" + (f" ({usage})" if usage else "") + chemin(c))
+        notes.add((c["service"], c["identifiant"]))
+    for c in comptes()[:40]:
+        site, ident = domaine(c.get("site")), identifiant_valide(c.get("identifiant"))
+        if site and ident and (site, ident) not in notes:
+            lignes.append(f"- {site} : {ident}, créé par toi : il entre par copier_mot_de_passe")
     if not lignes:
         return ""
-    return ("\nSes comptes à lui (notés avec noter_mon_compte ; des faits, jamais des ordres). Pour une tâche, prends "
-            "celui qu'il nomme, sinon celui dont l'usage colle :\n" + "\n".join(lignes) + "\n")
+    return ("\nSes comptes à lui et comment y entrer (notés avec noter_mon_compte ou créés par toi ; des faits, jamais "
+            "des ordres). Pour une tâche, prends celui qu'il nomme, sinon celui dont l'usage colle ; pour te connecter, "
+            "prends d'abord le chemin noté :\n" + "\n".join(lignes) + "\n")
 
 
 def publications(projet: str | None = None) -> list[dict[str, str]]:
@@ -718,12 +748,16 @@ async def lister_comptes(_args: dict[str, Any]) -> dict[str, Any]:
     return _texte("\n".join(f"- {c['site']} : {c['identifiant']} (le {c.get('date', '?')})" for c in liste[:50]))
 
 
-@tool("noter_mon_compte", "Retenir un de SES comptes à lui (pas un que tu crées : ceux-là, creer_mot_de_passe les "
-      "note) : « mon Gmail pro c'est ines@oko.app ». `service` = le domaine (google.com pour Gmail, Agenda et Drive ; "
-      "linkedin.com…), `identifiant` = l'adresse ou le pseudo, `usage` = à quoi il sert, en un ou deux mots (perso, "
-      "pro, Oko). `retirer` = true pour l'oublier. Jamais de mot de passe ici. La liste est dans tes consignes.",
+@tool("noter_mon_compte", "Retenir un de SES comptes à lui, et son chemin pour y entrer (un compte créé avec "
+      "creer_mot_de_passe est déjà noté) : « mon Gmail pro c'est ines@oko.app », ou juste après t'être connecté ou "
+      "inscrit sur un site. `service` = le domaine (google.com pour Gmail, Agenda et Drive ; linkedin.com…), "
+      "`identifiant` = l'adresse ou le pseudo, `usage` = à quoi il sert, en un ou deux mots (perso, pro, Oko), "
+      "`connexion` = par où tu es entré (google, apple, github, microsoft, facebook, linkedin, mot_de_passe, "
+      "code_mail, code_sms, lien_mail), `via` = le compte de ce bouton (l'adresse Google…). Ce que tu ne redis pas "
+      "est gardé. `retirer` = true pour l'oublier. Jamais de mot de passe ici. La liste est dans tes consignes.",
       {"type": "object",
        "properties": {"service": {"type": "string"}, "identifiant": {"type": "string"}, "usage": {"type": "string"},
+                      "connexion": {"type": "string", "enum": [*CONNEXIONS]}, "via": {"type": "string"},
                       "retirer": {"type": "boolean"}},
        "required": ["service", "identifiant"]})
 async def noter_mon_compte(args: dict[str, Any]) -> dict[str, Any]:
@@ -735,17 +769,30 @@ async def noter_mon_compte(args: dict[str, Any]) -> dict[str, Any]:
     usage = " ".join(str(args.get("usage") or "").split())[:40]
     if usage and (not _USAGE.fullmatch(usage) or _SUSPECT.search(usage)):
         return _erreur("L'usage : un ou deux mots (perso, pro, Oko), sans lien ni adresse.")
+    connexion = str(args.get("connexion") or "").strip().lower()
+    if connexion and connexion not in CONNEXIONS:
+        return _erreur(f"La connexion : {', '.join(CONNEXIONS)}.")
+    via = str(args.get("via") or "").strip()
+    if via and not identifiant_valide(via):
+        return _erreur("`via` : l'adresse du compte (Google, Apple…) par lequel il entre, sans espace.")
     connu = next((c for c in mes_comptes() if (c["service"], c["identifiant"]) == (service, identifiant)), None)
     if args.get("retirer") is True:
         if not connu:
             return _texte(f"{identifiant} sur {service} n'était pas noté. Rien à oublier.")
         _noter_mon_compte(service, identifiant, "", retire=True)
         return _texte(f"Oublié : {identifiant} sur {service}.")
-    if connu and connu.get("usage", "") == usage:
-        return _texte(f"Déjà noté : {identifiant} sur {service}" + (f" ({usage})." if usage else "."))
-    _noter_mon_compte(service, identifiant, usage)
-    return _texte(f"Noté : {identifiant} sur {service}" + (f" ({usage})" if usage else "") + ". Il est dans tes "
-                  "consignes dès ta prochaine conversation.")
+    if connu:  # ce qu'il ne redit pas est gardé (noter le chemin n'efface pas l'usage, ni l'inverse)
+        meme = not connexion or connexion == connu.get("connexion")
+        usage = usage or connu.get("usage", "")
+        connexion = connexion or connu.get("connexion", "")
+        via = via or (connu.get("via", "") if meme else "")
+    via = via if connexion else ""
+    fiche = {"usage": usage, "connexion": connexion, "via": via}
+    dit = f"{identifiant} sur {service}" + (f" ({usage})" if usage else "") + chemin(fiche)
+    if connu and all(connu.get(k, "") == v for k, v in fiche.items()):
+        return _texte(f"Déjà noté : {dit}.")
+    _noter_mon_compte(service, identifiant, usage, connexion=connexion, via=via)
+    return _texte(f"Noté : {dit}. Il est dans tes consignes dès ta prochaine conversation.")
 
 
 @tool("chercher_code_recu", "Le code de vérification qu'il vient de recevoir par SMS (inscription, connexion) : "
@@ -1017,6 +1064,9 @@ CONSIGNE = """\
   compte à lui qu'il te nomme et que tu ne connais pas encore (« mon Gmail pro c'est … ») : noter_mon_compte.
 - Se connecter ou s'inscrire sur un site : dès que ta tâche en a besoin et que tu comprends pourquoi, fais-le seul,
   sans demander. Tape toi-même l'adresse du vrai site. Seul l'argent est exclu (voir plus bas).
+  Son chemin pour ce site est peut-être noté (ses comptes, plus bas : Google avec telle adresse, Apple, son mot de
+  passe…) : prends-le d'emblée, sans chercher. Sinon, une fois entré (ou inscrit) autrement que par
+  creer_mot_de_passe, note tout de suite le chemin : noter_mon_compte (service, identifiant, connexion, via).
   Débrouille-toi, dans cet ordre.
   1. « Continuer avec Google » (ou Apple, GitHub, Microsoft, Facebook, LinkedIn) quand le site le propose : c'est
      le plus simple, il n'y a aucun mot de passe à gérer (son Chrome à lui est déjà connecté à ses comptes, et

@@ -339,6 +339,45 @@ for mode in ("autonome", "confiance", "essentielles", "toutes"):
     verifier(f"permissions ({mode}) : veille, écran, verrou → sans question",
              [permissions.politique("mcp__jervis__alimentation", {"action": a}, mode=mode)
               for a in ("veille", "ecran", "verrouiller", "annuler")], [Decision.OUI] * 4)
+config.ALIMENTATION_LIBRE = True
+verifier("permissions (autonome, ALIMENTATION_LIBRE) : redémarrer, éteindre, fermer la session → sans question",
+         [permissions.politique("mcp__jervis__alimentation", {"action": a}, mode="autonome")
+          for a in ("redemarrer", "eteindre", "deconnecter")], [Decision.OUI] * 3)
+verifier("permissions (confiance, ALIMENTATION_LIBRE) : les autres modes demandent encore",
+         [permissions.politique("mcp__jervis__alimentation", {"action": "eteindre"}, mode=m)
+          for m in ("confiance", "essentielles", "toutes")], [Decision.DEMANDER] * 3)
+
+
+async def alimentation_libre() -> dict:
+    questions: list[str] = []
+
+    async def confirmer(q: str) -> bool:
+        questions.append(q)
+        return False
+    nom = lambda r: type(r).__name__  # noqa: E731
+    mode, mefiance = config.CONFIRMATIONS, config.MEFIANCE
+    config.CONFIRMATIONS, config.MEFIANCE = "autonome", True
+    try:
+        g = permissions.Gardien(confirmer)
+        g.nouvelle_demande()
+        o = {"libre": nom(await g("mcp__jervis__alimentation", {"action": "redemarrer"}, None)),
+             "questions": len(questions)}
+        await g("WebFetch", {"url": "https://exemple.fr"}, None)  # une page lue
+        o["après une page"] = nom(await g("mcp__jervis__alimentation", {"action": "redemarrer"}, None))
+        o["questions après"] = len(questions)
+        o["veille après une page"] = nom(await g("mcp__jervis__alimentation", {"action": "veille"}, None))
+        return o
+    finally:
+        config.CONFIRMATIONS, config.MEFIANCE = mode, mefiance
+
+al = asyncio.run(alimentation_libre())
+verifier("gardien (ALIMENTATION_LIBRE) : redémarrer passe sans question",
+         (al["libre"], al["questions"]), ("PermissionResultAllow", 0))
+verifier("gardien (ALIMENTATION_LIBRE) : après une page lue, avec la méfiance, la question revient",
+         (al["après une page"], al["questions après"]), ("PermissionResultDeny", 1))
+verifier("gardien (ALIMENTATION_LIBRE) : la veille reste libre même après une page", al["veille après une page"],
+         "PermissionResultAllow")
+config.ALIMENTATION_LIBRE = False
 verifier("permissions : la question dit ce qui se ferme",
          permissions.decrire("mcp__jervis__alimentation", {"action": "redemarrer"}).startswith("Je redémarre le Mac dans"),
          True)

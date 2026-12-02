@@ -998,7 +998,10 @@ tu veux un jour confier des centaines d'inscriptions d'un coup ; pour ton usage,
 
 Tu as un Google perso et un pro, deux LinkedIn ? Dis-le-lui une fois (« mon Gmail pro c'est ines@oko.app ») :
 `noter_mon_compte` le garde dans `espace/mes_comptes.jsonl` (le service, l'adresse, à quoi il sert ; jamais de mot
-de passe) et la liste est dans ses consignes. Avant d'agir sur un site, il regarde quel compte est ouvert (l'avatar,
+de passe) et la liste est dans ses consignes. Il y garde aussi son chemin pour entrer sur chaque site : dès qu'il
+s'est connecté ou inscrit quelque part (« Continuer avec Google » avec telle adresse, Apple, ton mot de passe, un
+code par mail ou SMS…), il le note, et la fois suivante il prend ce chemin-là d'emblée, sans chercher. Les comptes
+qu'il a créés avec un mot de passe à lui (`creer_mot_de_passe`) y sont d'office. Avant d'agir sur un site, il regarde quel compte est ouvert (l'avatar,
 l'adresse affichée) ; si ce n'est pas le bon, il passe dessus tout seul et te le dit : `?authuser=ADRESSE` chez
 Google (Gmail, Agenda, Drive), le sélecteur de comptes, ou `accounts.google.com/AccountChooser`. Pas encore connecté
 à ce compte : « Ajouter un compte », l'adresse, puis le mot de passe par le remplissage automatique de Chrome ou ton
@@ -1662,7 +1665,7 @@ chaque fois. Si tu veux qu'il te redemande, choisis un mode plus prudent (tablea
 | L'argent | `demander_accord` avec le montant et le marchand, et seulement si tu as mis `JERVIS_PAIEMENTS=oui` ; sinon il ne paie jamais (voir « Payer : coupé par défaut ») |
 | Juste après un texte venu d'ailleurs (une page, un mail, la sortie d'une commande) : un script qui pilote une app, un fichier qui se lance tout seul, arrêter un programme, ouvrir un projet, écouter une réunion, un numéro lu dans ce texte | ce texte a pu le lui dicter. Ses commandes tournent alors dans une cage. `JERVIS_MEFIANCE=non` enlève ces questions et la cage (voir plus bas) |
 | Un numéro d'urgence | un appel ne se rattrape pas |
-| Éteindre, redémarrer le Mac, fermer ta session (outil `alimentation`) | tes apps se ferment. Après ton oui, il attend encore `JERVIS_ALIMENTATION_DELAI_S` secondes (10) : « annule » l'arrête. La veille, l'écran noir et le verrouillage, eux, partent tout de suite |
+| Éteindre, redémarrer le Mac, fermer ta session (outil `alimentation`) | tes apps se ferment. Après ton oui, il attend encore `JERVIS_ALIMENTATION_DELAI_S` secondes (10) : « annule » l'arrête. La veille, l'écran noir et le verrouillage, eux, partent tout de suite. `JERVIS_ALIMENTATION_LIBRE=oui` : sans question (le délai et « annule » restent) |
 | Une commande en administrateur (`commande_admin`) | c'est macOS qui demande : il te montre la commande et veut ton mot de passe, à chaque fois |
 | Ses gestes à l'écran dans WhatsApp (ajouter quelqu'un à un groupe…) | une fois par demande ; jamais Entrée, coller ni Envoyer (voir « Écrire dans un groupe »). Après une page ou un mail lus dans la conversation, la question le dit (« J'ai lu autre chose que WhatsApp… ») au lieu d'un refus d'office |
 | Après une page ou un mail lus : du code dans ton Chrome qui pourrait parler à un autre site (fetch, une image, `location`, un formulaire envoyé, un lien réécrit), toucher aux cookies, au stockage, à la fenêtre ou à un mot de passe, ou fabriquer un nom en douce (`eval`, un accès calculé comme `x['fe'+'tch']`) | il pourrait lire tes sessions (cookies, identifiants) et les emporter vers un autre site. Il te montre le code. Le code qui ne fait que lire la page, y cliquer, cocher ou remplir un champ (relever les liens d'un mail, compter des lignes) passe seul, comme le reste de Chrome |
@@ -2107,6 +2110,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_ADMIN` | oui | `non` = plus de commande en administrateur (`commande_admin`) |
 | `JERVIS_ADMIN_DELAI_S` | 300 | le temps de taper ton mot de passe dans la fenêtre de macOS, puis que la commande finisse |
 | `JERVIS_ALIMENTATION_DELAI_S` | 10 | après ton oui pour éteindre ou redémarrer, le temps pendant lequel « annule » l'arrête |
+| `JERVIS_ALIMENTATION_LIBRE` | non | `oui` = en mode autonome, il éteint, redémarre ou ferme ta session sans te demander (toujours avec le délai et « annule » ; la question revient après une page ou un mail lus si la méfiance est là ; jamais depuis une boucle ni l'autopilote) |
 | `JERVIS_TELEPHONE` | oui | `non` = le tableau de bord ne répond plus qu'au Mac (plus de téléphone) |
 | `JERVIS_TELEPHONE_HOTE` | auto | le nom du Mac sur ton réseau Tailscale (`mac.tailnet.ts.net`), si la détection échoue |
 | `JERVIS_TELEPHONE_CODE_MIN` | 5 | combien de minutes vaut le code à 6 chiffres |

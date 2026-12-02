@@ -715,6 +715,10 @@ SANTE_CPU_MAX = float(_env("SANTE_CPU_MAX", "90"))   # une app à plus de 90 % d
 # Éteindre, redémarrer, fermer ta session (outil alimentation) : après ton oui, il attend encore ce délai, le temps
 # de te le dire et que tu puisses dire « annule ». Tes apps te demandent d'enregistrer, comme d'habitude.
 ALIMENTATION_DELAI_S = float(_env("ALIMENTATION_DELAI_S", "10"))
+# JERVIS_ALIMENTATION_LIBRE=oui : en mode autonome, plus de question pour éteindre, redémarrer ou fermer ta session ;
+# le délai et « annule » restent, et après une page ou un mail lus la question revient si la méfiance est là. Une
+# boucle ou l'autopilote, eux, ne le peuvent toujours pas (personne devant pour dire « annule »).
+ALIMENTATION_LIBRE = _env("ALIMENTATION_LIBRE", "non").lower() in {"oui", "on", "1", "libre"}
 # Le terminal en administrateur (outil commande_admin) : macOS te montre la commande et te demande ton mot de passe à
 # chaque fois (Steve ne le voit jamais). Jamais après une page, un mail ou un agent, jamais pendant un appel ni
 # depuis ton iPhone ; effacer, formater, désarmer le Mac (SIP, Gatekeeper, FileVault) restent refusés. « non » : coupé.
