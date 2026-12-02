@@ -953,6 +953,8 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    service qui les résout, ni astuce). Il t'envoie une notification « Un CAPTCHA t'attend sur reddit.com », te le
    dit, **guette la page et reprend tout seul** dès que c'est passé (outil `attendre_ton_geste`) : tu n'as rien à lui
    confirmer. Tant que tu n'as pas fini, il continue de guetter en silence (`JERVIS_ATTENTE_GESTE_TOTAL_S`).
+   Pour en croiser moins : quand le site propose **« Continuer avec Google »** (ou avec Apple), il le prend
+   d'abord, avec le bon compte Google ouvert dans Chrome : rien à remplir, et presque jamais de CAPTCHA.
 
 **Payer : coupé par défaut.** Il ne paie jamais, même si tu le lui demandes : arrivé à un paiement (carte, PayPal,
 Apple Pay, un « essai gratuit » qui demande une carte), il s'arrête et te dit ce qu'il faudrait payer, où et

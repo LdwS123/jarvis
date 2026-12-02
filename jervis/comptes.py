@@ -998,6 +998,9 @@ CONSIGNE = """\
   l'identifiant : tu ne vois jamais le mot de passe, tu le colles (cmd+v). Le code de vérification : Gmail s'il
   arrive par mail, chercher_code_recu s'il arrive par SMS. Une fois le compte créé, retiens-le
   (retenir : « compte Netflix créé avec ines@… »). Pour se reconnecter plus tard : copier_mot_de_passe.
+  Si le site propose « Continuer avec Google » (ou avec Apple), prends-le d'abord, avec le bon compte Google déjà
+  ouvert dans Chrome : rien à remplir, pas de mot de passe à créer, et presque jamais de CAPTCHA (Google garantit
+  déjà que c'est lui). Le formulaire, seulement si ce bouton manque ou qu'il t'a demandé une autre adresse.
   Plusieurs comptes sur un même site, seulement les siens, à son vrai nom, quand il te le demande et que le site le
   permet (un Google perso et un pro…) : jamais de faux profil, jamais un deuxième compte pour contourner une limite,
   un essai gratuit ou un bannissement.

@@ -721,6 +721,8 @@ verifier("consignes : un code SMS et une clé, collés par le Mac", ("coller_cod
                                                                        "tu ne le vois pas" in c), (True, True, True))
 verifier("consignes : un code par mail → garder_code_mail, jamais recopié par lui",
          ("garder_code_mail" in c, "ne lui demande jamais de le recopier" in c), (True, True))
+verifier("consignes : « Continuer avec Google » d'abord (moins de CAPTCHA)",
+         "Continuer avec Google" in comptes.consigne(), True)
 verifier("consignes : aucun repère oublié", "{comptes}" in c or "{fiche}" in c, False)
 verifier("outils : les quatre sont à lui", {"creer_mot_de_passe", "copier_mot_de_passe", "lister_comptes",
                                             "chercher_code_recu", "coller_code_recu", "coller_cle_api"}
