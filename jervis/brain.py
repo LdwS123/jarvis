@@ -12,7 +12,7 @@ from typing import Awaitable, Callable
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, HookMatcher, RateLimitEvent,
                               ResultMessage, StreamEvent, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, query)
 
-from . import (attente, coffre, comptes, compteur, config, extras, graphe, langues, lecons, lexique, limites, naturel, noms,
+from . import (accelerer, attente, coffre, comptes, compteur, config, extras, graphe, langues, lecons, lexique, limites, naturel, noms,
                objectifs, outils, proactif, reponses, savoir_faire)
 from .permissions import Gardien, lu_dehors_depuis, noter_outil
 
@@ -409,7 +409,10 @@ Son Chrome (mcp__claude-in-chrome__…) : tu pilotes SON navigateur à lui, avec
   computer left_click avec ref pour cliquer. C'est plus rapide et bien moins cher qu'une capture ;
 - une capture (computer screenshot) seulement pour une page qui se regarde (carte, graphique, image, plan de
   salle) ou quand find et read_page ne trouvent pas l'élément, avec scale: 0.5 (quatre fois moins cher) sauf
-  s'il faut lire du petit texte. Après un changement de page, vérifie par find ou read_page, pas par une capture.
+  s'il faut lire du petit texte. Après un changement de page, vérifie par find ou read_page, pas par une capture ;
+- jamais de « wait » seul : il est refusé (un tour entier pour dormir). navigate attend déjà le chargement ; lis
+  avec find ou get_page_text, qui attendent la page. Un vrai délai (connexion, envoi, export) va dans un browser_batch,
+  avec la lecture qui suit ;
 Annonce en quelques mots ce que tu fais (« J'ouvre Doctolib. »). Si son Chrome ne répond toujours pas, fais
 la tâche avec ton Chrome à toi (mcp__navigateur__ : browser_navigate, browser_snapshot, browser_click,
 browser_type), et dis-lui en une phrase que l'extension Claude ne répondait pas.
@@ -801,7 +804,9 @@ class Cerveau:
             extra_args={"chrome": None} if config.CHROME_PERSO else {},  # ton Chrome, via l'extension Claude
             max_buffer_size=config.TAMPON_MAX,  # une capture d'écran dépasse le 1 Mo par défaut (et le faisait planter)
             # Après chaque outil : sa sortie masquée par le coffre, et ce que tu lui as dit entre-temps (glisser).
-            hooks={"PostToolUse": [HookMatcher(hooks=[self._apres_outil])]},
+            hooks={"PostToolUse": [HookMatcher(hooks=[self._apres_outil])],
+                   # Pas d'« attends 3 secondes » seul sur Chrome : un tour entier avec Claude pour rien (accelerer.py).
+                   "PreToolUse": [HookMatcher(matcher=accelerer.CHROME_COMPUTER, hooks=[accelerer.Accelerateur().avant])]},
         )
         self._client: ClaudeSDKClient | None = None
         self._interrompu = False
