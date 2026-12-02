@@ -309,10 +309,10 @@ BOUCLE_DELAI_MAX = float(_env("BOUCLE_DELAI_MAX", "1440"))
 BOUCLE_EN_PARALLELE = int(_env("BOUCLE_EN_PARALLELE", "2"))
 BOUCLE_TOURS = int(_env("BOUCLE_TOURS", "80"))
 BOUCLE_COMPTES = _env("BOUCLE_COMPTES", "non").lower() in {"oui", "on", "1"}
-# BOUCLE_LIBRE=oui : ses boucles et son autopilote vont jusqu'au bout de la chaîne, comme lui quand tu es là (mode
-# autonome) : envoyer, publier, s'inscrire, remplir un formulaire, pousser du code. Restent refusés d'office l'argent,
-# ce qui attend ton accord, éteindre ou redémarrer le Mac et l'interdit (sudo, rm, kill…) ; un CAPTCHA ou ton mot de
-# passe, c'est BLOQUÉ. Par défaut (non), une passe prépare et c'est toi qui envoies.
+# BOUCLE_LIBRE=oui : ses boucles et son autopilote vont jusqu'au bout de la chaîne : envoyer, publier, s'inscrire,
+# remplir un formulaire, pousser du code. Le reste de ce que le mode « confiance » demanderait est refusé d'office
+# (l'argent, éteindre le Mac, effacer, tes secrets, ce qui se lance tout seul, ton Chrome connecté, ce qui attend ton
+# accord) ; un CAPTCHA ou ton mot de passe, c'est BLOQUÉ. Par défaut (non), une passe prépare et c'est toi qui envoies.
 BOUCLE_LIBRE = _env("BOUCLE_LIBRE", "non").lower() in {"oui", "on", "1", "libre"}
 # Une passe qui dit FINI n'est pas crue sur parole : s'il reste une case à cocher dans le plan.md du chantier, elle
 # continue ; sinon une passe de vérification (un agent neuf, exigeant, qui relit et revérifie) doit confirmer avant

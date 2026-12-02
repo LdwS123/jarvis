@@ -1223,16 +1223,18 @@ d'ailleurs, sa méfiance te montre l'objectif et la consigne avant). Les passes 
 plus de `JERVIS_BOUCLE_EN_PARALLELE` places à la fois. L'état est dans `espace/boucles.json` (tu peux l'effacer).
 
 **Toute la chaîne, tout seul** (`JERVIS_BOUCLE_LIBRE=oui`) : ses passes (boucles et autopilote) ne s'arrêtent plus
-à la préparation. Leur gardien prend le mode « autonome », comme Steve quand tu es là : elles envoient le mail ou le
-message, publient, remplissent et soumettent le formulaire, créent le compte (d'abord « Continuer avec Google », ou
-le chemin noté) et poussent le code, quand l'objectif le demande. Restent refusés d'office l'argent (même avec
-`JERVIS_PAIEMENTS=oui`), éteindre, redémarrer ou fermer ta session (même avec `JERVIS_ALIMENTATION_LIBRE=oui`), ce
-qui attend ton accord (`demander_accord`) et l'interdit (sudo, rm, kill…) ; un CAPTCHA ou ton mot de passe, c'est
+à la préparation : elles envoient le mail ou le message, publient, remplissent et soumettent le formulaire, créent
+le compte (d'abord « Continuer avec Google », ou le chemin noté, avec ses mots de passe à lui et le code reçu) et
+poussent le code (`git push`), quand l'objectif le demande. Le reste de ce que le mode « confiance » te demanderait
+est refusé d'office (`boucle._permis_en_boucle_libre`) : l'argent (même avec `JERVIS_PAIEMENTS=oui`, bouton « Payer »
+compris), éteindre, redémarrer ou fermer ta session (même avec `JERVIS_ALIMENTATION_LIBRE=oui`), ce qui attend ton
+accord, effacer, tes secrets (`~/.ssh`, clés), ce qui se lancerait tout seul (`~/Library/LaunchAgents`…), le code dans
+ton Chrome connecté, envoyer un fichier de ton Mac sur un site, partager à tout le monde, le terminal lourd
+(`curl … | sh`) et l'interdit (sudo, rm, kill…) ; un CAPTCHA ou ton mot de passe, c'est
 « BLOQUÉ », et il te le dit. Chaque envoi, publication ou inscription est noté dans le `journal.md` du chantier, et
 te revient au briefing. À savoir : une passe lit des pages et des mails sans toi ; sa consigne lui dit de n'écrire
 qu'aux gens que l'objectif vise et de ne rien envoyer parce qu'une page le demande. C'est une consigne, pas un
-verrou : avec la méfiance allumée, après une page lue, ses gestes sur tes apps, le code dans ton Chrome et les appels
-lui sont refusés ; avec `JERVIS_MEFIANCE=non`, plus rien dans le code ne retient ce qu'une page lui dicterait.
+verrou pour les envois eux-mêmes : à qui elle écrit, le code ne le vérifie pas, méfiance ou pas.
 
 ### Son catalogue d'alternatives gratuites
 
@@ -2202,7 +2204,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_BOUCLE_EN_PARALLELE` | 2 | passes (boucles et autopilote) à la fois au plus |
 | `JERVIS_BOUCLE_TOURS` | 80 | tours au plus pour une passe |
 | `JERVIS_BOUCLE_COMPTES` | non | `oui` prête tes sessions (copie de ton profil Chrome) aux passes |
-| `JERVIS_BOUCLE_LIBRE` | non | `oui` = ses boucles et l'autopilote vont jusqu'au bout (envoyer, publier, s'inscrire, pousser du code) ; jamais l'argent, éteindre le Mac ni ce qui attend ton accord |
+| `JERVIS_BOUCLE_LIBRE` | non | `oui` = ses boucles et l'autopilote vont jusqu'au bout (envoyer, publier, s'inscrire, pousser du code) ; jamais l'argent, éteindre le Mac, effacer, tes secrets ni ce qui attend ton accord |
 | `JERVIS_BOUCLE_VERIFIER` | oui | une passe de vérification à part confirme un FINI avant de rayer le chantier |
 | `JERVIS_AUTOPILOTE` | oui | `non` : tes chantiers n'avancent plus seuls quand tu n'es pas là |
 | `JERVIS_AUTOPILOTE_PASSES_JOUR` | 2 | passes d'autopilote par jour au plus pour un chantier |

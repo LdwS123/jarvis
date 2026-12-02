@@ -17,10 +17,10 @@ accord est refusé d'office (gardien), et elle ouvre un navigateur vierge, sans 
 prépare : brouillons, listes, textes prêts à coller, code. C'est toi qui envoies. Ce qu'elle écrit dans tes chantiers
 passe par objectifs.noter : ni lien, ni adresse mail, ni numéro.
 
-JERVIS_BOUCLE_LIBRE=oui : ses passes vont jusqu'au bout de la chaîne, comme lui quand tu es là (mode autonome) :
-envoyer, publier, s'inscrire, remplir un formulaire, pousser du code. Restent refusés d'office l'argent, ce qui attend
-ton accord, éteindre ou redémarrer le Mac et l'interdit (sudo, rm, kill…) ; un CAPTCHA ou ton mot de passe, c'est
-BLOQUÉ. Chaque envoi est noté dans journal.md, et te sera raconté.
+JERVIS_BOUCLE_LIBRE=oui : ses passes vont jusqu'au bout de la chaîne : envoyer, publier, s'inscrire, remplir un
+formulaire, pousser du code. Le reste de ce que le mode « confiance » demanderait est refusé d'office (l'argent,
+éteindre le Mac, effacer, ses secrets, ce qui se lance tout seul, son Chrome connecté, ce qui attend son accord) ; un
+CAPTCHA ou son mot de passe, c'est BLOQUÉ. Chaque envoi est noté dans journal.md, et te sera raconté.
 """
 
 from __future__ import annotations
@@ -499,8 +499,8 @@ def pour_briefing() -> str:
 def gardien() -> Callable[..., Awaitable[Any]]:
     """Le `can_use_tool` d'une passe : ce que le mode « essentielles » demanderait (envoyer, partager, publier, payer,
     effacer…) est refusé d'office ; le reste passe par le gardien habituel, dont les questions reçoivent non.
-    JERVIS_BOUCLE_LIBRE=oui : le mode « autonome » à la place (elle envoie, publie, s'inscrit), mais jamais l'argent,
-    ni éteindre ou redémarrer le Mac (personne pour dire « annule »), ni ce qui attend son accord."""
+    JERVIS_BOUCLE_LIBRE=oui : elle envoie, publie, s'inscrit et pousse du code (_permis_en_boucle_libre), mais le
+    reste de ce que le mode « confiance » demanderait est refusé, comme l'argent et éteindre le Mac."""
     async def non(_question: str) -> bool:
         return False
     habituel = permissions.Gardien(non)
@@ -510,8 +510,7 @@ def gardien() -> Callable[..., Awaitable[Any]]:
         refus = REFUS_LIBRE if libre else REFUS
         if not libre and permissions.politique(outil, entree, mode="essentielles") is not permissions.Decision.OUI:
             return PermissionResultDeny(message=refus)
-        if libre and (permissions.politique(outil, entree, mode="autonome") is not permissions.Decision.OUI
-                      or _hors_boucle(outil, entree)):
+        if libre and not _permis_en_boucle_libre(outil, entree):
             return PermissionResultDeny(message=refus)
         resultat = await habituel(outil, entree, ctx)
         if isinstance(resultat, PermissionResultDeny) and resultat.message.startswith("L'utilisateur a refusé"):
@@ -520,14 +519,39 @@ def gardien() -> Callable[..., Awaitable[Any]]:
     return garde
 
 
-def _hors_boucle(outil: str, entree: dict[str, Any]) -> bool:
-    """Ce qu'une passe libre ne fait jamais, même si le mode autonome le laisserait : payer (même avec
-    JERVIS_PAIEMENTS=oui), éteindre, redémarrer ou fermer la session (même avec JERVIS_ALIMENTATION_LIBRE=oui)."""
+# Ce qu'une passe libre fait seule, au-delà du mode « confiance » : la chaîne d'un objectif (publier, se connecter ou
+# s'inscrire avec ses mots de passe à lui et le code reçu, pousser le code). Pas de détruire, ni de payer.
+_PUBLIER = re.compile(r"(?:(?<![a-zA-Z])|(?<=[a-z])(?=[A-Z]))(?i:publish|tweet|post)s?(?![a-z])")
+_COMPTES_EN_BOUCLE = {"creer_mot_de_passe", "copier_mot_de_passe", "chercher_code_recu"}
+_GIT_PUSH = re.compile(r"\s*(?:cd\s+[\w./~-]+\s*&&\s*)?git\s+push(?:\s+(?:-u|--set-upstream|[\w./:-]+))*\s*")
+
+
+def _permis_en_boucle_libre(outil: str, entree: dict[str, Any]) -> bool:
+    """Une passe libre : ce que le mode « confiance » laisse passer, plus ces maillons de la chaîne. Jamais l'argent
+    (même avec JERVIS_PAIEMENTS=oui, bouton « Payer » compris), éteindre, redémarrer ou fermer la session (même avec
+    JERVIS_ALIMENTATION_LIBRE=oui), ce qui attend son accord, ni les secrets, les démarrages automatiques, le code
+    dans son Chrome connecté, l'envoi d'un fichier de son Mac ou le terminal lourd : il faudrait quelqu'un pour dire
+    oui, et une page lue par la passe pourrait les lui avoir dictés."""
     action = permissions.nom_action(outil)
+    if permissions._paie(outil, entree) or permissions.motif_paiement(outil, entree):
+        return False
     if action == "alimentation" and entree.get("action") in permissions.ALIMENTATION_DEMANDEE:
+        return False
+    decision = permissions.politique(outil, entree, mode="confiance")
+    if decision is permissions.Decision.OUI:
         return True
-    return bool(permissions.ACTION_QUI_PAIE.search(action)
-                or permissions.ACTION_QUI_PAIE.search(str(entree.get("action", ""))))
+    if decision is permissions.Decision.NON:
+        return False
+    if outil.startswith("mcp__jervis__"):
+        return action in _COMPTES_EN_BOUCLE
+    if outil == "Bash":
+        return bool(_GIT_PUSH.fullmatch(str(entree.get("command") or "")))
+    if outil.startswith(("mcp__claude-in-chrome__", "mcp__navigateur__", "mcp__mac__", "mcp__ecran__")):
+        return False
+    if outil.startswith("mcp__") and action not in {"share_file", "execute_zapier_write_action"}:
+        # un connecteur qui publie (publish_post, tweet) : oui ; qui détruit, paie, commande ou réserve : non
+        return bool(_PUBLIER.search(action)) and not permissions.ACTION_LOURDE.search(_PUBLIER.sub("", action))
+    return False
 
 
 # --- Le moteur : appelé toutes les 20 secondes par le programmateur (fond.py) --------------------------------------
