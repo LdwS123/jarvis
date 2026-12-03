@@ -523,7 +523,7 @@ def gardien(qui: str = "") -> Callable[..., Awaitable[Any]]:
         # s'inscrire est repris : un clic sur « Envoyer » ne contourne pas ton « tu n'aurais pas dû envoyer ».
         if va_plus_loin and (motif := confiance.reserver(genre, large=(genre == "formulaire"))) is not None:
             return PermissionResultDeny(message=motif)
-        if libre and not va_plus_loin and confiance.geste_de_page(outil) and (motif := confiance.reprise_en_cours()) is not None:
+        if libre and confiance.geste_de_page(outil) and (motif := confiance.reprise_en_cours()) is not None:
             return PermissionResultDeny(message=motif)
         try:
             resultat = await habituel(outil, entree, ctx)

@@ -219,6 +219,13 @@ verifier("un geste de page : reconnu par son nom d'outil",
          [confiance.geste_de_page(o) for o in ("mcp__navigateur__browser_click", "mcp__claude-in-chrome__form_input",
                                                "mcp__mac__type_text", "WebSearch", "mcp__navigateur__browser_snapshot")],
          [True, True, True, False, False])
+verifier("… un outil de page qu'on ne connaît pas l'est aussi (refus par défaut), pas ce qui ne fait que regarder",
+         [confiance.geste_de_page(o) for o in ("mcp__claude-in-chrome__computer", "mcp__claude-in-chrome__javascript_tool",
+                                               "mcp__playwright__browser_evaluate", "mcp__playwright__browser_navigate",
+                                               "mcp__mac__ouvrir_app", "mcp__claude-in-chrome__read_page",
+                                               "mcp__playwright__browser_take_screenshot", "mcp__jervis__demander_accord",
+                                               "mcp__claude_ai_Gmail__create_draft", "Bash")],
+         [True, True, True, True, True, False, False, False, False, False])
 verifier("reprise_en_cours : envoyer repris → les gestes de page sont refusés",
          "un clic ou un champ" in (confiance.reprise_en_cours(T0 + timedelta(minutes=1)) or ""), True)
 verifier("… et plus rien de repris, plus de refus", (confiance.redonner("envoyer"), confiance.reprise_en_cours(T0))[1], None)

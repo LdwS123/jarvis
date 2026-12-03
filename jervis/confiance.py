@@ -110,12 +110,25 @@ def _motif(etat: dict[str, Any], g: str, maintenant: datetime, large: bool) -> s
 
 # Les gestes sur une page ou un écran (cliquer, taper, remplir, valider) : le nom de l'outil ne dit pas ce qu'ils font,
 # un clic sur « Envoyer » envoie. Tant qu'un genre est repris, ils sont refusés en passe libre.
-_GESTES_DE_PAGE = re.compile(r"click|type|fill|form_input|press|key|submit|tap|drag|select_option|upload|choose",
-                             re.IGNORECASE)
+# Refusé par défaut : tout outil d'un serveur de navigateur, d'écran ou de bureau est un geste de page, sauf ce qui ne
+# fait que regarder (une capture, une lecture, une liste). Un outil qu'on ne connaît pas (computer, javascript_tool,
+# evaluate, run_code, navigate…) est donc refusé, et pas seulement ceux dont le nom dit « click ».
+_SERVEURS_DE_PAGE = re.compile(r"browser|chrome|playwright|puppeteer|selenium|navigateur|mac|computer|desktop|screen|"
+                               r"webview|devtools|electron", re.IGNORECASE)
+_GESTES_DE_PAGE = re.compile(r"click|type|fill|form_input|press|key|submit|tap|drag|select_option|upload|choose|computer|"
+                             r"javascript|evaluate|run_code|navigate|eval|script|exec|run", re.IGNORECASE)
+_SEULEMENT_REGARDER = re.compile(r"^(?:browser_)?(?:snapshot|take_screenshot|screenshot|get_|list_|read_|find|"
+                                 r"tabs_context|console_messages|network_requests|wait_for)", re.IGNORECASE)
 
 
 def geste_de_page(outil: str) -> bool:
-    return bool(_GESTES_DE_PAGE.search(outil.split("__")[-1]))
+    if not outil.startswith("mcp__") or outil.startswith("mcp__jervis__"):
+        return False
+    morceaux = outil.split("__")
+    action, serveur = morceaux[-1], "__".join(morceaux[1:-1])
+    if _GESTES_DE_PAGE.search(action):
+        return True
+    return bool(_SERVEURS_DE_PAGE.search(serveur)) and not _SEULEMENT_REGARDER.search(action)
 
 
 def reprise_en_cours(maintenant: datetime | None = None) -> str | None:
