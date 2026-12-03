@@ -19,7 +19,7 @@ threading.Timer(30, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).sta
 from claude_agent_sdk import ResultMessage  # noqa: E402
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny  # noqa: E402
 
-from jervis import boucle, compteur, config, fond, objectifs  # noqa: E402
+from jervis import boucle, compteur, confiance, config, fond, objectifs  # noqa: E402
 
 echecs: list[str] = []
 total = 0
@@ -36,6 +36,7 @@ def verifier(nom: str, obtenu, attendu) -> None:
 TEMP = Path(tempfile.mkdtemp())
 boucle.FICHIER = TEMP / "boucles.json"
 boucle.DOSSIER_TRAVAIL = TEMP / "chantiers"
+confiance.FICHIER, confiance.AUDIT = TEMP / "confiance.json", TEMP / "audit.jsonl"   # le gardien compte et note
 objectifs.FICHIER = TEMP / "objectifs.md"
 fond.TACHES_VIVANTES = TEMP / "taches_vivantes.json"
 compteur.noter = lambda *_a, **_k: None
@@ -485,7 +486,7 @@ async def sans_connecteurs(*_a, **_k) -> None: ...
 
 source_options = inspect.getsource(fond.Taches._options)
 verifier("une passe a le gardien de la boucle et ses tours comptés",
-         ("boucle.gardien() if tache.boucle else Gardien(confirmer)" in source_options,
+         ("boucle.gardien(tache.titre) if tache.boucle else Gardien(confirmer)" in source_options,
           "max_turns=config.BOUCLE_TOURS if tache.boucle" in source_options), (True, True))
 verifier("et un navigateur vierge par défaut (BOUCLE_COMPTES)",
          "(config.BOUCLE_COMPTES or not tache.boucle)" in inspect.getsource(fond.Taches._travailler), True)

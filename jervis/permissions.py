@@ -874,6 +874,13 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
         consigne = " ".join(str(entree.get("consigne") or "").split())
         return (f"Je lance une boucle sur « {objectif} » : je m'y remets tout seul jusqu'à ce que ce soit fait"
                 + (f" ({consigne})" if consigne else "") + ". Je peux ?")
+    if action in {"lancer_lot", "lancer_concours"}:
+        objectif = " ".join(str(entree.get("objectif") or "").split())
+        n = len(entree["elements"]) if isinstance(entree.get("elements"), list) else int(entree.get("essais") or 3)
+        return (f"Je lance un {'lot' if action == 'lancer_lot' else 'concours'} « {objectif} » : {n} agent(s) en même temps, un par "
+                f"{'élément' if action == 'lancer_lot' else 'essai'}, chacun avec ses règles de boucle. Je peux ?")
+    if action == "redonner_confiance":
+        return f"Je peux de nouveau « {str(entree.get('genre') or '').strip()} » tout seul, sans te demander. Je peux ?"
     if action == "noter_objectif":
         objectif = " ".join(str(entree.get("objectif") or "").split())
         if entree.get("fini"):
@@ -1179,6 +1186,10 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        # Son catalogue d'alternatives gratuites et ses chantiers : écrits par le code ou par lui
                        # (gratuit.py, objectifs.py).
                        r"chercher_alternative_gratuite|noter_alternative|noter_objectif|lancer_boucle|arreter_boucle|"
+                       # Ses lots, sa confiance et son journal d'audit : des phrases écrites par le code (lot.py,
+                       # confiance.py).
+                       r"lancer_lot|lancer_concours|lots_en_cours|arreter_lot|autonomie|corriger_autonomie|"
+                       r"redonner_confiance|"
                        # Son lexique et ses recettes : ce qu'il a écrit lui-même (lexique.py, savoir_faire.py).
                        r"noter_mot|noter_savoir_faire|chercher_savoir_faire|"
                        # Une clé d'API rangée dans le Trousseau, ou mise dans un projet : il ne lit que « c'est
@@ -1207,7 +1218,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
 ECRIT_POUR_PLUS_TARD = {"retenir", "oublier", "noter_lecon", "programmer_annonce", "lancer_tache_de_fond", "dire_a_un_agent",
                          "noter_publication", "noter_mot", "noter_savoir_faire", "definir_mode",
                          "noter_regle_rangement", "noter_alternative", "noter_objectif", "noter_mon_compte", "lancer_boucle",
-                         "changer_reglage"}
+                         "lancer_lot", "lancer_concours", "redonner_confiance", "changer_reglage"}
 # Ce qu'il te lit de ces outils avant de dire oui, et jusqu'où. Ce qui s'exécute est ce texte-là, mot pour mot :
 # au-delà de la limite, il ne coupe pas en douce, il refuse et redit plus court.
 A_MONTRER: dict[str, dict[str, int]] = {
@@ -1228,6 +1239,9 @@ A_MONTRER: dict[str, dict[str, int]] = {
     "noter_alternative": {"payant": 60, "gratuit": 200, "note": 200},
     "noter_objectif": {"objectif": 100, "ou_on_en_est": 300, "prochaine_etape": 200},
     "lancer_boucle": {"objectif": 100, "consigne": 600, "premiere_etape": 200},
+    "lancer_lot": {"objectif": 100, "instruction": 700},
+    "lancer_concours": {"objectif": 100, "instruction": 700},
+    "redonner_confiance": {"genre": 20},
     "noter_mon_compte": {"service": 100, "identifiant": 120, "usage": 40, "connexion": 20, "via": 120},
     "changer_reglage": {"nom": 30, "valeur": 120, "pourquoi": 200},
 }
@@ -1487,7 +1501,9 @@ _STEVE_FICHIERS: tuple[str, ...] = ("autorisations.json", "autorisations.tmp",  
                                     "espace/coffre.json",  # les sites où coller tes secrets sans te demander
                                     # où le Mac colle tes codes et tes clés sans te demander : que par tes oui
                                     "espace/sites_pour_codes.json", "espace/pages_pour_cles.json",
-                                    "espace/comptes.jsonl")
+                                    "espace/comptes.jsonl",
+                                    # son journal d'audit et sa confiance : que le code les écrit (confiance.py)
+                                    "espace/audit.jsonl", "espace/confiance.json")
 # Dans la cage, ~/Jervis/.git est fermé en entier (objets, branches, index compris : rien d'y glisser pour plus tard)
 # et git y lit sans rien écrire (GIT_OPTIONAL_LOCKS=0 : git status marche). Tes commits se font hors cage.
 # Partout, dans tout dépôt, à toute profondeur (sous-modules, worktrees) : la config (core.fsmonitor, core.hooksPath
@@ -2063,7 +2079,8 @@ def vise_approbations(chemin: str) -> bool:
         vrai = Path(chemin).expanduser()
         vrai = _plie(str((vrai if vrai.is_absolute() else config.ESPACE / vrai).resolve()))
         return any(vrai == _plie(str(p.resolve()))
-                   for p in (comptes.SITES_POUR_CODES, comptes.PAGES_POUR_CLES, comptes.REGISTRE))
+                   for p in (comptes.SITES_POUR_CODES, comptes.PAGES_POUR_CLES, comptes.REGISTRE,
+                             config.ESPACE / "audit.jsonl", config.ESPACE / "confiance.json"))
     except (OSError, RuntimeError, ValueError):
         return False
 

@@ -1244,6 +1244,37 @@ qu'aux gens que l'objectif vise et de ne rien envoyer parce qu'une page le deman
 verrou pour les envois eux-mêmes : à qui elle écrit, le code ne le vérifie pas, méfiance ou pas.
 
 ### Son catalogue d'alternatives gratuites
+### Ses lots : vingt agents en même temps, et un concours
+
+« Inscris-moi sur ces vingt services », « trouve le mail de ces trente fondateurs » : au lieu d'un agent qui enchaîne
+les éléments un par un, `lancer_lot` (`jervis/lot.py`) lance **un agent de fond par élément**, `JERVIS_LOT_PARALLELE`
+à la fois (4 par défaut ; avec `"LOT_PARALLELE": "20"` dans `reglages.json`, vingt). Chacun a sa tâche et son navigateur (avec
+`JERVIS_BOUCLE_COMPTES=oui`, sa copie de ton profil) ; ce sont des passes de boucle : mêmes règles, même gardien. Avec `JERVIS_BOUCLE_LIBRE=oui`
+ils vont jusqu'au bout de la chaîne ; un CAPTCHA, l'argent ou ton mot de passe, l'élément passe « bloqué » avec ce qu'il
+te reste à faire, et les autres continuent. Le compte rendu de chaque élément (`FAIT`, `BLOQUÉ` ou `RATÉ`, et une ligne)
+va dans `espace/lots/<n>.md`, et il te prévient quand le lot est fini. Les garde-fous : jamais le dernier agent libre
+(il est à toi), `JERVIS_LOT_ITEMS_MAX` éléments au plus par lot, `JERVIS_LOT_JOUR_MAX` agents de lot lancés par jour
+(chacun use ton forfait Claude), quatre lancements par tour du programmateur (pas vingt Chrome d'un coup), plus aucun
+lancement sous `JERVIS_LOT_MEMOIRE_GO` Go de mémoire libre. Ni lien, ni adresse, ni numéro dans un lot (le texte vient
+peut-être d'une page). Un lot coupé par un redémarrage n'est **pas** relancé : ce qui tournait passe « interrompu »
+(un compte créé deux fois serait pire qu'un compte manquant). Une passe ne lance jamais de lot elle-même.
+
+`lancer_concours` : la même tâche confiée à 2 à 5 agents (3 par défaut), chacun avec une approche différente, puis un
+juge qui lit les résultats et garde le meilleur. Ça coûte trois fois le prix : à garder pour ce qui compte.
+
+### Sa confiance, genre par genre, et son journal d'audit
+
+Ce qu'il fait seul, plus loin que préparer, est rangé en cinq genres : publier, envoyer un message ou un mail,
+s'inscrire ou se connecter, remplir un formulaire, pousser du code. Chaque action est comptée (`espace/confiance.json`)
+et notée, une ligne par action, dans `espace/audit.jsonl` (quand, genre, outil, quelle tâche, quoi) : un fichier où
+l'on n'ajoute que, que ses agents ne peuvent pas écrire (comme les comptes, il est dans la cage). Tu peux lui
+reprendre un genre : « arrête d'envoyer sans me demander » → `corriger_autonomie` ; ce genre repasse en « il prépare,
+c'est toi qui valides » pour tous ses agents, `JERVIS_CONFIANCE_REPRISE_H` heures (24 par défaut, `0` : jusqu'à ce que
+tu le lui rendes). `redonner_confiance` te le demande à toi, jamais à un agent. Un plafond par genre et par jour
+(`JERVIS_CONFIANCE_PLAFOND_JOUR`, 100) arrête un emballement, surtout avec vingt agents. « Qu'est-ce que tu fais sans
+moi ? » : `autonomie` ; le briefing du matin te dit ce qu'il a fait seul depuis la veille.
+
+### Son catalogue d'alternatives gratuites
 
 Tu ne peux rien payer : avant de chercher sur le web, il regarde son petit catalogue local
 (`chercher_alternative_gratuite`, dans `jervis/gratuit.py`) : une quarantaine de services payants courants et leur
@@ -2216,6 +2247,12 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_BOUCLE_TOURS` | 80 | tours au plus pour une passe |
 | `JERVIS_BOUCLE_COMPTES` | non | `oui` prête tes sessions (copie de ton profil Chrome) aux passes |
 | `JERVIS_BOUCLE_LIBRE` | non | `oui` = ses boucles et l'autopilote vont jusqu'au bout (envoyer, publier, s'inscrire, pousser du code) ; jamais l'argent, éteindre le Mac, effacer, tes secrets ni ce qui attend ton accord |
+| `JERVIS_LOT_PARALLELE` | 4 | agents de lot en même temps (`0` coupe les lots ; 20 pour vingt comptes d'un coup) ; `JERVIS_TACHES_MAX` suit (au moins un de plus) |
+| `JERVIS_LOT_ITEMS_MAX` | 40 | éléments au plus par lot |
+| `JERVIS_LOT_JOUR_MAX` | 60 | agents de lot lancés par jour au plus (chacun use ton forfait) |
+| `JERVIS_LOT_MEMOIRE_GO` | 2 | plus aucun lancement sous ce seuil de mémoire libre, en Go |
+| `JERVIS_CONFIANCE_PLAFOND_JOUR` | 100 | actions seules par genre et par jour au plus, avant qu'il prépare |
+| `JERVIS_CONFIANCE_REPRISE_H` | 24 | heures pendant lesquelles un genre que tu lui as repris reste avec toi (`0` : jusqu'à ce que tu le lui rendes) |
 | `JERVIS_BOUCLE_VERIFIER` | oui | une passe de vérification à part confirme un FINI avant de rayer le chantier |
 | `JERVIS_AUTOPILOTE` | oui | `non` : tes chantiers n'avancent plus seuls quand tu n'es pas là |
 | `JERVIS_AUTOPILOTE_PASSES_JOUR` | 2 | passes d'autopilote par jour au plus pour un chantier |

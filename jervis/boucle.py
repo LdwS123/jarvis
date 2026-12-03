@@ -35,7 +35,7 @@ from typing import Any, Awaitable, Callable
 from claude_agent_sdk import tool
 from claude_agent_sdk.types import PermissionResultDeny
 
-from . import config, objectifs, permissions
+from . import config, confiance, objectifs, permissions
 from .lecons import _SUSPECT, _cle
 
 FICHIER: Path = config.ESPACE / "boucles.json"
@@ -496,11 +496,13 @@ def pour_briefing() -> str:
 
 # --- Le gardien d'une passe : personne n'est là pour dire oui ------------------------------------------------------
 
-def gardien() -> Callable[..., Awaitable[Any]]:
+def gardien(qui: str = "") -> Callable[..., Awaitable[Any]]:
     """Le `can_use_tool` d'une passe : ce que le mode « essentielles » demanderait (envoyer, partager, publier, payer,
     effacer…) est refusé d'office ; le reste passe par le gardien habituel, dont les questions reçoivent non.
     JERVIS_BOUCLE_LIBRE=oui : elle envoie, publie, s'inscrit et pousse du code (_permis_en_boucle_libre), mais le
-    reste de ce que le mode « confiance » demanderait est refusé, comme l'argent et éteindre le Mac."""
+    reste de ce que le mode « confiance » demanderait est refusé, comme l'argent et éteindre le Mac.
+    Chaque action qui va plus loin que préparer est comptée par genre et notée dans le journal d'audit (confiance.py,
+    `qui` : la tâche qui la fait) ; un genre que tu lui as repris, ou dont le plafond du jour est atteint, est refusé."""
     async def non(_question: str) -> bool:
         return False
     habituel = permissions.Gardien(non)
@@ -512,9 +514,20 @@ def gardien() -> Callable[..., Awaitable[Any]]:
             return PermissionResultDeny(message=refus)
         if libre and not _permis_en_boucle_libre(outil, entree):
             return PermissionResultDeny(message=refus)
+        # Au-delà de préparer (ce que le mode « essentielles » demanderait) : compté, noté, et retenu si tu l'as repris.
+        va_plus_loin = libre and permissions.politique(outil, entree, mode="essentielles") is not permissions.Decision.OUI
+        genre = confiance.genre(outil, entree)
+        if va_plus_loin and (motif := confiance.autoriser(genre)) is not None:
+            return PermissionResultDeny(message=motif)
         resultat = await habituel(outil, entree, ctx)
         if isinstance(resultat, PermissionResultDeny) and resultat.message.startswith("L'utilisateur a refusé"):
             return PermissionResultDeny(message=refus)
+        if va_plus_loin and not isinstance(resultat, PermissionResultDeny):
+            try:
+                resume = permissions.decrire(outil, entree)
+            except Exception:
+                resume = permissions.nom_action(outil)
+            confiance.noter(genre, outil, resume, qui)
         return resultat
     return garde
 
@@ -530,6 +543,11 @@ _GIT_PUSH = re.compile(r"[ \t]*(?:cd[ \t]+[\w./~][\w./~-]*[ \t]*&&[ \t]*)?git[ \
                        r"(?:[ \t]+[A-Za-z_][\w.-]*(?:[ \t]+[A-Za-z_][\w./-]*)?)?[ \t]*")
 
 
+# Ce qu'une passe ne fait jamais seule, même en mode libre : se rendre la main que tu lui as reprise, ou lancer d'autres
+# agents (un lot qui lance un lot, c'est vingt agents qui en lancent vingt). C'est à toi de le dire.
+_JAMAIS_EN_BOUCLE = {"redonner_confiance", "lancer_lot", "lancer_concours"}
+
+
 def _permis_en_boucle_libre(outil: str, entree: dict[str, Any]) -> bool:
     """Une passe libre : ce que le mode « confiance » laisse passer, plus ces maillons de la chaîne. Jamais l'argent
     (même avec JERVIS_PAIEMENTS=oui, bouton « Payer » compris), éteindre, redémarrer ou fermer la session (même avec
@@ -537,6 +555,8 @@ def _permis_en_boucle_libre(outil: str, entree: dict[str, Any]) -> bool:
     dans son Chrome connecté, l'envoi d'un fichier de son Mac ou le terminal lourd : il faudrait quelqu'un pour dire
     oui, et une page lue par la passe pourrait les lui avoir dictés."""
     action = permissions.nom_action(outil)
+    if action in _JAMAIS_EN_BOUCLE:
+        return False
     if permissions._paie(outil, entree) or permissions.motif_paiement(outil, entree):
         return False
     if action == "alimentation" and entree.get("action") in permissions.ALIMENTATION_DEMANDEE:

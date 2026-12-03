@@ -110,7 +110,21 @@ DEBUT_TOT_CARACTERES = int(_env("DEBUT_TOT_CARACTERES", "35"))
 # ce temps, et te prévient quand c'est fini. Mêmes outils, mêmes confirmations.
 MODELE_EXPERT = _env("MODELE_EXPERT", "opus")
 EFFORT_EXPERT = _env("EFFORT_EXPERT", "high")
-TACHES_MAX = int(_env("TACHES_MAX", "5"))   # agents de fond en même temps
+# Un lot (lot.py : « inscris-moi sur ces vingt sites », « essaie trois approches et garde la meilleure ») lance un
+# agent par élément, LOT_PARALLELE à la fois (chacun a son navigateur, son profil, sa tâche) : LOT_ITEMS_MAX éléments au
+# plus par lot, LOT_JOUR_MAX agents de lot lancés par jour (chacun est une vraie session Claude : c'est ton forfait
+# qui s'use), et aucun nouvel agent quand il reste moins de LOT_MEMOIRE_GO Go de mémoire libre (un Chrome par agent).
+LOT_PARALLELE = int(_env("LOT_PARALLELE", "4"))
+LOT_ITEMS_MAX = int(_env("LOT_ITEMS_MAX", "40"))
+LOT_JOUR_MAX = int(_env("LOT_JOUR_MAX", "60"))
+LOT_MEMOIRE_GO = float(_env("LOT_MEMOIRE_GO", "2"))
+# Sa confiance (confiance.py) : ce que ses passes libres font sans toi est compté par genre (publier, envoyer,
+# s'inscrire, formulaire, code) et noté dans espace/audit.jsonl. CONFIANCE_PLAFOND_JOUR actions au plus par genre et
+# par jour ; « tu n'aurais pas dû » (corriger_autonomie) lui retire ce genre-là CONFIANCE_REPRISE_H heures (0 : jusqu'à
+# ce que tu le lui rendes).
+CONFIANCE_PLAFOND_JOUR = int(_env("CONFIANCE_PLAFOND_JOUR", "100"))
+CONFIANCE_REPRISE_H = float(_env("CONFIANCE_REPRISE_H", "24"))
+TACHES_MAX = max(int(_env("TACHES_MAX", "5")), LOT_PARALLELE + 1)   # agents de fond en même temps (un reste libre pour toi)
 # Quand un agent a fini (ou une annonce tombe), il ne te coupe jamais : il attend un blanc, personne ne parle depuis
 # ANNONCE_CALME_S. Si on parle sans arrêt à côté (télé, appel), il le dit quand même au bout d'ANNONCE_ATTENTE_MAX_S.
 # En pleine conversation, il le dit entre deux de tes phrases, sans quitter la conversation.

@@ -26,7 +26,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               TextBlock, ToolUseBlock, tool)
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-from . import apis, attente, boucle, coffre, compteur, config, extras, infos, infos2, outils, permissions, processus, savoir_faire
+from . import apis, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, lot, outils, permissions, processus, savoir_faire
 from .brain import (EXPERT, OUTILS_INTEGRES, _maintenant, avec_extras, carnet, documents, env_outils, navigateur_fond,
                     preparer_connecteurs)
 from .permissions import Gardien, est_lecture, noter_outil
@@ -307,7 +307,7 @@ class Taches:
             # une leçon ou une recette (ils peuvent relire les recettes, chercher_savoir_faire).
             disallowed_tools=[*outils.OUTILS_MAC_COUPES, *outils.OUTILS_ECRAN_COUPES,
                               *(f"mcp__{outils.NOM_SERVEUR}__{n}" for n in (*ECRIT_PAR_STEVE, *COLLE_PAR_STEVE))],
-            can_use_tool=boucle.gardien() if tache.boucle else Gardien(confirmer),
+            can_use_tool=boucle.gardien(tache.titre) if tache.boucle else Gardien(confirmer),
             max_turns=config.BOUCLE_TOURS if tache.boucle else None,
             hooks=crochets,
         )
@@ -518,6 +518,9 @@ class Programmateur:
         # Ses boucles et son autopilote (boucle.py) : des passes de fond, quand c'est leur heure.
         self.boucles = boucle.Boucles(taches, lambda texte: standard.poster(Evenement("fini", texte)), present,
                                       journal) if taches is not None else None
+        # Ses lots et ses concours (lot.py) : jusqu'à LOT_PARALLELE agents en même temps sur une liste d'éléments.
+        self.lots = lot.Lots(taches, lambda texte: standard.poster(Evenement("fini", texte)),
+                             journal) if taches is not None else None
         # Le bilan du soir quand tu n'es pas devant le Mac : (consigne) → il l'a envoyé sur ton iPhone ? Branché par
         # __main__ quand iMessage ou WhatsApp est là ; sans lui, il attend que tu reviennes devant le Mac.
         self.au_loin: Callable[[str], Awaitable[bool]] | None = None
@@ -573,6 +576,8 @@ class Programmateur:
                 await self._initiative()
                 if self.boucles is not None:
                     await self.boucles.tourner()
+                if self.lots is not None:
+                    await self.lots.tourner()
                 await self._processus()
             except Exception as e:  # un fichier abîmé ne doit pas tuer Steve
                 self._journal(f"   ⏰ Programmateur : {e!r}")
@@ -621,7 +626,7 @@ class Programmateur:
             return
         ETAT_BRIEFING.parent.mkdir(parents=True, exist_ok=True)
         ETAT_BRIEFING.write_text(aujourd_hui)
-        self._standard.poster(Evenement("faire", f"(programmé) Briefing du matin.\n{lire_briefing()}{boucle.pour_briefing()}"))
+        self._standard.poster(Evenement("faire", f"(programmé) Briefing du matin.\n{lire_briefing()}{boucle.pour_briefing()}{confiance.pour_briefing()}"))
 
     def bilan_soir_du(self, maintenant: datetime) -> datetime | None:
         """L'heure du bilan de ce soir si c'est le moment (entre l'heure et BILAN_SOIR_RETARD_MIN après, même passé
@@ -947,5 +952,6 @@ def outils_fond(taches: Taches, programmateur: Programmateur) -> list:
     async def annuler_programme(args: dict[str, Any]) -> dict[str, Any]:
         return _t(programmateur.annuler(int(args["numero"])))
 
-    return [*boucle.outils_boucle(programmateur.boucles), lancer_tache_de_fond, taches_en_cours, annuler_tache, programmer_annonce, lister_programmes,
+    return [*boucle.outils_boucle(programmateur.boucles), *lot.outils_lot(programmateur.lots),
+            *confiance.outils_confiance(), lancer_tache_de_fond, taches_en_cours, annuler_tache, programmer_annonce, lister_programmes,
             annuler_programme]
