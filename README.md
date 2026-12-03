@@ -370,6 +370,13 @@ Mesuré sur des chuchotements de synthèse : de -52 à -58 dB (à quelques mètr
 rien ; il transcrit maintenant la phrase entière. Avec `JERVIS_DIAGNOSTIC_VOIX=oui`, les lignes de `jervis.log`
 disent « parole chuchotée ». `JERVIS_CHUCHOTEMENT=non` revient à l'écoute d'avant.
 
+**Une phrase chuchotée est écoutée deux fois** : Parakeet, puis Whisper (large-v3-turbo, sur le Mac). Mesuré sur des
+chuchotements bruités, aucun des deux ne comprend mieux que l'autre, mais ils ne se trompent pas sur les mêmes mots
+(« what's on my talent or » pour l'un, « what's on my calendar » pour l'autre ; « at Annade » contre « at 8 »).
+Quand leurs mots diffèrent, Claude reçoit ta phrase et la seconde version (« … était peut-être … ») et garde celle
+qui a un sens ; quand ils sont d'accord, rien ne change. Ça coûte ~0,4 s, seulement pour les phrases chuchotées ;
+`JERVIS_DOUBLE_ECOUTE=non` pour t'en passer.
+
 **Apprendre ta voix** (facultatif) : lance une fois
 
     .venv/bin/python -m jervis --apprendre-ma-voix
@@ -2083,6 +2090,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_BRUIT_MAX_DB` | -45 | le bruit de fond n'est jamais monté au-dessus : baisse-le (-50) si un ventilateur le réveille |
 | `JERVIS_NIVEAU_VOIX_DB` | -26 | une voix n'est jamais montée plus fort que ça (une voix normale passe donc telle quelle) |
 | `JERVIS_SEUIL_VAD_BRUT` | 0.6 | le second détecteur (son non débruité, chuchotements) : baisse-le (0.5) s'il rate tes chuchotements, monte-le (0.75) s'il réagit au bruit |
+| `JERVIS_DOUBLE_ECOUTE` | oui | une phrase chuchotée est aussi écoutée par Whisper ; s'il comprend autre chose, Claude reçoit les deux versions (~0,4 s de plus) |
 | `JERVIS_SEUIL_CHUCHOTE` | 0.15 | sous cette part de voix « qui vibre », la phrase est chuchotée |
 | `JERVIS_SEUIL_VOIX_CHUCHOTE` | 0.3 | le seuil de ta voix pour une phrase chuchotée (si ta voix est apprise) : baisse-le (0.2) s'il ignore tes chuchotements, monte-le (0.4) s'il écoute ceux de la télé |
 | `JERVIS_VOLUME_CHUCHOTE` | 0.35 | son volume quand tu viens de lui chuchoter (1 = il répond normalement) |

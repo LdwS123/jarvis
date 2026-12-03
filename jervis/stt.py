@@ -281,6 +281,38 @@ def _transcrire(audio_int16: np.ndarray, nom: bool) -> str:
     return _transcrire_whisper(audio_int16, nom, langue)
 
 
+def _mots(texte: str) -> list[str]:
+    return re.findall(r"\w+", texte.casefold())
+
+
+def autre_ecoute(audio_int16: np.ndarray, texte: str) -> str | None:
+    """Une phrase chuchotée, réécoutée par l'autre moteur (Whisper, quand Parakeet a écrit `texte`).
+    Mesuré sur des chuchotements bruités : aucun des deux ne gagne, mais ils ne se trompent pas sur les mêmes mots
+    (« ouvre Memele » contre « ouvre mes mails », « at Annade » contre « at 8 »). Sa version n'est donc rendue que
+    si elle dit autre chose : Claude, qui reçoit les deux, garde celle qui a un sens. None sinon (mêmes mots,
+    Whisper absent ou en panne, une de ses phrases inventées, JERVIS_DOUBLE_ECOUTE=non)."""
+    if (not config.DOUBLE_ECOUTE or _moteur != "parakeet" or not _mots(texte) or not _whisper_en_cache()
+            or len(audio_int16) < config.SAMPLE_RATE // 4):
+        return None
+    langue = (langues.derniere if langues.plusieurs() else None) or config.LANGUE
+    try:
+        autre = (_sur_le_fil_mlx(_transcrire_whisper, audio_int16, True, langue) or "").strip()
+    except Exception:
+        return None
+    if not _mots(autre) or _mots(autre) == _mots(texte) or HALLUCINATIONS.search(autre):
+        return None
+    return autre
+
+
+def avec_autres_ecoutes(texte: str, ecoutes: list[tuple[str, str]]) -> str:
+    """La demande pour Claude, avec ce que la seconde écoute a compris de tes phrases chuchotées
+    (seulement celles qui sont dans la demande : pas un « oui » chuchoté plus tôt)."""
+    notes = [f"« {entendu} » était peut-être « {autre} »" for entendu, autre in ecoutes if entendu and entendu in texte]
+    if not notes:
+        return texte
+    return f"{texte}\n(Il a chuchoté, j'ai pu mal entendre : {' ; '.join(notes)}. Garde le sens le plus plausible.)"
+
+
 def nom_moteur() -> str:
     return "Parakeet" if _moteur == "parakeet" else "Whisper"
 

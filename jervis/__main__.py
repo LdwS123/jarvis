@@ -539,6 +539,9 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         if not texte or HALLUCINATIONS.search(texte) or BRUITS.match(texte) or hors_alphabet(texte):
             return "", phrase.reveil  # (hors_alphabet : une vidéo en russe, en arabe…)
         chuchote(getattr(phrase, "chuchotee", False))
+        if getattr(phrase, "chuchotee", False) and (autre := await asyncio.to_thread(stt.autre_ecoute, phrase.audio, texte)):
+            print(f"   \033[2m(chuchoté : ou peut-être « {autre} »)\033[0m", flush=True)
+            chrono.setdefault("autres_ecoutes", []).append((texte, autre))  # Claude choisira (demander)
         if not en_anglais(texte) and not appel["en_cours"]:
             # Une vraie phrase de toi : il affine ta voix. Avec son nom dedans, c'est sûr que c'est toi.
             # (Pas pendant un appel : « Steve » dit par un participant, dans les haut-parleurs, n'est pas toi.)
@@ -784,6 +787,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         guet["ajout"] = []
         guet.update(vrai=False, retiens=0.0, fusion=fusion, garder=fusion)
         depart = guet["depart"] = time.monotonic()
+        texte = stt.avec_autres_ecoutes(texte, chrono.pop("autres_ecoutes", []))  # tes phrases chuchotées
         mesure = dict(chrono)  # un oui/non entendu pendant la réponse ne doit pas fausser la mesure
         chrono["texte_pret"] = None
         tts.premier_son = None

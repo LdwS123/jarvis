@@ -1,4 +1,5 @@
-"""Quand tu lui chuchotes (jervis/voix.py : Gain, part_voisee, chuchotee ; leur branchement dans audio.py et stt.py),
+"""Quand tu lui chuchotes (jervis/voix.py : Gain, part_voisee, chuchotee ; leur branchement dans audio.py et stt.py,
+et la seconde écoute de stt.autre_ecoute),
 sans micro, sans modèle : les détecteurs sont remplacés par des faux. Ni Internet, ni carte graphique, ni son.
 
     cd ~/Jervis && PYTHONPATH=. .venv/bin/python tests/test_chuchotement.py
@@ -240,6 +241,48 @@ verifier("du silence reste du silence", float(np.abs(stt._flottant(np.zeros(SR, 
 config.CHUCHOTEMENT = False
 verifier("JERVIS_CHUCHOTEMENT=non : rien n'est remonté",
          np.array_equal(stt._flottant(tres_bas), tres_bas.astype(np.float32) / 32768), True)
+
+# --- La seconde écoute d'une phrase chuchotée (stt.autre_ecoute, stt.avec_autres_ecoutes) --------------
+
+_vrais_stt = stt._transcrire_whisper, stt._whisper_en_cache, stt._moteur, config.DOUBLE_ECOUTE
+entendus: list = []
+stt._whisper_en_cache, stt._moteur, config.DOUBLE_ECOUTE = (lambda: True), "parakeet", True
+une_seconde = np.zeros(SR, np.int16)
+
+
+def whisper_dit(texte):
+    stt._transcrire_whisper = lambda audio, indice, langue=None: entendus.append((indice, langue)) or texte
+
+
+whisper_dit("Steve, ouvre mes mails et lis-moi le dernier.")
+verifier("Whisper comprend autre chose : sa version", stt.autre_ecoute(une_seconde, "Steve, ouvre Memele et lis-moi le dernier."),
+         "Steve, ouvre mes mails et lis-moi le dernier.")
+verifier("… en lui soufflant son nom, dans ta langue", entendus[-1], (True, config.LANGUE))
+whisper_dit("steve ouvre mes mails !")
+verifier("les mêmes mots (ponctuation, majuscules) : rien de plus", stt.autre_ecoute(une_seconde, "Steve, ouvre mes mails."), None)
+whisper_dit("Sous-titrage ST' 501")
+verifier("une de ses phrases inventées : rien", stt.autre_ecoute(une_seconde, "Mets un rappel."), None)
+whisper_dit("")
+verifier("Whisper n'entend rien : rien", stt.autre_ecoute(une_seconde, "Mets un rappel."), None)
+stt._transcrire_whisper = lambda *a, **k: 1 / 0
+verifier("Whisper en panne : rien (et pas d'erreur)", stt.autre_ecoute(une_seconde, "Mets un rappel."), None)
+whisper_dit("Mets un rappel demain.")
+verifier("un son trop court : pas de seconde écoute", stt.autre_ecoute(np.zeros(SR // 10, np.int16), "Mais un rappel."), None)
+stt._whisper_en_cache = lambda: False
+verifier("Whisper pas encore téléchargé : rien", stt.autre_ecoute(une_seconde, "Mais un rappel."), None)
+stt._whisper_en_cache, stt._moteur = (lambda: True), "whisper"
+verifier("Whisper écrit déjà tout (JERVIS_STT=whisper) : rien", stt.autre_ecoute(une_seconde, "Mais un rappel."), None)
+stt._moteur, config.DOUBLE_ECOUTE = "parakeet", False
+verifier("JERVIS_DOUBLE_ECOUTE=non : rien", stt.autre_ecoute(une_seconde, "Mais un rappel."), None)
+stt._transcrire_whisper, stt._whisper_en_cache, stt._moteur, config.DOUBLE_ECOUTE = _vrais_stt
+
+demande = stt.avec_autres_ecoutes("Mais un rappel demain à 8h.", [("Oui.", "Non."), ("Mais un rappel demain à 8h.",
+                                                                                     "Mets un rappel demain à 8h.")])
+verifier("Claude reçoit les deux versions", "« Mais un rappel demain à 8h. » était peut-être « Mets un rappel demain à 8h. »"
+         in demande, True)
+verifier("… pas celle d'un « oui » chuchoté plus tôt", "Non." in demande, False)
+verifier("… et ta demande reste en tête", demande.startswith("Mais un rappel demain à 8h.\n"), True)
+verifier("rien de chuchoté : la demande telle quelle", stt.avec_autres_ecoutes("Mets un rappel.", []), "Mets un rappel.")
 
 print(f"\n{'✅' if not echecs else '❌'} chuchotement : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

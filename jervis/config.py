@@ -651,6 +651,9 @@ SEUIL_VAD_BRUT = float(_env("SEUIL_VAD_BRUT", "0.6"))  # le détecteur sur le so
 SEUIL_CHUCHOTE = float(_env("SEUIL_CHUCHOTE", "0.15"))
 SEUIL_VOIX_CHUCHOTE = float(_env("SEUIL_VOIX_CHUCHOTE", "0.3"))  # ressemblance qu'il faut à une phrase chuchotée
 VOLUME_CHUCHOTE = float(_env("VOLUME_CHUCHOTE", "0.35"))  # sa voix quand tu viens de chuchoter (1 = comme d'habitude)
+# Une phrase chuchotée est écoutée deux fois : Parakeet, puis Whisper (~0,4 s de plus, rien que pour elles). S'ils ne
+# comprennent pas les mêmes mots, Claude reçoit les deux et garde celle qui a un sens. JERVIS_DOUBLE_ECOUTE=non pour t'en passer.
+DOUBLE_ECOUTE = _env("DOUBLE_ECOUTE", "oui").lower() not in {"non", "off", "0"}
 # Taille max d'un message de Claude Code : une capture d'écran (outil « see ») dépasse le 1 Mo par défaut.
 TAMPON_MAX = 64 * 1024 * 1024
 
