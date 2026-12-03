@@ -1830,7 +1830,10 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
   boutons **Oui** / **Non** au lieu de passer par le micro ; sans clic au bout de 5 minutes, c'est non. Si tu lui
   parles pendant qu'il répond à un message écrit, il te dit « je finis ce que tu m'as écrit » et enchaîne : ta voix
   ne coupe pas une demande écrite. Ce que vous vous écrivez entre dans la même conversation, la même mémoire et le
-  même carnet que ce que vous vous dites.
+  même carnet que ce que vous vous dites. **↑** dans la case vide reprend tes derniers messages envoyés (**↓** pour
+  revenir), à corriger avant de renvoyer. Une capture d'écran copiée (**⌘V** dans la case) ou un fichier glissé
+  n'importe où sur la page part en pièce jointe, comme avec le trombone (six au plus) : la zone d'envoi s'entoure
+  de pointillés quand tu survoles la page avec un fichier.
 - **STOP** (au centre de l'anneau, sous l'heure) : il se tait et lâche ce qu'il fait, à voix haute comme par
   écrit, exactement comme un « stop » tapé, sans bulle dans le chat (le fil dit juste « Arrêté. »). Discret quand
   il ne fait rien, il s'allume en rouge et respire dès qu'il parle, réfléchit ou écrit une réponse. Quand des agents

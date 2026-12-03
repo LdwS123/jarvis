@@ -377,6 +377,7 @@ body.occupe .salon-etat i { animation: souffle 1.2s ease-in-out infinite; }
 }
 .ecrire textarea::placeholder { color: var(--brume); }
 .ecrire textarea:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(243, 240, 232, .1); }
+.ecrire.depot { outline: 2px dashed var(--cyan); outline-offset: 4px; }   /* un fichier glissé au-dessus de la page */
 .ecrire button[type="submit"] { border-color: rgba(243, 240, 232, .45); color: var(--cyan); }
 /* Le petit carré rouge à côté d'Envoyer : seulement quand il y a quelque chose à arrêter. */
 .ecrire .stop-chat { display: none; border-color: rgba(229, 72, 77, .5); color: var(--alerte); padding: 6px 10px; }
@@ -2335,6 +2336,58 @@ saisie.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); envoyer(); }
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && minuteurChat === null) suivreChat(); });
+
+// --- Coller une capture (⌘V), glisser un fichier n'importe où sur la page, ↑ pour reprendre un message envoyé --------
+// <coller>
+const envoyes = (() => { try { return JSON.parse(sessionStorage.getItem("steve-envoyes") || "[]"); } catch { return []; } })();
+let rappel = envoyes.length;   // où en sont les flèches dans tes messages envoyés (envoyes.length : la case vide)
+function retenirEnvoi() {   // juste après envoyer() : la case grisée veut dire que le message part
+  const t = saisie.value.trim();
+  if (!t || !saisie.disabled) return;
+  if (envoyes[envoyes.length - 1] !== t) envoyes.push(t);
+  envoyes.splice(0, Math.max(0, envoyes.length - 30));
+  rappel = envoyes.length;
+  try { sessionStorage.setItem("steve-envoyes", JSON.stringify(envoyes)); } catch { }
+}
+$("ecrire").addEventListener("submit", retenirEnvoi);
+saisie.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) return retenirEnvoi();
+  if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.isComposing || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  if (saisie.value && saisie.value !== envoyes[rappel]) return;   // tu écris : les flèches bougent le curseur
+  const n = rappel + (e.key === "ArrowUp" ? -1 : 1);
+  if (n < 0 || n > envoyes.length) return;
+  e.preventDefault();
+  rappel = n;
+  saisie.value = envoyes[n] ?? "";
+  ajuster();
+  saisie.setSelectionRange(saisie.value.length, saisie.value.length);
+});
+saisie.addEventListener("input", () => { if (saisie.value !== envoyes[rappel]) rappel = envoyes.length; });
+function joindreFichiers(liste) {   // comme le trombone : six pièces au plus
+  const tous = [...liste], pris = tous.slice(0, Math.max(0, 6 - pieces.length));
+  for (const f of pris) deposer(f);
+  if (pris.length < tous.length) { avisChat = "Six pièces jointes au plus par message."; peindreEtatChat(); }
+  return pris.length;
+}
+saisie.addEventListener("paste", e => {   // une capture d'écran copiée : elle part en pièce jointe (du texte se colle comme avant)
+  const fichiers = [...(e.clipboardData?.files || [])];
+  if (!fichiers.length) return;
+  e.preventDefault();
+  joindreFichiers(fichiers);
+});
+let survols = 0;
+const avecFichiers = e => [...(e.dataTransfer?.types || [])].includes("Files");
+window.addEventListener("dragenter", e => { if (avecFichiers(e)) { survols++; $("ecrire").classList.add("depot"); } });
+window.addEventListener("dragleave", e => { if (avecFichiers(e) && --survols <= 0) { survols = 0; $("ecrire").classList.remove("depot"); } });
+window.addEventListener("dragover", e => { if (avecFichiers(e)) e.preventDefault(); });   // sinon le navigateur ouvrirait le fichier
+window.addEventListener("drop", e => {
+  if (!avecFichiers(e)) return;
+  e.preventDefault();
+  survols = 0;
+  $("ecrire").classList.remove("depot");
+  if (joindreFichiers(e.dataTransfer.files)) saisie.focus();
+});
+// </coller>
 
 // --- « Ton Mac » : rester éveillé, verrouiller, l'écran, le son, la musique (eveil.py), ici comme sur ton téléphone
 function heureDe(secondes) { return new Date(secondes * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }

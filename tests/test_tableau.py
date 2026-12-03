@@ -378,6 +378,57 @@ if shutil.which("node"):
     sortie = subprocess.run([shutil.which("node"), "-e", script], capture_output=True, text=True, timeout=20)
     verifier("jeton périmé : un 403 recharge la page une fois (jamais en boucle) et garde le brouillon",
              json.loads(sortie.stdout or "null"), [[False, True, False], 1, "mon brouillon"])
+# Le chat : ↑ reprend un message envoyé, ⌘V d'une capture et un fichier glissé partent en pièce jointe (six au plus).
+if shutil.which("node"):
+    coller = html.split("// <coller>", 1)[1].split("// </coller>", 1)[0]
+    script = """
+const magasin = {}, sessionStorage = { getItem: k => magasin[k] ?? null, setItem: (k, v) => { magasin[k] = v; } };
+const window = new EventTarget(), form = Object.assign(new EventTarget(), { classList: new Set() });
+form.classList.remove = form.classList.delete;
+const saisie = Object.assign(new EventTarget(), { value: "", disabled: false, focus() {}, setSelectionRange() {} });
+const $ = id => ({ ecrire: form })[id];
+const pieces = [], deposes = [];
+let avisChat = "";
+const deposer = f => { deposes.push(f.name); pieces.push(f); }, peindreEtatChat = () => {}, ajuster = () => {};
+const evt = (type, props) => Object.assign(new Event(type, { cancelable: true }), props);
+const touche = (key, plus) => { const e = evt("keydown", { key, isComposing: false, shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, ...plus }); saisie.dispatchEvent(e); return e.defaultPrevented; };
+""" + coller + """
+const envoi = texte => { saisie.value = texte; saisie.disabled = true; touche("Enter"); saisie.value = ""; saisie.disabled = false; };
+envoi("Lis mes mails"); envoi("Météo demain"); envoi("Météo demain");
+saisie.value = "pas parti"; touche("Enter"); saisie.value = "";
+const r = {};
+r.haut1 = [touche("ArrowUp"), saisie.value];
+r.haut2 = [touche("ArrowUp"), saisie.value];
+r.haut3 = [touche("ArrowUp"), saisie.value];
+r.bas = [touche("ArrowDown"), saisie.value, touche("ArrowDown"), saisie.value];
+saisie.value = "j'écris"; saisie.dispatchEvent(evt("input"));
+r.ecrit = [touche("ArrowUp"), saisie.value];
+saisie.value = ""; r.shift = touche("ArrowUp", { shiftKey: true });
+r.garde = JSON.parse(magasin["steve-envoyes"]);
+const texte = evt("paste", { clipboardData: { files: [] } }); saisie.dispatchEvent(texte);
+const capture = evt("paste", { clipboardData: { files: [{ name: "image.png" }] } }); saisie.dispatchEvent(capture);
+r.colle = [texte.defaultPrevented, capture.defaultPrevented, [...deposes]];
+const glisse = (type, files) => { const e = evt(type, { dataTransfer: { types: files ? ["Files"] : ["text/plain"], files: files || [] } }); window.dispatchEvent(e); return e.defaultPrevented; };
+glisse("dragenter", []); r.survol = form.classList.has("depot");
+const lache = glisse("drop", Array.from({ length: 7 }, (_, i) => ({ name: "f" + i })));
+r.depose = [lache, form.classList.has("depot"), deposes.length, avisChat, glisse("drop", null)];
+console.log(JSON.stringify(r));
+"""
+    sortie = subprocess.run([shutil.which("node"), "-e", script], capture_output=True, text=True, timeout=20)
+    ch = json.loads(sortie.stdout or "{}") or print(sortie.stderr[-800:]) or {}
+    verifier("chat : ↑ reprend le dernier message envoyé, puis celui d'avant", (ch.get("haut1"), ch.get("haut2")),
+             ([True, "Météo demain"], [True, "Lis mes mails"]))
+    verifier("chat : ↑ s'arrête au plus ancien, ↓ revient jusqu'à la case vide", (ch.get("haut3"), ch.get("bas")),
+             ([False, "Lis mes mails"], [True, "Météo demain", True, ""]))
+    verifier("chat : quand tu écris, ↑ bouge le curseur (rien n'est remplacé) ; ⇧↑ sélectionne",
+             (ch.get("ecrit"), ch.get("shift")), ([False, "j'écris"], False))
+    verifier("chat : un message pas parti n'est pas retenu, ni deux fois le même", ch.get("garde"),
+             ["Lis mes mails", "Météo demain"])
+    verifier("chat : ⌘V d'une capture → pièce jointe ; du texte se colle comme avant", ch.get("colle"),
+             [False, True, ["image.png"]])
+    verifier("chat : un fichier glissé allume la zone d'envoi", ch.get("survol"), True)
+    verifier("chat : lâché n'importe où, il part en pièce jointe (six au plus, avec un mot), du texte glissé n'est pas pris",
+             ch.get("depose"), [True, False, 6, "Six pièces jointes au plus par message.", False])
 module = html.split("// <markdown>", 1)[1].split("\n", 1)[1].split("// </markdown>", 1)[0]
 node = shutil.which("node")
 if not node:
