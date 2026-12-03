@@ -517,17 +517,31 @@ def gardien(qui: str = "") -> Callable[..., Awaitable[Any]]:
         # Au-delà de préparer (ce que le mode « essentielles » demanderait) : compté, noté, et retenu si tu l'as repris.
         va_plus_loin = libre and permissions.politique(outil, entree, mode="essentielles") is not permissions.Decision.OUI
         genre = confiance.genre(outil, entree)
-        if va_plus_loin and (motif := confiance.autoriser(genre)) is not None:
+        # La place est prise d'un seul geste (contrôle du plafond + décompte) avant d'attendre le gardien : vingt agents en
+        # même temps ne passent pas tous sous le plafond. Rendue si l'action n'a finalement pas lieu.
+        # Une action sans genre à elle (un clic, un champ) vaut « formulaire » mais est refusée si envoyer, publier ou
+        # s'inscrire est repris : un clic sur « Envoyer » ne contourne pas ton « tu n'aurais pas dû envoyer ».
+        if va_plus_loin and (motif := confiance.reserver(genre, large=(genre == "formulaire"))) is not None:
             return PermissionResultDeny(message=motif)
-        resultat = await habituel(outil, entree, ctx)
-        if isinstance(resultat, PermissionResultDeny) and resultat.message.startswith("L'utilisateur a refusé"):
-            return PermissionResultDeny(message=refus)
-        if va_plus_loin and not isinstance(resultat, PermissionResultDeny):
+        if libre and not va_plus_loin and confiance.geste_de_page(outil) and (motif := confiance.reprise_en_cours()) is not None:
+            return PermissionResultDeny(message=motif)
+        try:
+            resultat = await habituel(outil, entree, ctx)
+        except BaseException:
+            if va_plus_loin:
+                confiance.rendre(genre)
+            raise
+        if isinstance(resultat, PermissionResultDeny):
+            if va_plus_loin:
+                confiance.rendre(genre)
+            if resultat.message.startswith("L'utilisateur a refusé"):
+                return PermissionResultDeny(message=refus)
+        elif va_plus_loin:
             try:
                 resume = permissions.decrire(outil, entree)
             except Exception:
                 resume = permissions.nom_action(outil)
-            confiance.noter(genre, outil, resume, qui)
+            confiance.journaliser(genre, outil, resume, qui)
         return resultat
     return garde
 

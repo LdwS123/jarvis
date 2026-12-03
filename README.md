@@ -1271,7 +1271,11 @@ l'on n'ajoute que, que ses agents ne peuvent pas écrire (comme les comptes, il 
 reprendre un genre : « arrête d'envoyer sans me demander » → `corriger_autonomie` ; ce genre repasse en « il prépare,
 c'est toi qui valides » pour tous ses agents, `JERVIS_CONFIANCE_REPRISE_H` heures (24 par défaut, `0` : jusqu'à ce que
 tu le lui rendes). `redonner_confiance` te le demande à toi, jamais à un agent. Un plafond par genre et par jour
-(`JERVIS_CONFIANCE_PLAFOND_JOUR`, 100) arrête un emballement, surtout avec vingt agents. « Qu'est-ce que tu fais sans
+(`JERVIS_CONFIANCE_PLAFOND_JOUR`, 100) arrête un emballement, surtout avec vingt agents : la place est prise d'un seul
+geste, vingt agents qui arrivent ensemble ne passent donc pas tous sous le plafond. Tant qu'un genre est repris, un clic
+ou un champ de page est refusé aussi à ses agents (un clic sur « Envoyer » enverrait). Les lots (`espace/lots.json`)
+sont dans la cage comme le journal, et ce qu'on en relit est revérifié avant de lancer un agent. Avant de te demander
+ton oui pour un lot, il te lit la consigne et chaque élément, pas seulement le titre. « Qu'est-ce que tu fais sans
 moi ? » : `autonomie` ; le briefing du matin te dit ce qu'il a fait seul depuis la veille.
 
 ### Son catalogue d'alternatives gratuites

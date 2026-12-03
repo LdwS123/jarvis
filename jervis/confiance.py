@@ -93,18 +93,88 @@ def _suspendu(s: dict[str, Any], maintenant: datetime) -> bool:
         return True
 
 
-def autoriser(g: str, maintenant: datetime | None = None) -> str | None:
-    """None : il peut le faire seul. Sinon, pourquoi pas (c'est la phrase du refus donnée à l'agent)."""
-    maintenant = maintenant or datetime.now()
-    with _VERROU:
-        s = _lire()[g]
-    if _suspendu(s, maintenant):
-        return (f"Tu lui as demandé de ne plus {GENRES[g]} sans toi : prépare-le (texte prêt, brouillon) et dis dans "
-                "ton compte rendu ce qui attend son accord. Ne cherche pas un autre moyen de le faire.")
+def _motif(etat: dict[str, Any], g: str, maintenant: datetime, large: bool) -> str | None:
+    """Pourquoi pas (la phrase du refus donnée à l'agent), ou None. `large` : une action sans genre à elle (un clic,
+    un champ de page) pourrait tout aussi bien envoyer, publier ou s'inscrire : elle est refusée si l'un de ceux-là
+    est repris, et pas seulement « formulaire »."""
+    for autre in ([x for x in GENRES if x != "code"] if large and g != "code" else [g]):
+        if _suspendu(etat[autre], maintenant):
+            return (f"Tu lui as demandé de ne plus {GENRES[autre]} sans toi : prépare-le (texte prêt, brouillon) et dis dans "
+                    "ton compte rendu ce qui attend son accord. Ne cherche pas un autre moyen de le faire.")
+    s = etat[g]
     if s["jour"] == f"{maintenant:%Y-%m-%d}" and s["aujourdhui"] >= config.CONFIANCE_PLAFOND_JOUR:
         return (f"Déjà {s['aujourdhui']} fois aujourd'hui pour « {GENRES[g]} » (le plafond du jour) : prépare la suite "
                 "et dis-le dans ton compte rendu, il reprendra demain.")
     return None
+
+
+# Les gestes sur une page ou un écran (cliquer, taper, remplir, valider) : le nom de l'outil ne dit pas ce qu'ils font,
+# un clic sur « Envoyer » envoie. Tant qu'un genre est repris, ils sont refusés en passe libre.
+_GESTES_DE_PAGE = re.compile(r"click|type|fill|form_input|press|key|submit|tap|drag|select_option|upload|choose",
+                             re.IGNORECASE)
+
+
+def geste_de_page(outil: str) -> bool:
+    return bool(_GESTES_DE_PAGE.search(outil.split("__")[-1]))
+
+
+def reprise_en_cours(maintenant: datetime | None = None) -> str | None:
+    """Un genre (autre que le code) est-il repris ? Alors un geste de page, qui pourrait l'accomplir, est refusé."""
+    maintenant = maintenant or datetime.now()
+    with _VERROU:
+        etat = _lire()
+    for g in GENRES:
+        if g != "code" and _suspendu(etat[g], maintenant):
+            return (f"Tu lui as demandé de ne plus {GENRES[g]} sans toi, et un clic ou un champ de page pourrait le faire : "
+                    "prépare ce qu'il y a à faire (texte prêt, brouillon) et dis dans ton compte rendu ce qui attend "
+                    "son accord. Ne cherche pas un autre moyen de le faire.")
+    return None
+
+
+def autoriser(g: str, maintenant: datetime | None = None, large: bool = False) -> str | None:
+    """None : il peut le faire seul. Sinon, pourquoi pas (c'est la phrase du refus donnée à l'agent)."""
+    maintenant = maintenant or datetime.now()
+    with _VERROU:
+        return _motif(_lire(), g, maintenant, large)
+
+
+def reserver(g: str, maintenant: datetime | None = None, large: bool = False) -> str | None:
+    """Contrôle et décompte d'un seul geste, sous le verrou : vingt agents qui arrivent ensemble ne passent pas tous
+    sous le plafond parce que personne n'a encore compté. None : la place est prise (à rendre si l'action n'a pas
+    lieu) ; sinon, pourquoi pas."""
+    maintenant = maintenant or datetime.now()
+    jour = f"{maintenant:%Y-%m-%d}"
+    with _VERROU:
+        etat = _lire()
+        if (motif := _motif(etat, g, maintenant, large)) is not None:
+            return motif
+        s = etat[g]
+        s["aujourdhui"] = (s["aujourdhui"] if s["jour"] == jour else 0) + 1
+        s["jour"] = jour
+        s["faites"] += 1
+        _garder(etat)
+    return None
+
+
+def rendre(g: str) -> None:
+    """L'action réservée n'a pas eu lieu (refusée plus loin, ou plantée) : la place est rendue."""
+    with _VERROU:
+        etat = _lire()
+        s = etat[g]
+        s["aujourdhui"] = max(0, s["aujourdhui"] - 1)
+        s["faites"] = max(0, s["faites"] - 1)
+        _garder(etat)
+
+
+def journaliser(g: str, outil: str, resume: str, qui: str = "", maintenant: datetime | None = None) -> None:
+    """Une ligne dans le journal pour une action faite sans toi (le compteur est déjà pris par `reserver`)."""
+    maintenant = maintenant or datetime.now()
+    with _VERROU:
+        ligne = {"quand": maintenant.isoformat(timespec="seconds"), "genre": g, "outil": outil.split("__")[-1][:60],
+                 "qui": " ".join(qui.split())[:80], "quoi": " ".join(resume.split())[:200]}
+        AUDIT.parent.mkdir(parents=True, exist_ok=True)
+        with AUDIT.open("a", encoding="utf-8") as f:   # ajouter, jamais réécrire
+            f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
 
 
 def noter(g: str, outil: str, resume: str, qui: str = "", maintenant: datetime | None = None) -> None:

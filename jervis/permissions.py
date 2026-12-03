@@ -876,9 +876,18 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
                 + (f" ({consigne})" if consigne else "") + ". Je peux ?")
     if action in {"lancer_lot", "lancer_concours"}:
         objectif = " ".join(str(entree.get("objectif") or "").split())
-        n = len(entree["elements"]) if isinstance(entree.get("elements"), list) else int(entree.get("essais") or 3)
-        return (f"Je lance un {'lot' if action == 'lancer_lot' else 'concours'} « {objectif} » : {n} agent(s) en même temps, un par "
-                f"{'élément' if action == 'lancer_lot' else 'essai'}, chacun avec ses règles de boucle. Je peux ?")
+        consigne = " ".join(str(entree.get("instruction") or "").split())
+        if action == "lancer_lot":
+            elements = [" ".join(str(x).split()) for x in entree.get("elements") or []] if isinstance(entree.get("elements"), list) else []
+            liste = " ; ".join(f"« {x} »" for x in elements)
+            return (f"Je lance un lot « {objectif} » : {len(elements)} agent(s) en même temps, un par élément ({liste}), "
+                    f"chacun avec cette consigne : « {consigne} », et ses règles de boucle. Je peux ?")
+        try:
+            essais = int(entree.get("essais") or 3)
+        except (TypeError, ValueError):
+            essais = 3
+        return (f"Je lance un concours « {objectif} » : {essais} essai(s) en même temps, chacun avec cette consigne : "
+                f"« {consigne} », puis un juge. Je peux ?")
     if action == "redonner_confiance":
         return f"Je peux de nouveau « {str(entree.get('genre') or '').strip()} » tout seul, sans te demander. Je peux ?"
     if action == "noter_objectif":
@@ -1239,7 +1248,7 @@ A_MONTRER: dict[str, dict[str, int]] = {
     "noter_alternative": {"payant": 60, "gratuit": 200, "note": 200},
     "noter_objectif": {"objectif": 100, "ou_on_en_est": 300, "prochaine_etape": 200},
     "lancer_boucle": {"objectif": 100, "consigne": 600, "premiere_etape": 200},
-    "lancer_lot": {"objectif": 100, "instruction": 700},
+    "lancer_lot": {"objectif": 100, "instruction": 700, "elements": 1200},
     "lancer_concours": {"objectif": 100, "instruction": 700},
     "redonner_confiance": {"genre": 20},
     "noter_mon_compte": {"service": 100, "identifiant": 120, "usage": 40, "connexion": 20, "via": 120},
@@ -1262,6 +1271,10 @@ def tel_que_montre(action: str, entree: dict[str, Any]) -> tuple[dict[str, Any],
         if isinstance(net.get(champ), str):
             net[champ] = " ".join(net[champ].split())
             if len(net[champ]) > limite:
+                return net, champ
+        elif isinstance(net.get(champ), list):  # une liste (les éléments d'un lot) : chacun montré, la somme bornée
+            net[champ] = [" ".join(str(x).split()) for x in net[champ]]
+            if sum(len(x) + 3 for x in net[champ]) > limite:
                 return net, champ
     return net, ""
 
@@ -1503,7 +1516,9 @@ _STEVE_FICHIERS: tuple[str, ...] = ("autorisations.json", "autorisations.tmp",  
                                     "espace/sites_pour_codes.json", "espace/pages_pour_cles.json",
                                     "espace/comptes.jsonl",
                                     # son journal d'audit et sa confiance : que le code les écrit (confiance.py)
-                                    "espace/audit.jsonl", "espace/confiance.json")
+                                    "espace/audit.jsonl", "espace/confiance.json",
+                                    # ses lots : une entrée glissée là serait lancée comme un agent de plus
+                                    "espace/lots.json")
 # Dans la cage, ~/Jervis/.git est fermé en entier (objets, branches, index compris : rien d'y glisser pour plus tard)
 # et git y lit sans rien écrire (GIT_OPTIONAL_LOCKS=0 : git status marche). Tes commits se font hors cage.
 # Partout, dans tout dépôt, à toute profondeur (sous-modules, worktrees) : la config (core.fsmonitor, core.hooksPath
@@ -2080,7 +2095,8 @@ def vise_approbations(chemin: str) -> bool:
         vrai = _plie(str((vrai if vrai.is_absolute() else config.ESPACE / vrai).resolve()))
         return any(vrai == _plie(str(p.resolve()))
                    for p in (comptes.SITES_POUR_CODES, comptes.PAGES_POUR_CLES, comptes.REGISTRE,
-                             config.ESPACE / "audit.jsonl", config.ESPACE / "confiance.json"))
+                             config.ESPACE / "audit.jsonl", config.ESPACE / "confiance.json",
+                             config.ESPACE / "lots.json"))
     except (OSError, RuntimeError, ValueError):
         return False
 

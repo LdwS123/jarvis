@@ -192,5 +192,41 @@ verifier("un autre fichier de l'espace ne l'est pas", permissions.vise_approbati
 verifier("redonner_confiance demande ton accord, et dit quoi",
          "de nouveau « envoyer » tout seul" in permissions.decrire("mcp__jervis__redonner_confiance", {"genre": "envoyer"}), True)
 
+# --- Réserver : contrôle et décompte d'un seul geste ---------------------------------------------------------------
+remettre_a_zero()
+plafond0, config.CONFIANCE_PLAFOND_JOUR = config.CONFIANCE_PLAFOND_JOUR, 3
+pris = [confiance.reserver("envoyer", T0) for _ in range(10)]
+verifier("réserver : au plafond de 3, seules trois places sont prises sur dix demandes", pris.count(None), 3)
+verifier("… les autres reçoivent la raison", all("plafond du jour" in p for p in pris if p), True)
+confiance.rendre("envoyer")
+verifier("rendre : une place revient", (confiance.reserver("envoyer", T0), confiance.reserver("envoyer", T0) is None), (None, False))
+config.CONFIANCE_PLAFOND_JOUR = plafond0
+remettre_a_zero()
+confiance.rendre("publier")
+verifier("rendre sans rien de réservé : jamais sous zéro", confiance._lire()["publier"]["aujourdhui"], 0)
+confiance.reserver("envoyer", T0)
+verifier("journaliser n'ajoute qu'une ligne, sans recompter",
+         (confiance.journaliser("envoyer", "x__send", "Je t'envoie un mail", "tâche", T0), len(lignes_audit()),
+          confiance._lire()["envoyer"]["aujourdhui"])[1:], (1, 1))
+remettre_a_zero()
+confiance.corriger("envoyer", "", T0)
+verifier("une action sans genre à elle (un clic) est refusée si envoyer est repris",
+         "ne plus envoyer" in (confiance.reserver("formulaire", T0 + timedelta(minutes=1), large=True) or ""), True)
+verifier("… alors qu'un formulaire connu comme tel (non large) passe", confiance.reserver("formulaire", T0 + timedelta(minutes=1)), None)
+verifier("… et pousser du code n'est pas touché par ce reproche-là",
+         confiance.reserver("code", T0 + timedelta(minutes=1)), None)
+verifier("un geste de page : reconnu par son nom d'outil",
+         [confiance.geste_de_page(o) for o in ("mcp__navigateur__browser_click", "mcp__claude-in-chrome__form_input",
+                                               "mcp__mac__type_text", "WebSearch", "mcp__navigateur__browser_snapshot")],
+         [True, True, True, False, False])
+verifier("reprise_en_cours : envoyer repris → les gestes de page sont refusés",
+         "un clic ou un champ" in (confiance.reprise_en_cours(T0 + timedelta(minutes=1)) or ""), True)
+verifier("… et plus rien de repris, plus de refus", (confiance.redonner("envoyer"), confiance.reprise_en_cours(T0))[1], None)
+confiance.corriger("envoyer", "", T0)
+verifier("le refus ne prend aucune place", confiance._lire()["envoyer"]["aujourdhui"], 0)
+remettre_a_zero()
+verifier("lots.json est un registre que seul le code écrit", permissions.vise_approbations(str(config.ESPACE / "lots.json")), True)
+verifier("… et la cage le ferme aussi", "espace/lots.json" in permissions._STEVE_FICHIERS, True)
+
 print(f"{'✅' if not echecs else '❌'} confiance : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

@@ -289,9 +289,13 @@ class Lots:
             garder(etat)
             return None
 
+        # Ce qu'on relit du disque est revérifié comme à la création : liens, adresses et numéros ôtés, tailles bornées,
+        # et un identifiant qui ne peut pas sortir du dossier des lots.
+        identifiant = re.sub(r"[^\w-]", "", str(lot["id"]))[:40] or "lot"
         brief = CONSIGNE_ELEMENT.format(
-            prenom=config.PRENOM, objectif=lot["objectif"], instruction=lot["instruction"], nom=item["nom"], angle=angle,
-            dossier=f"lots/{lot['id']}", numero=f"essai-{numero_item}" if lot.get("concours") else f"{numero_item}",
+            prenom=config.PRENOM, objectif=_net(lot["objectif"], 100), instruction=_net(lot["instruction"], 700),
+            nom=_net(item["nom"], 80), angle=angle,
+            dossier=f"lots/{identifiant}", numero=f"essai-{numero_item}" if lot.get("concours") else f"{numero_item}",
             regles=boucle.REGLES_LIBRE if config.BOUCLE_LIBRE else boucle.REGLES_PREPARE)
         titre = f"Lot {lot['id']} : {item['nom'][:30]}"
         tache = self._taches.lancer_passe(titre, brief, au_rapport)

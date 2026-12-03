@@ -308,6 +308,36 @@ async def gardien() -> None:
 asyncio.run(gardien())
 
 
+# Vingt agents arrivent ensemble : le plafond du jour tient (la place est prise avant d'attendre le gardien), et un
+# clic « Envoyer » ne contourne pas un « tu n'aurais pas dû envoyer »
+async def gardien_course() -> None:
+    config.BOUCLE_LIBRE, avant = True, (config.CONFIANCE_PLAFOND_JOUR,)
+    config.CONFIANCE_PLAFOND_JOUR = 2
+    confiance.FICHIER.unlink(missing_ok=True)
+    try:
+        garde = boucle.gardien("lot")
+        rep = await asyncio.gather(*[garde("mcp__claude_ai_Gmail__send_message", {"to": "a@b.fr", "body": "salut"}, None)
+                                     for _ in range(8)])
+        verifier("course : 8 agents ensemble, plafond de 2 → 2 passent exactement",
+                 sum(1 for r in rep if not isinstance(r, PermissionResultDeny)), 2)
+        verifier("… et le compteur dit 2", confiance._lire()["envoyer"]["aujourdhui"], 2)
+        confiance.FICHIER.unlink(missing_ok=True)
+        confiance.corriger("envoyer", "pas ça")
+        r = await garde("mcp__navigateur__browser_click", {"element": "Envoyer la candidature"}, None)
+        verifier("envoyer repris : un clic sur « Envoyer » est refusé aussi", isinstance(r, PermissionResultDeny), True)
+        r = await garde("Bash", {"command": "cd ~/code/oko && git push origin main"}, None)
+        verifier("… mais pousser du code reste permis", isinstance(r, PermissionResultDeny), False)
+        confiance.FICHIER.unlink(missing_ok=True)
+        r = await garde("mcp__jervis__demander_accord", {"question": "j'envoie ?"}, None)
+        verifier("une action refusée plus loin ne laisse rien de compté",
+                 (isinstance(r, PermissionResultDeny), confiance._lire()["formulaire"]["aujourdhui"]), (True, 0))
+    finally:
+        config.BOUCLE_LIBRE, config.CONFIANCE_PLAFOND_JOUR = False, avant[0]
+        confiance.FICHIER.unlink(missing_ok=True)
+
+asyncio.run(gardien_course())
+
+
 # JERVIS_BOUCLE_LIBRE=oui : toute la chaîne, sauf l'argent, éteindre le Mac et ce qui attend son accord
 async def gardien_libre() -> None:
     config.BOUCLE_LIBRE, avant = True, (config.ALIMENTATION_LIBRE, config.PAIEMENTS)
