@@ -1,7 +1,7 @@
 """Les limites des sites (les recherches LinkedIn comptées chaque mois, un quota d'API, des invitations par
 semaine) : il ne les dépasse pas, il s'en souvient.
 
-Quand un site lui dit « vous avez atteint votre limite », noter_limite la range dans espace/limites.json (le site,
+Quand un site lui dit « vous avez atteint votre limite », noter_limite la range dans espace/limites_sites.json (le site,
 le genre, jusqu'à quand) : ses consignes la lui rappellent jusqu'à la date, à lui comme à ses agents, pour qu'aucun
 ne s'y cogne de nouveau, et il prend une autre voie honnête (la recherche web, les pages publiques, une API du
 catalogue) ou attend la date. Jamais de faux compte, du compte d'un autre, d'adresse IP changée ni d'outil pour
@@ -24,7 +24,9 @@ from claude_agent_sdk import tool
 
 from . import config
 
-FICHIER: Path = config.ESPACE / "limites.json"
+# Pas « limites.json » : c'est le fichier de compteur.py (la part utilisée de ton abonnement Claude, un autre format).
+# Les deux écrivaient au même endroit : une limite de site notée, et Steve plantait à chaque réponse.
+FICHIER: Path = config.ESPACE / "limites_sites.json"
 JOURS_MAX = 62   # deux mois au plus : une limite oubliée ne bloque pas pour toujours
 GENRES = {"recherche": "les recherches", "profils": "les profils consultés", "messages": "les messages",
           "invitations": "les invitations", "api": "les appels d'API", "telechargements": "les téléchargements",

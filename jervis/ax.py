@@ -234,6 +234,10 @@ def _graphiques():
         cg.CGEventCreateKeyboardEvent.restype = p
         cg.CGEventKeyboardSetUnicodeString.argtypes = [p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_uint16)]
         cg.CGEventPostToPid.argtypes = [ctypes.c_int32, p]
+        # Sans ces types, ctypes passe le pointeur de l'événement comme un entier de 32 bits : adresse tronquée, Steve plantait
+        # (segfault dans SLEventSetFlags) à chaque Cmd+V.
+        cg.CGEventSetFlags.argtypes = [p, ctypes.c_uint64]
+        cg.CGEventSetFlags.restype = None
         _cg = cg
     return _cg
 

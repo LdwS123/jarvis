@@ -104,13 +104,26 @@ def par_jour(n: int = 7) -> list[dict[str, Any]]:
 SEUILS = (0.8, 0.95)  # il te prévient quand une limite passe 80 %, puis 95 %
 
 
+def lire_limites() -> dict[str, Any]:
+    """Le dernier état de tes limites d'abonnement. Fichier absent, abîmé ou d'une autre forme : {} (on repart de zéro)."""
+    try:
+        etat = json.loads(LIMITES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(etat, dict):
+        return {}
+    fenetres = etat.get("fenetres")
+    etat["fenetres"] = ({g: f for g, f in fenetres.items() if isinstance(f, dict)}
+                        if isinstance(fenetres, dict) else {})
+    if not isinstance(etat.get("supplement"), dict):
+        etat["supplement"] = {}
+    return etat
+
+
 def noter_limite(info: Any) -> list[str]:
     """Garde le dernier état de tes limites d'abonnement. Renvoie les alertes à te dire (souvent aucune).
     Le détail est dans info.raw["unifiedWindows"] : {"five_hour": {"utilization": 0.32, "resetsAt": …}, …}."""
-    try:
-        avant = json.loads(LIMITES.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        avant = {}
+    avant = lire_limites()
     raw = info.raw or {}
     fenetres = {g: {"utilization": f.get("utilization"), "resets_at": f.get("resetsAt"), "status": f.get("status")}
                 for g, f in (raw.get("unifiedWindows") or {}).items() if isinstance(f, dict)}
@@ -173,10 +186,7 @@ def bilan() -> str:
             par_source[l.get("source", "steve")] = par_source.get(l.get("source", "steve"), 0) + l.get("cout", 0)
         detail = ", ".join(f"{s} {dollars(c)}" for s, c in sorted(par_source.items(), key=lambda x: -x[1]))
         morceaux.append(f"{nom} : {dollars(sum(par_source.values()))} pour {len(lignes)} réponses ({detail}).")
-    try:
-        limites = json.loads(LIMITES.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        limites = {}
+    limites = lire_limites()
     for genre, f in limites.get("fenetres", {}).items():
         if f.get("resets_at") and f["resets_at"] < time.time():
             morceaux.append(f"{NOMS_LIMITES.get(genre, genre).capitalize()} : repartie à zéro depuis.")

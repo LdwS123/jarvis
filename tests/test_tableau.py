@@ -172,6 +172,9 @@ verifier("usage : la semaine", (u["limites"][1]["nom"], u["limites"][1]["part"],
 verifier("usage : aucun prix nulle part", "cout" in json.dumps(u) or "$" in json.dumps(u), False)
 compteur.LIMITES.unlink()
 verifier("usage : limites pas encore connues", tableau.usage()["limites"], [])
+compteur.LIMITES.write_text('[{"site": "cloudflare.com", "genre": "api", "jusqu_au": "2026-12-07"}]', encoding="utf-8")
+verifier("usage : fichier de limites abîmé (une liste), le tableau ne plante pas", tableau.usage()["limites"], [])
+compteur.LIMITES.unlink()
 
 # --- 4 bis. Le Mac, lu dans les sorties de macOS (des sorties écrites à la main : aucune commande lancée) ---------
 SORTIES = {

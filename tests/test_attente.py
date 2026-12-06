@@ -18,7 +18,7 @@ from pathlib import Path
 
 threading.Timer(40, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
-from jervis import appels, attente, brain, config, fond, limites, noms, outils  # noqa: E402
+from jervis import appels, attente, brain, compteur, config, fond, limites, noms, outils  # noqa: E402
 from jervis.permissions import lit_dehors  # noqa: E402
 
 echecs: list[str] = []
@@ -337,7 +337,12 @@ asyncio.run(appels.appeler.handler({"numero": "0899123456"}))
 verifier("appel loin : un surtaxé ne part jamais", iphone, [])
 
 # --- Les limites des sites ---------------------------------------------------------------------------------
-limites.FICHIER = TMP / "limites.json"
+# Deux fichiers : les limites des sites (une liste) n'écrasent plus celles de ton abonnement Claude (compteur.py).
+verifier("limites des sites : pas le fichier du compteur", (limites.FICHIER != compteur.LIMITES,
+                                                             limites.FICHIER.name, compteur.LIMITES.name),
+         (True, "limites_sites.json", "limites.json"))
+limites.FICHIER = TMP / "limites_sites.json"
+compteur.LIMITES = TMP / "limites.json"  # jamais ton vrai fichier de limites
 jour = date(2026, 12, 1)
 verifier("date : demain, semaine, fin du mois",
          [limites.date_de(x, jour) for x in ("demain", "semaine", "fin_du_mois")],
@@ -365,6 +370,26 @@ verifier("fichier trafiqué : relu, rien de libre n'en sort", limites.actives(jo
          [("linkedin.com", "recherche", date(2026, 12, 20))])
 verifier("leve", (limites.noter("linkedin.com", "recherche", "leve", jour), limites.actives(jour)),
          ("Plus de limite notée pour les recherches sur linkedin.com.", []))
+# Le fichier du compteur abîmé (la liste d'une limite de site, comme avant) : Steve ne plante plus, il repart de zéro.
+import json  # noqa: E402
+import types  # noqa: E402
+for abime in ('[{"site": "cloudflare.com", "genre": "api", "jusqu_au": "2026-12-07"}]', '"texte"', '{"fenetres": [1]}',
+              '{"fenetres": {"five_hour": "x"}, "supplement": 3}', "pas du json"):
+    compteur.LIMITES.write_text(abime, encoding="utf-8")
+    verifier(f"compteur : fichier abîmé lu sans planter ({abime[:22]})", compteur.lire_limites().get("fenetres"),
+             None if abime in ('"texte"', "pas du json") or abime.startswith("[") else {})
+    verifier(f"compteur : bilan sans planter ({abime[:22]})", isinstance(compteur.bilan(), str), True)
+compteur.LIMITES.write_text('[{"site": "cloudflare.com", "genre": "api", "jusqu_au": "2026-12-07"}]', encoding="utf-8")
+info = types.SimpleNamespace(raw={"unifiedWindows": {"five_hour": {"utilization": 0.3, "resetsAt": 1, "status": "allowed"}}},
+                             rate_limit_type=None, utilization=None, resets_at=None, status=None,
+                             overage_status=None, overage_disabled_reason=None)
+verifier("compteur : une limite d'abonnement notée par-dessus un fichier abîmé", compteur.noter_limite(info), [])
+verifier("compteur : le fichier est réparé", json.loads(compteur.LIMITES.read_text(encoding="utf-8"))["fenetres"],
+         {"five_hour": {"utilization": 0.3, "resets_at": 1, "status": "allowed"}})
+limites.noter("linkedin.com", "recherche", "demain", jour)
+verifier("noter une limite de site ne touche pas au fichier du compteur",
+         compteur.lire_limites()["fenetres"]["five_hour"]["utilization"], 0.3)
+limites.noter("linkedin.com", "recherche", "leve", jour)
 verifier("outil noter_limite : refus en erreur",
          asyncio.run(limites.noter_limite.handler({"site": "a", "genre": "api", "jusqu_au": "demain"})).get("is_error"),
          True)

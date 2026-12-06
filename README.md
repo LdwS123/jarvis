@@ -1671,7 +1671,7 @@ porter toutes tes sessions. `JERVIS_FOND_COMPTES=non` : un navigateur vide, comm
 
 **Les limites des sites** (recherches LinkedIn comptées chaque mois, quota d'une API, invitations par semaine) : il ne
 les dépasse pas et ne les contourne pas (ni faux compte, ni compte d'un autre, ni IP changée : c'est ton compte qui
-serait banni). Quand un site dit « limite atteinte », `noter_limite` la range (`espace/limites.json` : un domaine, un
+serait banni). Quand un site dit « limite atteinte », `noter_limite` la range (`espace/limites_sites.json` : un domaine, un
 genre, une date, rien de libre) : ses consignes la rappellent à lui et à ses agents jusqu'à la date, et il prend une
 autre voie honnête (la recherche web `site:linkedin.com/in`, les pages publiques, une API du catalogue) ou te dit
 quand elle revient.

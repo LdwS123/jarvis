@@ -262,10 +262,7 @@ def usage() -> dict[str, Any]:
     """Son usage de Claude : la part utilisée de l'abonnement, et les 7 derniers jours en jetons (pas en dollars)."""
     jours = [{"jour": j["jour"], "jetons": j["jetons"], "appels": j["appels"]} for j in compteur.par_jour(7)]
     limites = []
-    try:
-        fenetres = json.loads(compteur.LIMITES.read_text(encoding="utf-8")).get("fenetres", {})
-    except (OSError, ValueError):
-        fenetres = {}
+    fenetres = compteur.lire_limites().get("fenetres", {})
     for genre in ("five_hour", "seven_day"):
         if f := fenetres.get(genre):
             retour = f.get("resets_at") or 0
