@@ -21,6 +21,7 @@ import hmac
 import html
 import json
 import os
+import plistlib
 import re
 import secrets
 import shutil
@@ -36,8 +37,11 @@ from typing import Any, Callable
 from . import chat, coder, compteur, config, deverrou, eveil, journee, ligne, reglages, poche, voix_locale
 
 PAGE = Path(__file__).with_name("tableau.html")
+FENETRE = Path(__file__).with_name("fenetre.html")   # la petite fenêtre flottante d'un agent de fond
+# Des adresses qu'on a pu lui donner pour « la carte » d'un agent : elles mènent à la fenêtre au lieu d'un 404.
+ALIAS_FENETRE = {"/card", "/card.html", "/fenetre.html", "/agent", "/agents"}
 APPAIRAGE = Path(__file__).with_name("appairage.html")
-REGLES = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self'; media-src 'self' blob:; img-src 'self'; "
+REGLES = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self'; media-src 'self' blob:; img-src 'self' blob:; "
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 _PROXY = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Tailscale-User-Login", "Tailscale-Funnel-Request")
 # Depuis ton téléphone : le micro en pause, une conversation neuve, « Ton Mac » (rester éveillé, verrouiller, éteindre
@@ -54,6 +58,39 @@ FIN_DU_JOURNAL = 96 * 1024   # on ne relit que la fin du journal : assez pour un
 TOURS = 20                   # les derniers tours de parole montrés dans la colonne (elle défile)
 HISTOIRE_PAGE = 40           # « Toutes vos conversations » : les échanges envoyés à la page, par paquet
 CORPS_MAX = 20_000           # un message tapé (chat.TEXTE_MAX caractères, accents compris) tient largement dedans
+MODES_ECRIRE = {"apres", "precise", "plutot", "parallele"}  # ce que tu fais de ton message s'il est occupé
+PIECES_MAX = 6               # pièces jointes à un message
+# Ce que ton téléphone ouvre d'un fichier partagé : montré tel quel, jamais exécuté comme une page du tableau.
+TYPES_FICHIERS = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                  ".gif": "image/gif", ".webp": "image/webp", ".heic": "image/heic", ".txt": "text/plain",
+                  ".md": "text/plain", ".csv": "text/csv", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
+                  ".mp4": "video/mp4", ".mov": "video/quicktime", ".ics": "text/calendar", ".pkpass":
+                  "application/vnd.apple.pkpass", ".docx": "application/vnd.openxmlformats-officedocument."
+                  "wordprocessingml.document", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+
+
+def message_avec_pieces(texte: str, pieces: Any, position: Any) -> str:
+    """Ton message, plus ce que ton téléphone y a joint : les fichiers déposés (seulement ceux de espace/telephone)
+    et ta position, en lignes que ses consignes connaissent."""
+    lignes: list[str] = []  # (les pièces d'abord : un long message coupé à chat.TEXTE_MAX ne les perd pas)
+    depots = poche.DEPOTS.resolve()
+    for chemin in (pieces if isinstance(pieces, list) else [])[:PIECES_MAX]:
+        vrai = Path(str(chemin)).resolve() if isinstance(chemin, str) else None
+        if vrai is not None and vrai.parent == depots and vrai.is_file():
+            lignes.append(f"[Pièce jointe envoyée depuis ton téléphone : {vrai}]")
+    if isinstance(position, dict):
+        try:
+            lat, lon = float(position["lat"]), float(position["lon"])
+            precision = float(position.get("precision") or 0)
+        except (KeyError, TypeError, ValueError):
+            lat = lon = None
+        if lat is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
+            lignes.append(f"[Position de son téléphone : {lat:.5f}, {lon:.5f} (± {precision:.0f} m)]")
+    if isinstance(texte, str) and texte.strip():
+        lignes.append(texte.strip())
+    elif lignes:
+        lignes.append("(Rien d'écrit : regarde ce que je t'envoie.)")
+    return "\n".join(lignes)
 
 # --- Ce que raconte jervis.log ----------------------------------------------------------------------
 
@@ -440,6 +477,7 @@ class Tableau:
         self._reseau = _Reseau()
         self._garde: dict[str, tuple[float, Any]] = {}
         self._verrou = threading.RLock()  # ré-entrant : « systeme » demande « batterie »
+        self.fenetre_demande: dict[str, Any] = {"n": None, "v": 0}  # l'agent que Steve veut montrer dans la fenêtre
 
     def _gardé(self, cle: str, duree: float, fabrique: Callable[[], Any]) -> Any:
         """Une valeur recalculée au plus toutes les `duree` secondes, et seulement si la page la demande."""
@@ -525,6 +563,10 @@ class Tableau:
             taches = getattr(self.etat, "taches", None)
             if taches is not None:
                 return lambda: taches.annuler_depuis_un_fil(int(m.group(1)))
+        if m := re.fullmatch(r"fenetre-agent-(\d{1,6})", nom):  # l'icône d'un agent : sa fenêtre flottante
+            # Dans un fil à part : la 1re fois, la petite app se compile (~30 s), la page n'a pas à attendre.
+            return lambda: threading.Thread(target=self.ouvrir_fenetre, args=(int(m.group(1)),), daemon=True,
+                                            name="jervis-fenetre").start()
         return None
 
     def arreter(self, tout: bool = False) -> bool:
@@ -588,6 +630,40 @@ class Tableau:
                 .replace("__PAROLE_MAX__", str(int(config.TELEPHONE_PAROLE_MAX_S)))
                 .replace("__PRENOM__", html.escape(config.PRENOM, quote=True))), nonce
 
+    def page_fenetre(self) -> tuple[str, str]:
+        """La petite fenêtre flottante (fenetre.html) et son `nonce`."""
+        nonce = secrets.token_urlsafe(16)
+        return (FENETRE.read_text(encoding="utf-8").replace("__NONCE__", nonce).replace("__JETON__", self.jeton)
+                .replace("__PRENOM__", html.escape(config.PRENOM, quote=True))), nonce
+
+    def fil_agent(self, numero: int | None, depuis: int) -> dict[str, Any]:
+        """Le fil d'un agent pour la fenêtre (fond.Taches.fil) ; rien si Steve n'a pas d'agents."""
+        taches = getattr(self.etat, "taches", None)
+        try:
+            fil = taches.fil(numero, depuis) if taches is not None else {"agents": [], "agent": None, "evenements": []}
+        except Exception:  # un agent qui change pendant qu'on le lit : la fenêtre redemande dans une seconde
+            fil = {"agents": [], "agent": None, "evenements": [], "reessayer": True}
+        return {**fil, "demande": dict(self.fenetre_demande)}
+
+    def ouvrir_fenetre(self, numero: int | None = None) -> str:
+        """La petite fenêtre flottante (toujours au premier plan) sur l'agent `numero` (sinon le plus récent en
+        cours). Rend ce qui s'est passé, en une phrase ; vide si le tableau ne tourne pas."""
+        if self.port is None:
+            return ""
+        if numero is not None:  # la fenêtre déjà ouverte le voit à sa prochaine question et passe sur lui
+            self.fenetre_demande = {"n": numero, "v": self.fenetre_demande["v"] + 1}
+        app = construire_fenetre()
+        if app is not None:
+            subprocess.Popen(["open", "-a", str(app), "--args", str(self.port)])
+            return "La fenêtre flottante est ouverte (toujours au premier plan)."
+        adresse = self.adresse + "fenetre"  # pas de swiftc : une petite fenêtre Chrome, mais pas au premier plan
+        if Path("/Applications/Google Chrome.app").exists():
+            subprocess.Popen(["open", "-na", "Google Chrome", "--args", f"--app={adresse}", "--window-size=420,380"])
+        else:
+            subprocess.Popen(["open", adresse])
+        return ("La fenêtre est ouverte dans Chrome, mais pas toujours au premier plan : il manque swiftc "
+                "(xcode-select --install) pour la vraie fenêtre flottante.")
+
     @staticmethod
     def appairage() -> tuple[str, str]:
         """La page où ton téléphone donne le code affiché sur le Mac (elle ne reçoit pas le jeton)."""
@@ -632,7 +708,9 @@ class Tableau:
 
             def _repondre(self, code: int, corps: bytes = b"", genre: str = "text/plain", en_plus: dict = {}) -> None:
                 self.send_response(code)
-                for nom, valeur in {"Content-Type": genre if genre.startswith(("image/", "audio/")) else f"{genre}; charset=utf-8", "Content-Length": str(len(corps)),
+                binaire = genre.startswith(("image/", "audio/", "video/")) or genre in {
+                    "application/pdf", "application/octet-stream", "application/vnd.apple.pkpass"} or "officedocument" in genre
+                for nom, valeur in {"Content-Type": genre if binaire else f"{genre}; charset=utf-8", "Content-Length": str(len(corps)),
                                     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", **en_plus}.items():
                     self.send_header(nom, valeur)
                 self.end_headers()
@@ -689,6 +767,19 @@ class Tableau:
                         self._repondre(200, fichier.read_bytes(), "audio/mp4")
                     else:
                         self._repondre(404)  # rien à dire, ou sa voix n'a pas pu : la page lit avec celle de l'iPhone
+                elif m := re.fullmatch(r"/fichier/([A-Za-z0-9_-]{16,40})", chemin):  # un fichier que Steve t'a envoyé
+                    # (le lien vaut comme clé, une heure, et seulement avec le cookie de ton téléphone ou sur le Mac)
+                    fichier = poche.fichier_partage(m[1])
+                    if fichier is None:
+                        self._repondre(404, "Ce lien a expiré : redemande-le à Steve.".encode())
+                        return
+                    genre = TYPES_FICHIERS.get(fichier.suffix.lower(), "application/octet-stream")
+                    nom = urllib.parse.quote(fichier.name)
+                    self._repondre(200, fichier.read_bytes(), genre, {
+                        "Content-Disposition": f"{'inline' if genre != 'application/octet-stream' else 'attachment'}; "
+                                               f"filename*=UTF-8''{nom}",
+                        "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; "
+                                                   "style-src 'unsafe-inline'"})
                 elif chemin in {"/capture", "/presse-papiers"}:  # l'écran du Mac, son presse-papiers : pour la page
                     if not self._jeton_ok():                       # seulement (jamais pour Claude)
                         self._repondre(403)
@@ -712,10 +803,27 @@ class Tableau:
                         self._repondre(403)
                     else:
                         self._json(coder.etat_garde(frais=urllib.parse.parse_qs(requete).get("frais") == ["1"]))
+                elif chemin == "/fenetre":  # la petite fenêtre flottante d'un agent de fond
+                    self._html(tableau.page_fenetre())
+                elif chemin in ALIAS_FENETRE:
+                    self._repondre(302, en_plus={"Location": "/fenetre"})
+                elif chemin == "/agents/fil":  # ce que fait un agent, ligne à ligne (pour la fenêtre, qui a le jeton)
+                    if not self._jeton_ok():
+                        self._repondre(403)
+                        return
+                    q = urllib.parse.parse_qs(requete, max_num_fields=4)
+                    n, depuis = q.get("n", [""])[0], q.get("depuis", [""])[0]
+                    self._json(tableau.fil_agent(int(n) if n.isdigit() and len(n) <= 6 else None,
+                                                 int(depuis) if depuis.isdigit() and len(depuis) <= 12 else 0))
                 elif chemin == "/pouls":
                     self._json(tableau.pouls())
                 elif chemin == "/etat":
                     self._json(tableau.instantane())
+                elif chemin == "/todo":  # la to-do de la page : ~/Jervis/espace/todo.json, relue à chaque fois
+                    try:
+                        self._json(json.loads((Path.home() / "Jervis/espace/todo.json").read_text()))
+                    except (OSError, ValueError):
+                        self._json([])
                 elif chemin == "/telephone":  # le Mac seulement : où en sont tes téléphones
                     if ou != "local" or not self._jeton_ok():
                         self._repondre(403)
@@ -750,7 +858,8 @@ class Tableau:
                     taille = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     taille = -1
-                limite = poche.AUDIO_MAX if self.path == "/parler" else CORPS_MAX
+                limite = (poche.AUDIO_MAX if self.path == "/parler" else
+                          int(config.DEPOT_MAX_MO * 1024 * 1024) if self.path == "/deposer" else CORPS_MAX)
                 if not 0 <= taille <= limite:  # trop gros : on ne le lit pas, et on ferme la connexion
                     self.close_connection = True
                     self._repondre(413, en_plus={"Connection": "close"})
@@ -792,11 +901,34 @@ class Tableau:
                         self._json({"texte": texte, "n": n})
                     else:
                         self._repondre(503, "Il n'écoute pas encore (il démarre, ou il est en pause).".encode())
-                elif self.path == "/ecrire":
+                elif self.path == "/deposer":  # une photo ou un fichier de ton téléphone, rangé sur le Mac
+                    try:
+                        nom = urllib.parse.unquote(self.headers.get("X-Nom", ""))[:200]
+                        chemin_depot = poche.deposer(corps, nom)
+                    except ValueError as e:
+                        self._repondre(400, str(e).encode())
+                    else:
+                        self._json({"chemin": str(chemin_depot), "nom": chemin_depot.name})
+                elif m := re.fullmatch(r"/geste/(\d{1,12})/fait", self.path):  # tu as touché le bouton d'un geste
+                    self._repondre(204 if chat.MESSAGERIE.geste_fait(int(m[1])) else 404)
+                elif m := re.fullmatch(r"/agent/(\d{1,6})/dire", self.path):  # « Lui dire… » sur la carte d'un agent
                     texte = self._lire_json(corps).get("texte", "")
+                    taches = getattr(tableau.etat, "taches", None)
                     if not isinstance(texte, str) or not texte.strip():
                         self._repondre(400)
-                    elif not (n := chat.MESSAGERIE.recevoir_numero(texte, "téléphone" if ou == "telephone" else "écrit")):
+                    elif taches is None or not taches.dire_depuis_un_fil(int(m[1]), texte[:2000]):
+                        self._repondre(410)
+                    else:
+                        chat.MESSAGERIE.ajouter("info", f"Dit à l'agent {m[1]} : « {' '.join(texte.split())[:300]} »")
+                        self._repondre(204)
+                elif self.path == "/ecrire":
+                    d = self._lire_json(corps)
+                    texte = message_avec_pieces(d.get("texte", ""), d.get("pieces"), d.get("position"))
+                    mode = d.get("mode") if d.get("mode") in MODES_ECRIRE else "apres"
+                    if not texte.strip():
+                        self._repondre(400)
+                    elif not (n := chat.MESSAGERIE.recevoir_en_mode(texte, "téléphone" if ou == "telephone" else "écrit",
+                                                                     mode)):
                         self._repondre(503, "Il n'écoute pas encore (il démarre, ou il est en pause).".encode())
                     else:
                         if ou == "telephone":
@@ -904,8 +1036,45 @@ def _ouvrir_app() -> bool:
         return False
 
 
+SOURCE_FENETRE = config.DOSSIER / "outils" / "fenetre_agent.swift"
+APP_FENETRE = config.ESPACE / "fenetre" / "Fenetre agent.app"   # fabriquée ici, à la première ouverture
+ID_FENETRE = "local.jervis.fenetre"
+
+
+def construire_fenetre(source: Path = SOURCE_FENETRE, app: Path = APP_FENETRE) -> Path | None:
+    """La petite app de la fenêtre flottante (outils/fenetre_agent.swift), compilée une fois puis à chaque
+    changement de sa source. None : pas de swiftc, ou la compilation a raté (la fenêtre s'ouvre alors dans Chrome)."""
+    binaire = app / "Contents" / "MacOS" / "fenetre"
+    try:
+        if binaire.exists() and binaire.stat().st_mtime >= source.stat().st_mtime:
+            return app
+        if not source.exists() or shutil.which("swiftc") is None:
+            return None
+        binaire.parent.mkdir(parents=True, exist_ok=True)
+        fait = subprocess.run(["swiftc", "-O", "-target", f"{os.uname().machine}-apple-macos13.0", "-framework", "AppKit",
+                               "-framework", "WebKit", "-o", str(binaire), str(source)], capture_output=True, timeout=300)
+        if fait.returncode != 0:
+            print(f"   ⚠️  Fenêtre flottante : la compilation a raté ({fait.stderr.decode(errors='replace')[-300:]})",
+                  flush=True)
+            return None
+        (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": ID_FENETRE, "CFBundleExecutable": "fenetre", "CFBundleName": f"{config.PRENOM} agent",
+            "CFBundleDisplayName": f"{config.PRENOM} agent", "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
+            "LSMinimumSystemVersion": "13.0", "LSUIElement": True,  # discrète : ni Dock ni ⌘Tab
+            "NSHighResolutionCapable": True, "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True}}))
+        subprocess.run(["codesign", "--force", "--sign", "-", str(app)], capture_output=True, timeout=60)
+        return app
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 _actif: Tableau | None = None  # le tableau en service (mode barre des menus), pour l'outil vocal
 
 
 def ouvrir() -> bool:
     return _actif is not None and _actif.ouvrir()
+
+
+def ouvrir_fenetre(numero: int | None = None) -> str:
+    """Pour l'outil vocal : la fenêtre flottante d'un agent. Vide si le tableau ne tourne pas."""
+    return _actif.ouvrir_fenetre(numero) if _actif is not None else ""

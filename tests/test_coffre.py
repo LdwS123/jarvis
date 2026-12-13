@@ -146,6 +146,7 @@ verifier("crochet : rien à masquer → on ne touche à rien", asyncio.run(coffr
 
 class FauxCerveau:
     _glisses: list[str] = []
+    _precisions: list = []
     _muet = False
 
     def _journal(self, _t):

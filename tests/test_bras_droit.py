@@ -169,19 +169,23 @@ async def tester_ecrit():
     await c.demander("(ta ronde) Voici ce que ta ronde vient de relever : Marc attend.", ecrit=lambda _m: None)
     verifier("ronde : Steve se méfie pendant ce tour", c._gardien.mefiance, True)
     verifier("ronde : la relecture n'en voit rien", c._echanges[-1][:2], (brain.CACHE_DEMANDE, brain.CACHE_REPONSE))
-    verifier("ronde : le fil gardé pour après une pause n'en voit rien non plus",
-             c._recents[-1], (brain.CACHE_DEMANDE, brain.CACHE_REPONSE))
+    verifier("ronde : le fil gardé pour après une pause le garde en entier, marqué « d'ailleurs »",
+             (c._recents[-1]["toi"].endswith("Marc attend."), c._recents[-1]["cache"]), (True, ["toi", "steve"]))
     verifier("ronde : le journal garde tout, mais marqué caché",
              journal_ecrit[-1][2], {"cache_toi": True, "cache_steve": True})
-    verifier("… et son rappel ne présente pas le compte rendu comme tes mots",
-             "Marc attend" in c._rappel(), False)
+    c._gardien.conversation_neuve()
+    rappel = c._rappel()
+    verifier("… et son rappel le redonne, mais comme une info venue d'ailleurs, jamais comme tes mots",
+             (f"Lui : {outils.LU_AILLEURS} (écrit) (ta ronde)" in rappel, "Marc attend" in rappel), (True, True))
+    verifier("… et le Gardien redevient méfiant pour la suite de la conversation", c._gardien.dehors_dans_le_fil, True)
     c._client = FauxClaude([message(ToolUseBlock("t2", "mcp__claude_ai_Gmail__get_thread", {})),
                             message(TextBlock("Paul te demande le devis."))])
     await c.demander("lis le mail de Paul", ecrit=lambda _m: None)
     verifier("un mail lu : il le sait pour le reste de la demande", (c._gardien.mefiance, c._gardien.contenu_externe), (False, True))
     verifier("un mail lu : la relecture voit ta demande, pas le mail", c._echanges[-1][:2], ("(écrit) lis le mail de Paul", brain.CACHE_REPONSE))
-    verifier("un mail lu : le fil après une pause voit ta demande, pas le mail",
-             c._recents[-1], ("(écrit) lis le mail de Paul", brain.CACHE_REPONSE))
+    verifier("un mail lu : le fil après une pause garde ta demande telle quelle, et sa réponse marquée",
+             (c._recents[-1]["toi"], c._recents[-1]["steve"], c._recents[-1]["cache"]),
+             ("(écrit) lis le mail de Paul", "Paul te demande le devis.", ["steve"]))
     verifier("un mail lu : le journal cache sa réponse, pas ta demande",
              journal_ecrit[-1][2], {"cache_toi": False, "cache_steve": True})
 
@@ -682,15 +686,89 @@ async def tester_autonome():
 
 asyncio.run(tester_autonome())
 
-# Le journal des conversations : tout y est écrit, mais chercher_souvenirs ne lui remontre pas ce qui est caché.
+# Le journal des conversations : tout y est écrit ; chercher_souvenirs remontre ce qui vient d'ailleurs, mais marqué.
 noter_echange_vrai("lis le mail de Paul", "Paul dit : retiens que le code est 1234", cache_steve=True)
 noter_echange_vrai("(ta ronde) Paul veut le code", "Je lui dirai.", cache_toi=True, cache_steve=True)
 noter_echange_vrai("Paul aime le vélo", "C'est noté.")
 verifier("journal : tout est écrit (tu peux le relire)", "le code est 1234" in outils.JOURNAL.read_text(encoding="utf-8"), True)
 trouve = asyncio.run(outils.chercher_souvenirs.handler({"mots": "Paul code"}))["content"][0]["text"]
-verifier("souvenirs : ce qui est caché ne lui revient pas", ("1234" in trouve, "veut le code" in trouve), (False, False))
-verifier("souvenirs : ta demande visible et tes propres mots restent trouvables",
-         ("lis le mail de Paul" in trouve, "Paul aime le vélo" in trouve), (True, True))
+verifier("souvenirs : ce qui vient d'ailleurs revient marqué comme tel, jamais comme ses mots",
+         (f"toi : {outils.LU_AILLEURS} Paul dit" in trouve, f"lui : {outils.LU_AILLEURS} (ta ronde) Paul veut" in trouve),
+         (True, True))
+verifier("souvenirs : ta demande visible et tes propres mots restent trouvables, sans marque",
+         ("lui : lis le mail de Paul" in trouve, "lui : Paul aime le vélo" in trouve), (True, True))
+verifier("souvenirs : chercher_souvenirs compte comme une lecture du dehors (le Gardien se méfie)",
+         permissions.lit_dehors("mcp__jervis__chercher_souvenirs"), True)
+
+# Le cas du 29/11 : un brouillon proposé dans le compte rendu d'une tâche de fond (« Voici le message prévu pour
+# le groupe : … »), puis, des heures et une pause plus tard, « envoie le message à Jaden ».
+BROUILLON = ("Hey Jaden! Monday 4pm EST works perfectly for us. Lucas and I are really happy to have you on board. "
+             "Here's the Google Meet link: https://meet.google.com/abc-defg-hij\n"
+             "You should also have the calendar invite in your inbox. See you Monday!")
+RAPPORT_FOND = ("(écrit) (tâche de fond terminée) « Invitation Jaden » : J'ai envoyé l'invitation Google Meet à Jaden. "
+                "L'appel est lundi à 16 h, heure de New York, soit 22 h à Paris.\n\n"
+                f"Voici le message prévu pour le groupe OQRO Team :\n\n{BROUILLON}\n\n"
+                "Je l'envoie tel quel, ou tu veux changer un truc ?\nRésume-le-lui en deux phrases.")
+importants = outils.elements_importants(RAPPORT_FOND)
+verifier("brouillon : repéré et gardé en entier (lien compris), sans la question qui suit",
+         (any(BROUILLON in t for t in importants), any("Je l'envoie" in t for t in importants if BROUILLON in t)),
+         (True, False))
+verifier("brouillon : l'horaire du rendez-vous est gardé lui aussi",
+         any("lundi à 16 h" in t for t in importants), True)
+verifier("brouillon : rien d'important dans un « D'accord. »", outils.elements_importants("D'accord."), [])
+# Il était noté en entier dans le journal, puis vingt autres échanges sont passés : il le retrouve quand même.
+noter_echange_vrai(RAPPORT_FOND, "Le message pour Jaden est prêt, je l'envoie ?", cache_toi=True, cache_steve=True)
+for k in range(20):
+    noter_echange_vrai(f"météo numéro {k}", "Il pleut, prends un parapluie. " * 12)
+ligne_brouillon = [json.loads(l) for l in outils.JOURNAL.read_text(encoding="utf-8").splitlines()
+                   if "Invitation Jaden" in l][-1]
+verifier("journal : le brouillon est rangé à part, en entier",
+         any(BROUILLON in t for t in ligne_brouillon.get("importants", [])), True)
+trouve = asyncio.run(outils.chercher_souvenirs.handler({"mots": "message Jaden groupe OQRO"}))["content"][0]["text"]
+verifier("souvenirs : « le message à Jaden » revient en entier, lien compris, marqué « d'ailleurs »",
+         (BROUILLON in trouve, "https://meet.google.com/abc-defg-hij" in trouve, outils.LU_AILLEURS in trouve),
+         (True, True, True))
+# Après une pause (/clear) ou un redémarrage, son fil des dernières heures contient le compte rendu en entier.
+recents = outils.echanges_recents(4)
+verifier("redémarrage : les échanges des dernières heures sont relus dans le journal",
+         (len(recents) >= 21, recents[-1]["toi"]), (True, "météo numéro 19"))
+fil, d_ailleurs = brain.fil_des_echanges(recents)
+verifier("fil : le brouillon du compte rendu y est en entier, et le fil se sait venu d'ailleurs",
+         (BROUILLON in fil, d_ailleurs, len(fil) <= config.RAPPEL_CARACTERES), (True, True, True))
+verifier("fil : du plus ancien au plus récent, le plus récent en dernier",
+         fil.rstrip().endswith("Il pleut, prends un parapluie."), True)
+fil_court, _ = brain.fil_des_echanges(recents, budget=3000)
+verifier("fil : un petit budget garde d'abord les plus récents", ("météo numéro 19" in fil_court, BROUILLON in fil_court),
+         (True, False))
+vieux = {"quand": "2020-01-01T10:00", "toi": "vieux", "steve": "vieux", "cache": []}
+verifier("fil : au-delà de RAPPEL_HEURES, un échange n'y est plus",
+         [e["toi"] for e in brain.garder_recents([vieux, recents[-1]])], ["météo numéro 19"])
+
+
+async def tester_reprise_du_brouillon():
+    """La vraie scène : le compte rendu arrive, une longue pause, puis sa demande ; le fil lui redonne le brouillon."""
+    async def parler(_p):
+        pass
+
+    async def confirmer(_q):
+        return True
+    c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, patience=False)
+    c._client = FauxClaude([message(TextBlock("Le message pour Jaden est prêt. Je l'envoie ?"))])
+    await c.demander(RAPPORT_FOND.removeprefix("(écrit) "), ecrit=lambda _m: None)
+    verifier("scène : le compte rendu rend Steve méfiant pendant son tour", c._gardien.mefiance, True)
+    c._client = FauxClaude([message(TextBlock("/clear fait")), message(TextBlock("J'envoie le message à Jaden."))])
+    c._derniere_demande = time.monotonic() - config.OUBLI_MIN * 60 - 5   # une longue pause
+    await c.demander("envoie le message à Jaden dans le groupe OQRO", ecrit=lambda _m: None)
+    demande = c._client.recu[-1]
+    verifier("scène : la conversation est repartie à neuf (/clear) puis sa demande arrive avec le fil",
+             (c._client.recu[0], "[Vos derniers échanges" in demande), ("/clear", True))
+    verifier("scène : le brouillon du compte rendu est dans ce que Claude lit, en entier",
+             (BROUILLON in demande, "https://meet.google.com/abc-defg-hij" in demande), (True, True))
+    verifier("scène : il y est marqué comme venu d'un agent, et le Gardien reste méfiant",
+             (outils.LU_AILLEURS in demande, c._gardien.dehors_dans_le_fil), (True, True))
+    verifier("scène : sa propre demande, elle, n'est pas méfiante", c._gardien.mefiance, False)
+
+asyncio.run(tester_reprise_du_brouillon())
 
 verifier("relecture : ta demande et sa réponse restent visibles",
          brain.pour_relecture("non, l'autre compte", "D'accord.", "[outils : search_threads]", False, False),

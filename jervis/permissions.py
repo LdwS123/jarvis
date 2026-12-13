@@ -1178,7 +1178,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        r"envoyer_vocal_whatsapp|envoyer_whatsapp|"
                        # Répondre dans une conversation : « ENVOYÉ : 2 message(s) », sans nom (reponses.py).
                        r"repondre|"
-                       r"mettre_a_la_corbeille|verifier_autorisations|memoire_du_mac|depenses|tableau_de_bord|"
+                       r"mettre_a_la_corbeille|verifier_autorisations|memoire_du_mac|depenses|tableau_de_bord|fenetre_agent|"
                        r"lancer_tache_de_fond|annuler_tache|dire_a_un_agent|programmer_annonce|annuler_programme|"
                        # Un bouton posé sur son téléphone : « c'est posé », écrit par le code (poche.py).
                        r"sur_le_telephone|"
@@ -1883,6 +1883,61 @@ def lit_que_whatsapp(outil: str, entree: dict[str, Any], apps_vues: Iterable[str
     return False
 
 
+# Ton iPhone, par la Recopie de l'iPhone (l'app d'Apple « iPhone Mirroring », com.apple.ScreenContinuity) : l'écran
+# de l'iPhone arrive sur le Mac en image, sans boutons lisibles par l'accessibilité. Le Gardien ne sait donc pas quelle
+# app y est ouverte (ta banque, tes messages, tes réglages) : ses gestes là-bas passent par ton oui, une fois par
+# demande (config.IPHONE_ECRAN), redemandé s'il a lu autre chose que l'écran de l'iPhone (une page, un mail), jamais
+# pendant un appel ni à la demande d'un agent. Regarder l'écran (see) passe seul, comme pour les autres apps.
+_IPHONE = re.compile(r"\s*(iphone mirroring|recopie de l['’]iphone|iphone-synchronisierung|duplicaci[oó]n del iphone"
+                     r"|duplica iphone|(com\.apple\.)?screencontinuity)\s*", re.IGNORECASE)
+
+
+def est_iphone(app: str) -> bool:
+    """« iPhone Mirroring », « Recopie de l’iPhone »… : la fenêtre qui est ton iPhone."""
+    return bool(_IPHONE.fullmatch(str(app or "")))
+
+
+def vise_iphone(action: str, entree: dict[str, Any], apps_vues: Iterable[str]) -> bool:
+    """Un geste (toucher, taper, glisser, ⌘1…) qui arriverait dans la fenêtre de ton iPhone."""
+    return action in GESTES_VERS_MESSAGES and any(est_iphone(a) for a in apps_du_geste(action, entree, apps_vues))
+
+
+# L'ouvrir (open -a "iPhone Mirroring", puis éventuellement attendre) : rien à lire dans ce que ça répond.
+_OUVRE_IPHONE = re.compile(r"\s*open\s+(?:-a\s+(?:\"iPhone Mirroring\"|'iPhone Mirroring'|iPhone\\ Mirroring)"
+                           r"|-b\s+com\.apple\.ScreenContinuity)\s*(?:(?:;|&&)\s*sleep\s+\d+(?:\.\d+)?\s*)?",
+                           re.IGNORECASE)
+
+
+def lit_que_iphone(outil: str, entree: dict[str, Any], apps_vues: Iterable[str]) -> bool:
+    """Vrai si cet outil ne lit que l'écran de ton iPhone (son see, ses gestes, l'ouvrir, attendre qu'il réponde)."""
+    if outil == "Bash":
+        return bool(_OUVRE_IPHONE.fullmatch(str(entree.get("command") or "")))
+    if not outil.startswith("mcp__mac__"):
+        return False
+    action = nom_action(outil)
+    if action in {"sleep", "permissions"}:  # rien de lu
+        return True
+    if action == "see":
+        apps = {nom_app(entree.get("app_target"))}
+    elif action in GESTES_VERS_MESSAGES | {"scroll"}:  # ce qu'il en relit vient de la fenêtre visée
+        apps = cibles_mac(action, entree, apps_vues)
+    elif action in {"app", "window"}:
+        apps = {nom_app(entree.get("app") or entree.get("name") or entree.get("app_target"))}
+    else:
+        return False
+    return bool(apps) and all(est_iphone(a) for a in apps)
+
+
+QUESTION_IPHONE = ("Je prends la main sur ton iPhone, par la Recopie de l'iPhone, pour cette demande (ouvrir des apps, "
+                   "toucher, taper, faire défiler ; rien de payé, et rien d'envoyé que tu ne m'aies dicté, sans te "
+                   "redemander). Laisse-le verrouillé "
+                   "près du Mac. Je peux ?")
+QUESTION_IPHONE_APRES_DEHORS = ("J'ai lu autre chose que l'écran de ton iPhone dans cette conversation (une page, un "
+                                "mail). Je prends quand même la main sur ton iPhone, par la Recopie de l'iPhone (ouvrir "
+                                "des apps, toucher, taper ; rien de payé, et rien d'envoyé que tu ne m'aies dicté, sans "
+                                "te redemander). Je peux ?")
+
+
 # ── Mémoire des refus : pourquoi il a bloqué, et tes règles 📌 « autorise ça désormais » ──
 # Chaque fois qu'il te demande ou qu'il refuse d'office, il note quoi et pourquoi (en mémoire vive, les derniers
 # BLOCAGES_MAX) : « pourquoi tu as bloqué ? » les lui relit. « Autorise ça désormais » fait d'une question une règle
@@ -2262,6 +2317,10 @@ class Gardien:
         # été lu (une page, un mail, une commande), dans la demande comme dans la conversation.
         self.ailleurs = False
         self.ailleurs_dans_le_fil = False
+        # Pareil, sans compter l'écran de ton iPhone (la Recopie de l'iPhone) : ses gestes sur l'iPhone ne passent sans
+        # nouvelle question que si rien d'autre n'a été lu.
+        self.hors_iphone = False
+        self.hors_iphone_dans_le_fil = False
         # La demande vient de ton iPhone, par iMessage (distance.py) : tu n'es pas devant le Mac.
         self.a_distance = False
         # La demande a été entendue pendant un appel : elle peut venir d'un participant (sa voix dans les
@@ -2277,28 +2336,32 @@ class Gardien:
     def nouvelle_demande(self, mefiance: bool = False, en_appel: bool = False) -> None:
         self._reponses.clear()
         self.mefiance, self.contenu_externe, self.en_appel = mefiance or en_appel, False, en_appel
-        self.ailleurs = False
+        self.ailleurs = self.hors_iphone = False
         self._mefiance_agent = mefiance
         # Les apps vues juste avant restent valables (« clique sur OK » juste après), jusqu'au prochain see.
         self._vu_cette_demande = False
         self._tape_whatsapp = False
 
-    def a_lu_dehors(self, ailleurs: bool = True) -> None:
+    def a_lu_dehors(self, ailleurs: bool = True, hors_iphone: bool = True) -> None:
         """Il vient de lire (ou va lire) un texte venu d'ailleurs : une page, un mail, une sortie de commande.
-        `ailleurs` faux : seulement l'écran de WhatsApp (méfiance quand même, mais ses gestes y restent possibles)."""
+        `ailleurs` faux : seulement l'écran de WhatsApp (méfiance quand même, mais ses gestes y restent possibles).
+        `hors_iphone` faux : seulement l'écran de ton iPhone (pareil, pour ses gestes sur l'iPhone)."""
         self.contenu_externe = self.dehors_dans_le_fil = True
         if ailleurs:
             self.ailleurs = self.ailleurs_dans_le_fil = True
+        if hors_iphone:
+            self.hors_iphone = self.hors_iphone_dans_le_fil = True
         noter_lecture_dehors()
 
     def a_lu(self, outil: str, entree: dict[str, Any]) -> None:
         """Cet outil lui fait lire quelque chose : venu d'ailleurs (tous, sauf _INTERNES), et d'où."""
         if lit_dehors(outil):
-            self.a_lu_dehors(ailleurs=not lit_que_whatsapp(outil, entree, self._apps_vues))
+            self.a_lu_dehors(ailleurs=not lit_que_whatsapp(outil, entree, self._apps_vues),
+                             hors_iphone=not lit_que_iphone(outil, entree, self._apps_vues))
 
     def conversation_neuve(self) -> None:
         """La conversation de Claude repart de zéro (/clear, ou un Claude Code neuf) : plus rien d'ailleurs dedans."""
-        self.dehors_dans_le_fil = self.ailleurs_dans_le_fil = False
+        self.dehors_dans_le_fil = self.ailleurs_dans_le_fil = self.hors_iphone_dans_le_fil = False
 
     def _motif_whatsapp(self, action: str, entree: dict[str, Any]) -> str | None:
         """Pourquoi ce geste vers Messages ou WhatsApp est refusé d'office, ou None (il passera par ton oui)."""
@@ -2322,6 +2385,19 @@ class Gardien:
                     "lui qui parle. Dis-lui ce qu'il y a à faire, il le fera lui-même.")
         # Après une page ou un mail lus : plus de refus, mais sa question à lui (voir _decider), qui le dit.
         return None
+
+    def _motif_iphone(self) -> str | None:
+        """Pourquoi ce geste sur ton iPhone est refusé d'office, ou None (il passera par ton oui, selon ton réglage)."""
+        if config.IPHONE_ECRAN == "non":
+            return ("Ton iPhone est fermé à mes gestes (JERVIS_IPHONE_ECRAN=non) : dis-lui quoi faire sur son iPhone, "
+                    "ou sers-toi de sur_le_telephone s'il est sur son téléphone.")
+        if self.en_appel or self.mefiance:
+            return ("Pas de gestes sur son iPhone pendant un appel ni à la demande d'un agent : ce n'est peut-être pas "
+                    "lui qui parle. Dis-lui ce qu'il y a à faire, il le fera lui-même.")
+        return None
+
+    def _iphone_apres_dehors(self) -> bool:
+        return config.MEFIANCE and (self.hors_iphone or self.hors_iphone_dans_le_fil)
 
     def _noter_vue(self, entree: dict[str, Any]) -> None:
         if not self._vu_cette_demande:
@@ -2649,6 +2725,9 @@ class Gardien:
         whatsapp = outil.startswith("mcp__mac__") and _vise_messages(nom_action(outil), entree, self._apps_vues)
         if whatsapp and (motif := self._motif_whatsapp(nom_action(outil), entree)):
             return PermissionResultDeny(message=motif)
+        iphone = outil.startswith("mcp__mac__") and vise_iphone(nom_action(outil), entree, self._apps_vues)
+        if iphone and (motif := self._motif_iphone()):
+            return PermissionResultDeny(message=motif)
         if outil == "mcp__mac__see":
             self._noter_vue(entree)
         decision = politique(outil, entree, self._apps_vues)
@@ -2668,6 +2747,9 @@ class Gardien:
                 and config.MEFIANCE and (self.ailleurs or self.ailleurs_dans_le_fil)):
             # éteindre ou redémarrer « libre » : pas sur l'ordre d'une page ou d'un mail
             decision = Decision.DEMANDER
+        if iphone and (config.IPHONE_ECRAN != "libre" or self._iphone_apres_dehors()):
+            # ses gestes sur ton iPhone : ton oui une fois pour la demande (il ne voit pas quelle app y est ouverte)
+            decision, autorisable, pourquoi = Decision.DEMANDER, False, "des gestes sur ton iPhone (Recopie de l'iPhone)"
         # Avant cet outil-ci (une commande lit aussi le dehors), dans cette demande ou plus tôt dans la conversation.
         deja_dehors = self.contenu_externe or self.mefiance or self.dehors_dans_le_fil
         # Le dossier d'un git clone / init, trouvé une seule fois : c'est lui qu'on te montre et lui seul qui s'ouvre
@@ -2820,6 +2902,10 @@ class Gardien:
                     question = ("J'ai lu autre chose que WhatsApp dans cette conversation (une page, un mail). Je "
                                 "prends quand même la main sur WhatsApp à l'écran (cliquer, chercher, taper, sans rien "
                                 "envoyer). Je peux ?")
+            elif iphone:  # un seul « oui » pour tous ses gestes sur ton iPhone pendant cette demande
+                cle, question = "iphone:gestes", QUESTION_IPHONE
+                if self._iphone_apres_dehors():  # son oui d'avant la lecture ne vaut pas pour après
+                    cle, question = "iphone:gestes:apres-dehors", QUESTION_IPHONE_APRES_DEHORS
             elif outil.startswith("mcp__mac__") and (app := atelier(action, entree, apps)):
                 cle = f"atelier:{app}"  # un seul « oui » pour tout le travail dans Cursor pendant cette demande
                 question = _decrire_atelier(app, action, entree)

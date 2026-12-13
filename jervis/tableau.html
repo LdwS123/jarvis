@@ -65,6 +65,8 @@ h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
   background-repeat: no-repeat;
 }
 .vide { color: var(--brume); font-size: 13px; max-width: 34ch; }
+/* « Rien pour l'instant » se tait dès qu'un échange est en cours, sur la page comme dans « Tout voir ». */
+#fil:has(+ #direct:not(:empty)) > .vide, #salon-fil:has(+ #salon-bas #direct:not(:empty)) > .vide { display: none; }
 .chiffre { font-family: var(--chiffres); font-variant-numeric: tabular-nums; }
 
 /* --- Réglette du mois --- */
@@ -384,6 +386,63 @@ body.occupe .salon-etat i { animation: souffle 1.2s ease-in-out infinite; }
 .ecrire .stop-chat svg { width: 12px; height: 12px; fill: currentColor; display: block; }
 body.occupe .ecrire .stop-chat { display: block; }
 .ecrire .stop-chat:hover, .ecrire .stop-chat:focus-visible { border-color: var(--alerte); color: var(--alerte); background: rgba(229, 72, 77, .12); }
+.ecrire { flex-wrap: wrap; }
+.ecrire textarea { order: 2; }
+.ecrire .joindre { order: 1; padding: 6px 8px; color: var(--brume); background: none; border: 1px solid var(--filet); border-radius: 5px; cursor: pointer; display: grid; place-items: center; }
+.ecrire .joindre svg { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ecrire .joindre:hover, .ecrire .joindre:focus-visible, .ecrire .joindre[aria-pressed="true"] { color: var(--cyan); border-color: var(--cyan); outline: none; }
+.ecrire .stop-chat, .ecrire button[type="submit"] { order: 3; }
+.cache { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+:root:not([data-distant="oui"]) #b-position { display: none; }   /* ta position : seulement depuis ton téléphone */
+/* Pendant qu'il travaille, ce que devient ton message : il précise, il remplace, un agent s'en charge à côté, ou après.
+   Les puces n'apparaissent que s'il y a quelque chose en cours. */
+.modes { display: none; width: 100%; order: 0; flex-wrap: wrap; gap: 6px; align-items: center; }
+body.occupe .modes { display: flex; }
+.ecrire .modes button {
+  padding: 5px 11px; border-radius: 999px; font-size: 12px; color: var(--brume); background: rgba(28, 27, 25, .45);
+  transition: color .15s, border-color .15s, background .15s;
+}
+.ecrire .modes button[aria-checked="true"] { color: var(--cyan); border-color: rgba(243, 240, 232, .6); background: rgba(243, 240, 232, .1); }
+.modes .aide { width: 100%; font-size: 11.5px; color: var(--brume); }
+/* Ce que tu joins : la photo en vignette, le fichier, ta position. Un × pour l'enlever. */
+.pieces { display: flex; width: 100%; order: 0; gap: 6px; flex-wrap: wrap; }
+.pieces:empty { display: none; }
+.piece {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 3px 2px 3px 3px; border-radius: 8px;
+  border: 1px solid var(--filet); background: rgba(14, 14, 13, .7); font-size: 12px; color: var(--glace);
+}
+.piece img, .piece .ico { width: 34px; height: 34px; flex: none; border-radius: 5px; object-fit: cover; display: grid; place-items: center; font-size: 16px; background: rgba(243, 240, 232, .06); }
+.piece .nom { max-width: 18ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.piece .etat { color: var(--brume); font-size: 11px; }
+.piece.envoi { opacity: .65; }
+.piece.rate { border-color: var(--alerte); }
+.piece.rate .etat { color: var(--alerte); }
+.ecrire .piece button { border: 0; padding: 4px 8px; color: var(--brume); font-size: 15px; }
+/* Dans tes bulles : ce que tu as joint, en petites étiquettes. */
+.etiquettes { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px 0 3px; }
+.etiquette { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--filet); background: rgba(14, 14, 13, .55); font-size: 11.5px; color: var(--glace); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.etiquette { color: var(--cyan); text-decoration: none; }
+/* Un geste pour ton téléphone : un gros bouton, l'adresse en clair juste en dessous, et ce qu'il va envoyer. */
+.geste { display: flex; flex-direction: column; gap: 7px; max-width: 62ch; padding: 10px; border-radius: 12px; border: 1px solid rgba(243, 240, 232, .35); background: rgba(243, 240, 232, .05); }
+.geste .faire {
+  display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 10px 16px; border-radius: 10px;
+  border: 1px solid rgba(243, 240, 232, .65); background: radial-gradient(circle at 50% 0%, rgba(243, 240, 232, .2), rgba(28, 27, 25, .9) 75%);
+  color: var(--glace); font: 500 15px/1.25 var(--texte); text-align: center; text-decoration: none; cursor: pointer;
+  box-shadow: 0 0 18px rgba(243, 240, 232, .18); transition: transform .12s, box-shadow .2s;
+}
+.geste .faire:hover, .geste .faire:focus-visible { box-shadow: 0 0 26px rgba(243, 240, 232, .38); outline: none; }
+.geste .faire:active { transform: scale(.98); }
+.geste .faire .ico { font-size: 19px; line-height: 1; }
+.geste .domaine { font: 11.5px/1.3 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .06em; color: var(--brume); text-align: center; overflow-wrap: anywhere; }
+.geste .garde { font-size: 12.5px; color: var(--vigilance); text-align: center; }
+.geste .contenu { max-height: 7em; overflow: auto; padding: 6px 9px; border: 1px dashed var(--filet); border-radius: 6px; font-size: 12.5px; color: var(--brume); white-space: pre-wrap; overflow-wrap: anywhere; }
+.geste.fait { opacity: .55; }
+/* Sur le Mac, le panneau a une hauteur fixe : ce qui se passe en direct défile au lieu de déborder, et les gestes se font discrets. */
+:root:not([data-distant="oui"]) #fil + #direct { flex: 0 1 auto; min-height: 64px; max-height: 42vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+:root:not([data-distant="oui"]) #fil + #direct .geste { padding: 6px; gap: 5px; }
+:root:not([data-distant="oui"]) #fil + #direct .geste .faire { min-height: 0; padding: 6px 12px; font-size: 13.5px; }
+.geste.fait .faire { border-color: var(--filet); box-shadow: none; background: none; }
+.info-chat { align-self: center; max-width: 90%; padding: 4px 12px; border: 1px solid var(--filet); border-radius: 999px; font-size: 12px; color: var(--brume); text-align: center; animation: entree .4s ease both; }
 /* Des idées de demandes, dans le chat en grand : un clic les écrit pour toi, tu n'as plus qu'à envoyer. */
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .suggestions button {
@@ -398,16 +457,63 @@ body.occupe .ecrire .stop-chat { display: block; }
 .actions .quoi { color: var(--brume); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .actions .fois { color: var(--brume); font: 14px/1 var(--chiffres); }
 
+
+/* --- To-do : une tâche entière à cocher, ses étapes apparaissent au survol --- */
+.todo { margin-top: 22px; flex: 0 1 auto; min-height: 64px; overflow-y: auto; scrollbar-width: thin; }
+.todo .tache { padding: 5px 0; }
+.todo .tache > label { display: flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; }
+.todo input { accent-color: var(--cyan); margin: 0; }
+.todo .tache.fait > label span { text-decoration: line-through; color: var(--brume); }
+.todo .etapes { list-style: none; padding: 0 0 0 22px; margin: 0; max-height: 0; overflow: hidden; transition: max-height .25s; font-size: 12px; color: var(--brume); display: block; }
+.todo .tache:hover .etapes { max-height: 160px; margin-top: 4px; }
+.todo .etapes label { display: flex; gap: 6px; align-items: center; padding: 2px 0; cursor: pointer; }
+
 /* --- Ses agents --- */
-.agents { margin-top: 26px; flex: none; }
-.agents ul { list-style: none; padding: 0; display: grid; gap: 9px; }
-.agents li { display: grid; grid-template-columns: 14px 1fr auto auto; column-gap: 8px; align-items: baseline; font-size: 13px; }
+/* La colonne ne déborde jamais sur « Temps de réponse » : la liste des agents rétrécit et défile dans sa place. */
+.scene > aside:first-child { overflow: hidden; }
+.agents { margin-top: 26px; flex: 0 .35 auto; min-height: 120px; display: flex; flex-direction: column; }
+.agents ul { list-style: none; padding: 0 4px 0 0; margin: 0; display: grid; gap: 9px; align-content: start;
+             min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.agents li { display: grid; grid-template-columns: 14px 1fr auto auto auto auto; column-gap: 8px; align-items: baseline; font-size: 13px; }
 .agents .pastille-agent { grid-row: 1; font-size: 10px; color: var(--cyan); }
 .agents .quoi-agent { grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agents .duree { grid-column: 3; color: var(--brume); font: 14px/1 var(--chiffres); }
-.agents .stop-agent { grid-column: 4; grid-row: 1; background: none; border: 0; color: var(--brume); cursor: pointer; font: 14px/1 var(--chiffres); padding: 0 2px; }
+.agents .stop-agent { grid-column: 6; grid-row: 1; background: none; border: 0; color: var(--brume); cursor: pointer; font: 14px/1 var(--chiffres); padding: 0 2px; }
 .agents .stop-agent:hover, .agents .stop-agent:focus-visible { color: var(--alerte); }
+.agents .dire-b { grid-column: 5; grid-row: 1; background: none; border: 0; color: var(--brume); cursor: pointer; font: 13px/1 var(--texte); padding: 0 2px; }
+.agents .dire-b:hover, .agents .dire-b:focus-visible { color: var(--cyan); outline: none; }
+/* L'icône fenêtre : sa petite fenêtre flottante, à tout moment (même fini : on relit son fil). */
+.agents .fenetre-b { grid-column: 4; grid-row: 1; align-self: center; background: none; border: 0; color: var(--brume); cursor: pointer; padding: 0 2px; line-height: 0; }
+.agents .fenetre-b svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.agents .fenetre-b:hover, .agents .fenetre-b:focus-visible { color: var(--cyan); outline: none; }
+.agents .dire-b.fenetre-b { grid-column: 5; }
+:root[data-distant="oui"] .agents .fenetre-b:not(.dire-b) { display: none; }
+/* Où il en est : une fine jauge (estimée) sous l'agent, et le temps qu'il lui reste dans la ligne de détail. */
+.agents .jauge { grid-column: 2 / -1; height: 2px; margin-top: 5px; background: var(--filet); border-radius: 1px; overflow: hidden; }
+.agents .jauge i { display: block; height: 100%; background: var(--cyan); transition: width .6s ease; }
+.agents .jauge.depasse i { background: var(--vigilance); }
+.agents .reste { grid-column: 2 / -1; color: var(--brume); font-size: 12px; margin-top: 2px; }
+/* « Lui dire… » : un mot à un agent qui travaille, sans l'arrêter. */
+.dire-agent { margin-top: 10px; display: grid; gap: 6px; }
+.dire-agent[hidden] { display: none; }
+.dire-agent label { font-size: 12px; color: var(--brume); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dire-agent .ligne { display: flex; gap: 6px; }
+.dire-agent input {
+  flex: 1; min-width: 0; padding: 7px 10px; border-radius: 6px; background: rgba(14, 14, 13, .7); border: 1px solid var(--filet);
+  color: var(--glace); font: 13px/1.3 var(--texte);
+}
+.dire-agent input:focus { outline: none; border-color: var(--cyan); }
+.dire-agent button { background: none; border: 1px solid var(--filet); border-radius: 5px; color: var(--glace); cursor: pointer; font: 13px/1 var(--texte); padding: 6px 12px; }
+.dire-agent button[type="submit"] { border-color: rgba(243, 240, 232, .45); color: var(--cyan); }
+.dire-agent .aide { font-size: 11.5px; color: var(--brume); }
 .agents .detail { grid-column: 2 / -1; color: var(--brume); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agents .pas { grid-column: 2 / -1; list-style: none; margin: 6px 0 2px; padding: 6px 8px; font-size: 12px; color: var(--brume); display: grid; gap: 2px;
+              max-height: 132px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--filet); border-radius: 5px; scrollbar-width: thin; }
+.agents .pas[hidden] { display: none; }
+.agents .brief-agent { grid-column: 1 / -1; margin: 6px 0 2px; padding: 8px; font: 11.5px/1.4 ui-monospace, Menlo, monospace; color: var(--brume); white-space: pre-wrap; max-height: 220px; overflow-y: auto; border: 1px solid var(--filet); border-radius: 5px; }
+.agents .brief-agent[hidden] { display: none; }
+.agents .pas li { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agents .pas li.pas-actuel { color: var(--cyan); }
 .agents li.vide { display: block; }
 .agents li.fini { opacity: .55; }
 .agents li.fini .pastille-agent { color: var(--brume); }
@@ -435,7 +541,17 @@ body.occupe .ecrire .stop-chat { display: block; }
 @keyframes souffle { 50% { opacity: .35; } }
 
 /* --- La bande du bas --- */
-.bas { display: grid; grid-template-columns: 1.45fr 1fr 1.35fr; gap: 36px; height: 168px; }
+.bas { display: grid; grid-template-columns: 1.45fr 1fr 1.35fr; gap: 28px; height: 84px; overflow: hidden; }
+.bas h2 { margin: 0 0 4px; }
+.bas .legende, .bas .note-chrono { display: none; }
+.bas .total { font-size: 30px; padding-top: 0; }
+.bas .total small { font-size: 14px; }
+.bas .etapes { margin-top: 3px; gap: 2px 8px; font-size: 11px; }
+.bas .limites { gap: 4px; }
+.bas .limite .tete b { font-size: 22px; }
+.bas .limite .tete { font-size: 11px; }
+.bas .limite .piste { margin: 2px 0; }
+.bas .usage .lettres { display: none; }
 .bas > section { min-width: 0; display: flex; flex-direction: column; }
 .legende { color: var(--brume); font-size: 12px; margin: -4px 0 6px; }
 
@@ -550,6 +666,24 @@ body[data-etat="eteint"] .poche-tete .lien-mac { color: var(--alerte); }
 :root[data-distant="oui"] .salon-tete input { order: 9; width: 100%; }
 :root[data-distant="oui"] .message, :root[data-distant="oui"] .salon-bas .direct .tour { max-width: 90%; }
 :root[data-distant="oui"] .message .copier { opacity: 1; }
+:root[data-distant="oui"] :is(.ecrire button, .ecrire .joindre, .raccourcis button, .dire-agent button, .dire-agent input) { min-height: 44px; }
+:root[data-distant="oui"] .ecrire .joindre { min-width: 44px; }
+:root[data-distant="oui"] .ecrire button[type="submit"] { padding: 0 16px; }
+:root[data-distant="oui"] .raccourcis button { padding: 0 14px 0 11px; font-size: 13px; }
+:root[data-distant="oui"] .ecrire .modes button { flex: 1 1 auto; min-height: 40px; font-size: 13px; }
+/* Sur le téléphone : le champ prend toute la largeur, et en dessous 📎 📍 … ■ Envoyer ; les quatre modes en 2 × 2. */
+:root[data-distant="oui"] .ecrire textarea { order: 1; flex: 1 1 100%; width: 100%; }
+:root[data-distant="oui"] .ecrire .joindre { order: 2; }
+:root[data-distant="oui"] #b-position { margin-right: auto; }
+:root[data-distant="oui"] body.occupe .modes { display: grid; grid-template-columns: 1fr 1fr; }
+:root[data-distant="oui"] .modes .aide { grid-column: 1 / -1; }
+:root[data-distant="oui"] .dire-agent input { font-size: 16px; }
+:root[data-distant="oui"] .agents li { padding: 2px 0; align-items: center; }
+:root[data-distant="oui"] .agents :is(.stop-agent, .dire-b) { min-width: 42px; min-height: 42px; font-size: 17px; }
+:root[data-distant="oui"] .geste .faire { min-height: 54px; font-size: 16px; }
+:root[data-distant="oui"] body.saisie .dock { display: none; }   /* le clavier est ouvert : le gros bouton se pousse */
+:root[data-distant="oui"] .fil { scroll-margin-bottom: 20px; }
+@media (hover: none) { .md .bloc-code .copier { opacity: 1; } }
 
 /* « Maintenant » : ce qu'il fait, ce qu'il attend de toi, l'essentiel en quatre tuiles, et comment il te répond. */
 .maintenant { display: none; }
@@ -564,7 +698,7 @@ body.occupe .maintenant .quoi i { animation: battre 1.1s ease-in-out infinite; }
 .maintenant .quoi small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--brume); overflow-wrap: anywhere; }
 .maintenant .question { max-width: none; font-size: 15px; background: rgba(255, 196, 92, .06); }
 .maintenant .question .choix button { flex: 1; min-height: 44px; font-size: 15px; }
-.maintenant #m-question:empty { display: none; }
+.maintenant #m-question:empty, .maintenant #m-geste:empty { display: none; }
 .tuiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tuile { min-width: 0; padding: 10px 11px 9px; border: 1px solid var(--filet); border-radius: 8px; background: rgba(14, 14, 13, .55); }
 .tuile .nom { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--brume); }
@@ -979,10 +1113,23 @@ h2::after, .j-carte h3::after { background: none; }
       <h2>Ses agents</h2>
       <p class="bilan" id="bilan-agents" hidden></p>
       <ul id="agents"></ul>
+      <form class="dire-agent" id="dire-agent" autocomplete="off" hidden>
+        <label for="dire-agent-texte" id="dire-agent-titre">Dire à l'agent</label>
+        <div class="ligne">
+          <input id="dire-agent-texte" maxlength="2000" enterkeyhint="send" placeholder="Ce qu'il doit savoir, ou changer…">
+          <button type="submit">Dire</button>
+          <button type="button" id="dire-agent-fermer" aria-label="Fermer">×</button>
+        </div>
+        <p class="aide" id="dire-agent-aide">Il le lit entre deux étapes, sans s'arrêter.</p>
+      </form>
     </section>
     <section class="actions">
       <h2>Ses dernières actions</h2>
       <ul id="actions"></ul>
+    </section>
+    <section class="todo" aria-label="À faire">
+      <h2>À faire</h2>
+      <div id="todo"></div>
     </section>
   </aside>
 
@@ -1110,6 +1257,7 @@ h2::after, .j-carte h3::after { background: none; }
       <h2>Maintenant</h2>
       <div class="quoi" role="status" aria-live="polite"><i aria-hidden="true"></i><div><b id="m-quoi">…</b><small id="m-detail"></small></div></div>
       <div id="m-question"></div>
+      <div id="m-geste"></div>
       <div class="tuiles" id="tuiles"></div>
       <div class="choix-voix">
         <span class="titre" id="titre-voix">Il te répond</span>
@@ -1151,6 +1299,18 @@ h2::after, .j-carte h3::after { background: none; }
         <button type="button" data-remplir="Écris à "><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Écris à</button>
       </div>
       <form class="ecrire" id="ecrire" autocomplete="off">
+        <div class="modes" id="modes" role="radiogroup" aria-label="Il est occupé : ton message">
+          <button type="button" role="radio" data-mode="precise" title="Il l'ajoute à ce qu'il fait">＋ Précise</button>
+          <button type="button" role="radio" data-mode="plutot" title="Il lâche ce qu'il fait et passe à ça">↻ Plutôt ça</button>
+          <button type="button" role="radio" data-mode="parallele" title="Un agent s'en charge à côté">⚡ En parallèle</button>
+          <button type="button" role="radio" data-mode="apres" title="Il le lit quand il a fini">Après</button>
+          <span class="aide" id="aide-mode"></span>
+        </div>
+        <div class="pieces" id="pieces" aria-live="polite"></div>
+        <input type="file" id="fichier" class="cache" tabindex="-1" multiple
+               accept="image/*,application/pdf,.pdf,.txt,.md,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.pages,.numbers,.key,.m4a,.mp3,.wav,.mov,.mp4,.json,.rtf,.zip">
+        <label for="fichier" class="joindre" id="b-joindre" role="button" tabindex="0" title="Joindre une photo ou un fichier" aria-label="Joindre une photo ou un fichier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></label>
+        <button type="button" class="joindre" id="b-position" aria-pressed="false" title="Lui envoyer où tu es" aria-label="Lui envoyer ta position"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
         <textarea id="message" rows="1" maxlength="4000" aria-label="Lui écrire"></textarea>
         <button type="button" class="stop-chat" id="stop-chat" aria-label="Arrêter" title="Arrêter (⌘ .)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg></button>
         <button type="submit" aria-label="Envoyer">Envoyer</button>
@@ -1821,7 +1981,7 @@ function peindreFil({ echanges, neuf }) {
     const tour = el("div", "tour " + t.qui + (t.ecrit ? " ecrit" : ""));
     const ou = t.ecrit ? (t.canal === "chat" ? ", par écrit" : ", " + t.canal) : "";
     tour.append(el("span", "qui", (t.qui === "toi" ? "Toi" : PRENOM) + ou),
-                t.qui === "steve" && t.ecrit ? md(t.texte) : el("p", "", t.texte));
+                ...(t.qui === "steve" && t.ecrit ? [md(t.texte)] : t.qui === "toi" ? texteToi(t.texte) : [el("p", "", t.texte)]));
     return tour;
   }));
   if (enBas) fil.scrollTop = fil.scrollHeight;
@@ -1885,8 +2045,25 @@ function peindreBilan(b) {
   }));
 }
 
-const tempsEcoule = s => (s < 90 ? s + " s" : Math.round(s / 60) + " min");
+const tempsEcoule = s => (s < 90 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : Math.floor(s / 3600) + " h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0"));
+// « 4 min écoulées · encore ~6 min (55 %) » ; sans agent passé pour comparer, juste le temps écoulé.
+function direReste(secondes, est) {
+  const ecoule = tempsEcoule(secondes) + " écoulée" + (secondes >= 2 ? "s" : "");
+  if (est.pourcent == null) return ecoule + " · pas encore d'estimation";
+  if (est.restant == null) return ecoule + " · plus long que d'habitude (" + tempsEcoule(est.habituel) + ")";
+  return ecoule + " · encore ~" + tempsEcoule(Math.max(30, est.restant)) + " (" + est.pourcent + " %)";
+}
 const STATUTS_AGENT = { "en cours": ["en-cours", "●"], "finie": ["fini", "✓"], "échec": ["fini echec", "✕"], "annulée": ["fini", "–"] };
+const agentsOuverts = new Set();
+const briefsOuverts = new Set();
+// Une petite icône au trait (16 × 16), construite nœud par nœud comme le reste de la page.
+function icone(...traces) {
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of traces) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); svg.append(p); }
+  return svg;
+}
 function peindreAgents(agents) {
   const liste = $("agents");
   if (!agents.length) {
@@ -1899,7 +2076,21 @@ function peindreAgents(agents) {
     const li = el("li", classe + (a.attend ? " attend" : ""));
     const pastille = el("span", "pastille-agent", signe);
     pastille.setAttribute("aria-hidden", "true");
-    li.append(pastille, el("span", "quoi-agent", a.titre), el("span", "duree", tempsEcoule(a.secondes)));
+    const duree = el("span", "duree", tempsEcoule(a.secondes));
+    duree.title = a.statut === "en cours" ? "Temps écoulé" : "Durée";
+    li.append(pastille, el("span", "quoi-agent", a.titre), duree);
+    if (document.documentElement.dataset.distant !== "oui") {   // sa fenêtre s'ouvre sur l'écran du Mac
+      const fen = el("button", "fenetre-b");
+      fen.type = "button";
+      fen.title = fen.ariaLabel = "Ouvrir sa fenêtre flottante";
+      fen.append(icone("M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5z", "M1.75 5.75h12.5"));
+      fen.addEventListener("click", async () => {
+        fen.disabled = true;
+        try { await fetch("/action/fenetre-agent-" + a.numero, { method: "POST", headers: { "X-Jeton": JETON } }); } catch { }
+        setTimeout(() => { fen.disabled = false; }, 1500);
+      });
+      li.append(fen);
+    }
     if (a.statut === "en cours") {
       const stop = el("button", "stop-agent", "×");
       stop.type = "button";
@@ -1909,12 +2100,60 @@ function peindreAgents(agents) {
         try { await fetch("/action/annuler-agent-" + a.numero, { method: "POST", headers: { "X-Jeton": JETON } }); } catch { }
         await instantane();
       });
-      li.append(stop);
+      const dire = el("button", "dire-b fenetre-b");
+      dire.append(icone("M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"));
+      dire.type = "button";
+      dire.title = dire.ariaLabel = "Lui dire quelque chose sans l'arrêter";
+      dire.addEventListener("click", () => ouvrirDireAgent(a));
+      li.append(dire, stop);
     }
     li.append(el("span", "detail", a.statut === "en cours"
-      ? (a.action || "démarre") + (a.etapes > 1 ? ", " + a.etapes + " étapes" : "")
+      ? (a.action || "démarre") + (a.outil_secondes >= 20 ? " (depuis " + tempsEcoule(a.outil_secondes) + ")" : "")
+        + (a.etapes > 1 ? ", " + a.etapes + " étapes" : "")
       : a.statut + (a.fini_il_y_a != null ? ", il y a " + tempsEcoule(a.fini_il_y_a) : "")
         + (a.jetons ? ", " + jetons(a.jetons) : "")));
+    if (a.statut === "en cours" && !a.attend) {
+      const est = a.estimation || {};
+      li.append(el("span", "reste", direReste(a.secondes, est)));
+      if (est.pourcent != null) {
+        const jauge = el("span", "jauge" + (est.restant == null ? " depasse" : ""));
+        const barre = document.createElement("i");
+        barre.style.width = est.pourcent + "%";
+        jauge.append(barre);
+        jauge.setAttribute("role", "progressbar");
+        jauge.setAttribute("aria-valuenow", String(est.pourcent));
+        jauge.title = est.base ? "Estimé d'après " + est.base : "";
+        li.append(jauge);
+      }
+    }
+    if (a.brief) {
+      const voir = el("button", "dire-b"), bloc = el("pre", "brief-agent", a.brief);
+      voir.type = "button"; voir.textContent = "Instructions";
+      voir.title = voir.ariaLabel = "Voir les instructions de cet agent";
+      bloc.hidden = !briefsOuverts.has(a.numero);
+      voir.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (briefsOuverts.has(a.numero)) briefsOuverts.delete(a.numero); else briefsOuverts.add(a.numero);
+        bloc.hidden = !briefsOuverts.has(a.numero);
+      });
+      li.append(voir, bloc);
+    }
+    if (a.pas && a.pas.length) {
+      const total = a.etapes || a.pas.length, debut = total - a.pas.length;
+      const ol = el("ol", "pas");
+      ol.hidden = !agentsOuverts.has(a.numero);
+      a.pas.forEach((p, i) => ol.append(el("li", i === a.pas.length - 1 && a.statut === "en cours" ? "pas-actuel" : "", `${debut + i + 1}. ${p}`)));
+      li.append(ol);
+      ol.title = "Ses dernières étapes (clic sur l'agent pour replier)";
+      if (!ol.hidden) requestAnimationFrame(() => { ol.scrollTop = ol.scrollHeight; });   // la dernière étape en vue
+      li.style.cursor = "pointer";
+      li.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;
+        if (agentsOuverts.has(a.numero)) agentsOuverts.delete(a.numero); else agentsOuverts.add(a.numero);
+        ol.hidden = !agentsOuverts.has(a.numero);
+        if (!ol.hidden) ol.scrollTop = ol.scrollHeight;
+      });
+    }
     return li;
   }));
   peindreOccupe();
@@ -2045,7 +2284,9 @@ function peindreMaintenant() {
   const question = enCours.find(m => m.qui === "question"), ecrit = enCours.find(m => m.qui === "steve");
   const action = (e.outils || []).at(-1);
   let quoi = majuscule(ETATS[etat].phrase), detail = etat === "veille" ? "Maintiens le bouton en bas pour lui parler." : ETATS[etat].aide;
+  const geste = gestesEnAttente().at(-1);
   if (question) { quoi = "Il attend ta réponse"; detail = "Oui ou non, juste en dessous."; }
+  else if (geste) { quoi = "Un bouton t'attend"; detail = "Touche-le : ton téléphone fait le reste."; }
   else if (ecrit) { quoi = "Il t'écrit"; detail = "Sa réponse arrive dans la conversation."; }
   else if (agents.length) detail = `Agent n° ${agents[0].numero} : ${agents[0].action || agents[0].titre}`;
   else if (action && etat !== "eteint" && etat !== "erreur") detail = `Dernière action : ${action.nom}, ${action.action}`;
@@ -2053,6 +2294,8 @@ function peindreMaintenant() {
   $("m-detail").textContent = detail;
   siChange("m-question", question ? [question.n, question.texte] : null,
            () => $("m-question").replaceChildren(...(question ? [blocQuestion(question)] : [])));
+  siChange("m-geste", geste ? [geste.n, geste.fait] : null,
+           () => $("m-geste").replaceChildren(...(geste ? [blocGeste(geste)] : [])));
   siChange("tuiles", [e.systeme?.batterie, e.systeme?.processeur, agents.map(a => a.titre), e.bilan_agents, e.souvenirs, e.usage?.limites],
            () => peindreTuiles(e, agents));
 }
@@ -2061,7 +2304,7 @@ function peindreMaintenant() {
 let etat = "demarre", phase = 0, niveau = 0, couleur = C.trait.slice();
 const histoire = [];           // le volume des ~10 dernières secondes : [sa voix, ton micro], le plus récent d'abord
 const POINTS = 120;
-const fort = (x, plancher = 0) => Math.min(1, Math.pow(Math.max(0, x - plancher) * 6, .6));  // l'oreille est logarithmique
+const fort = (x, plancher = 0) => Math.min(1, Math.pow(Math.max(0, (+x || 0) - plancher) * 6, .6));  // l'oreille est logarithmique
 
 function changerEtat(nom) {
   if (!(nom in ETATS)) nom = "erreur";
@@ -2081,7 +2324,12 @@ function changerEtat(nom) {
 function peindreOccupe() {
   const ecrit = [...chat.values()].some(m => !m.fini && m.qui !== "question");
   const agents = !!document.querySelector(".agents li.en-cours");
-  document.body.classList.toggle("occupe", etat === "parle" || etat === "reflechit" || ecrit);
+  const occupe = etat === "parle" || etat === "reflechit" || ecrit;
+  if (occupe !== document.body.classList.contains("occupe")) {
+    saisie.placeholder = occupe ? `Précise, ou demande autre chose…` : `Écris à ${PRENOM}…`;
+    if (occupe) { modeChoisi = "precise"; peindreModes(); }
+  }
+  document.body.classList.toggle("occupe", occupe);
   $("b-stop-tout").hidden = !agents;
 }
 
@@ -2230,15 +2478,104 @@ function blocQuestion(m) {   // sa question oui/non, avec ses deux boutons (dans
   return q;
 }
 
+// Tes bulles : le texte, et ce que ton téléphone y a joint en étiquettes (📎 la photo, 📍 ta position, qui ouvre Plans).
+const PIECE = /^\[Pièce jointe envoyée depuis ton téléphone : (.+)\]$/;
+const POSITION = /^\[Position de son téléphone : (-?[\d.]+), (-?[\d.]+) \(± (\d+) m\)\]$/;
+function texteToi(texte) {
+  const etiquettes = [], reste = [];
+  for (const ligne of String(texte || "").split("\n")) {
+    let m;
+    if ((m = ligne.match(PIECE))) {
+      etiquettes.push(el("span", "etiquette", "📎 " + m[1].split("/").pop().replace(/^\d{4}-\d\d-\d\d_\d{6}_/, "")));
+    } else if ((m = ligne.match(POSITION))) {
+      const a = el("a", "etiquette", `📍 ta position (± ${m[3]} m)`);
+      a.href = `https://maps.apple.com/?ll=${m[1]},${m[2]}&q=${encodeURIComponent("Ta position")}`;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      etiquettes.push(a);
+    } else reste.push(ligne);
+  }
+  const p = el("p", "", reste.join("\n").replace(/^\(Rien d'écrit : regarde ce que je t'envoie\.\)$/, "").trim());
+  if (!etiquettes.length) return [p];
+  const boite = el("div", "etiquettes");
+  boite.append(...etiquettes);
+  return p.textContent ? [boite, p] : [boite];
+}
+
+// Ses gestes pour ton téléphone (sur_le_telephone) : un gros bouton qui appelle, ouvre Plans, copie, partage…
+// Le lien vient du Mac, déjà vérifié ; on montre en clair où il mène (le numéro, le site en capitales).
+const GESTES = { appeler: "📞", sms: "💬", whatsapp: "🟢", mail: "✉️", itineraire: "🧭", ouvrir: "↗️", raccourci: "⚡",
+                 copier: "📋", partager: "📤", fichier: "📄" };
+function minutesDepuis(quand) {   // « 14:05 » → depuis combien de minutes (le chat ne garde que l'heure)
+  const [h, mn] = String(quand || "").split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(mn)) return 0;
+  const d = new Date();
+  return (d.getHours() * 60 + d.getMinutes() - h * 60 - mn + 1440) % 1440;
+}
+function gestesEnAttente() {
+  return [...chat.values()].filter(m => m.qui === "geste" && !m.fait && minutesDepuis(m.quand) <= 60).sort((a, b) => a.n - b.n);
+}
+async function gesteFait(m) {
+  m.fait = true;
+  document.querySelectorAll(`[data-geste="${m.n}"]`).forEach(g => g.classList.add("fait"));
+  try { await fetch(`/geste/${m.n}/fait`, { method: "POST", headers: { "X-Jeton": JETON } }); } catch { }
+  peindreMaintenant();
+}
+function blocGeste(m) {
+  const g = el("div", "geste" + (m.fait ? " fait" : ""));
+  g.dataset.geste = m.n;
+  const lien = String(m.lien || "");
+  const sur = !!lien && !/^\s*(javascript|data|vbscript|file|blob):/i.test(lien);   // (la CSP bloquerait de toute façon)
+  let faire;
+  if (m.genre === "copier" || m.genre === "partager") {
+    faire = el("button", "faire");
+    faire.type = "button";
+    faire.addEventListener("click", async () => {
+      try {
+        if (m.genre === "partager" && navigator.share) await navigator.share({ ...(m.contenu ? { text: m.contenu } : {}), ...(lien ? { url: lien } : {}) });
+        else { await navigator.clipboard.writeText([m.contenu, lien].filter(Boolean).join("\n")); faire.lastChild.textContent = "Copié ✓"; }
+        gesteFait(m);
+      } catch (e) { if (e?.name !== "AbortError") faire.lastChild.textContent = "Pas pu : réessaie"; }
+    });
+  } else if (sur) {
+    faire = el("a", "faire");
+    faire.href = lien;
+    if (/^(\/fichier\/|https?:)/i.test(lien)) { faire.target = "_blank"; faire.rel = "noopener noreferrer"; }
+    faire.addEventListener("click", () => gesteFait(m));
+  } else {
+    faire = el("span", "faire");
+  }
+  const ico = el("span", "ico", GESTES[m.genre] || "👆");
+  ico.setAttribute("aria-hidden", "true");
+  faire.append(ico, el("span", "", m.fait ? m.texte + ", fait" : m.texte));
+  g.append(faire);
+  if (m.domaine) g.append(el("div", "domaine", m.domaine.toUpperCase()));
+  if (m.nom) g.append(el("div", "domaine", m.nom));
+  if (m.garde) g.append(el("div", "garde", "⚠️ " + m.garde));
+  if (m.contenu) g.append(el("div", "contenu", m.contenu));
+  return g;
+}
+
+const MODES_MOT = { precise: ", précise", plutot: ", plutôt ça", parallele: ", en parallèle" };
+const vuInfo = new Map();   // n → quand la page a vu arriver cette petite info (« Arrêté. », « Agent 3 lancé… »)
+let minuteurInfos = null;
 function peindreDirect() {
-  const enCours = [...chat.values()].filter(m => !m.fini).sort((a, b) => a.n - b.n);
-  direct.replaceChildren(...enCours.map(m => {
+  const tous = [...chat.values()].sort((a, b) => a.n - b.n), maintenant = Date.now();
+  const dernierToi = Math.max(0, ...tous.filter(m => m.qui === "toi").map(m => m.n));
+  const montres = tous.filter(m => !m.fini
+    || (m.qui === "geste" && minutesDepuis(m.quand) <= 60 && (!m.fait || m.n > dernierToi))
+    || (m.qui === "info" && maintenant - (vuInfo.get(m.n) || 0) < 12000));
+  direct.replaceChildren(...montres.map(m => {
     if (m.qui === "question") return blocQuestion(m);
+    if (m.qui === "geste") return blocGeste(m);
+    if (m.qui === "info") return el("p", "info-chat", m.texte);
     const tour = el("div", "tour ecrit " + (m.qui === "toi" ? "toi attend" : "steve"));
-    tour.append(el("span", "qui", m.qui === "toi" ? "Toi" + (m.dit ? ", à voix haute" : m.origine === "téléphone" ? ", du téléphone" : "") : PRENOM),
-                m.qui === "toi" ? el("p", "", m.texte) : md(m.texte || "…"));
+    tour.append(el("span", "qui", m.qui === "toi" ? "Toi" + (m.dit ? ", à voix haute" : m.origine === "téléphone" ? ", du téléphone" : "") + (MODES_MOT[m.mode] || "") : PRENOM),
+                ...(m.qui === "toi" ? texteToi(m.texte) : [md(m.texte || "…")]));
     return tour;
   }));
+  clearTimeout(minuteurInfos);
+  if (montres.some(m => m.qui === "info")) minuteurInfos = setTimeout(peindreDirect, 12500);   // elles s'effacent d'elles-mêmes
   if (!salon.hidden) salonFil.scrollTop = salonFil.scrollHeight;
   peindreOccupe();
   peindreMaintenant();
@@ -2257,9 +2594,11 @@ async function suivreChat() {
     if (jetonPerime(r)) return;
     if (!r.ok) throw new Error(r.status);
     const d = await r.json();
+    const premier = versionChat === 0 || d.v < versionChat;
     if (d.v < versionChat) chat.clear();   // il a redémarré : on repart de sa numérotation
     let fini = false;
     for (const m of d.messages) {
+      if (m.qui === "info" && !vuInfo.has(m.n)) vuInfo.set(m.n, premier ? 0 : Date.now());   // les anciennes : pas montrées
       if (m.fini && chat.get(m.n)?.fini === false) fini = true;
       chat.set(m.n, m);
     }
@@ -2283,19 +2622,124 @@ function ajuster() {
   saisie.style.height = Math.min(saisie.scrollHeight + 2, 120) + "px";
 }
 
+// --- Pendant qu'il travaille : « ＋ Précise » (par défaut), « ↻ Plutôt ça », « ⚡ En parallèle », « Après » ---------
+const AIDE_MODES = {
+  precise: "Il l'ajoute à ce qu'il fait, tout de suite, sans repartir de zéro.",
+  plutot: "Il lâche ce qu'il fait et passe à ça.",
+  parallele: "Un agent s'en charge à côté ; lui continue ce qu'il fait.",
+  apres: "Il le lit quand il a fini.",
+};
+let modeChoisi = "precise";
+function peindreModes() {
+  for (const b of document.querySelectorAll("#modes button")) b.setAttribute("aria-checked", String(b.dataset.mode === modeChoisi));
+  $("aide-mode").textContent = AIDE_MODES[modeChoisi];
+}
+for (const b of document.querySelectorAll("#modes button")) {
+  b.addEventListener("click", () => { modeChoisi = b.dataset.mode; peindreModes(); saisie.focus(); });
+}
+peindreModes();
+
+// --- Ce que tu joins : photos (réduites ici à 1600 px avant de partir), fichiers, ta position -----------------
+const pieces = [];   // { nom, chemin, etat : "envoi" | "pret" | "rate", apercu, raison }
+let position = null;
+async function reduire(f) {   // une photo de 12 Mpx (4 Mo) part en JPEG de 1600 px (~300 ko) : plus vite, moins de jetons
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(f.type) || !window.createImageBitmap) return f;
+  try {
+    const img = await createImageBitmap(f);
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    if (k === 1 && f.type === "image/jpeg" && f.size < 1.5e6) return f;
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k);
+    c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", .85));
+    return blob ? new File([blob], f.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }) : f;
+  } catch { return f; }
+}
+function peindrePieces() {
+  const noeuds = pieces.map((p, i) => {
+    const c = el("span", "piece " + p.etat);
+    if (p.apercu) { const img = el("img"); img.src = p.apercu; img.alt = ""; c.append(img); }
+    else c.append(el("span", "ico", "📄"));
+    c.append(el("span", "nom", p.nom));
+    if (p.etat !== "pret") c.append(el("span", "etat", p.etat === "envoi" ? "envoi…" : p.raison || "raté"));
+    const x = el("button", "", "×");
+    x.type = "button";
+    x.ariaLabel = "Enlever " + p.nom;
+    x.addEventListener("click", () => { if (p.apercu) URL.revokeObjectURL(p.apercu); pieces.splice(i, 1); peindrePieces(); });
+    c.append(x);
+    return c;
+  });
+  if (position) {
+    const c = el("span", "piece");
+    c.append(el("span", "ico", "📍"), el("span", "nom", `Ta position (± ${Math.round(position.precision)} m)`));
+    const x = el("button", "", "×");
+    x.type = "button";
+    x.ariaLabel = "Ne pas envoyer ta position";
+    x.addEventListener("click", () => { position = null; peindrePieces(); });
+    c.append(x);
+    noeuds.push(c);
+  }
+  $("pieces").replaceChildren(...noeuds);
+  $("b-position").setAttribute("aria-pressed", String(!!position));
+}
+async function deposer(fichier) {
+  const p = { nom: fichier.name || "photo.jpg", chemin: null, etat: "envoi",
+              apercu: /^image\//.test(fichier.type) ? URL.createObjectURL(fichier) : null };
+  pieces.push(p);
+  peindrePieces();
+  try {
+    const f = await reduire(fichier);
+    const r = await fetch("/deposer", { method: "POST", body: f, signal: AbortSignal.timeout(180000),
+      headers: { "X-Jeton": JETON, "X-Nom": encodeURIComponent(f.name || p.nom), "Content-Type": f.type || "application/octet-stream" } });
+    if (r.ok) { const d = await r.json(); p.chemin = d.chemin; p.etat = "pret"; }
+    else { p.etat = "rate"; p.raison = r.status === 413 ? "trop gros" : r.status === 400 ? (await r.text()).slice(0, 60) || "pas pris" : "erreur " + r.status; }
+  } catch { p.etat = "rate"; p.raison = "pas arrivé"; }
+  peindrePieces();
+}
+$("fichier").addEventListener("change", () => {
+  for (const f of [...$("fichier").files].slice(0, Math.max(0, 6 - pieces.length))) deposer(f);
+  $("fichier").value = "";
+});
+$("b-joindre").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("fichier").click(); } });
+$("b-position").addEventListener("click", () => {
+  if (position) { position = null; return peindrePieces(); }
+  if (!navigator.geolocation) { avisChat = "Ce navigateur ne donne pas ta position."; return peindreEtatChat(); }
+  $("b-position").disabled = true;
+  navigator.geolocation.getCurrentPosition(p => {
+    position = { lat: p.coords.latitude, lon: p.coords.longitude, precision: p.coords.accuracy || 0 };
+    $("b-position").disabled = false;
+    peindrePieces();
+  }, e => {
+    avisChat = e.code === 1 ? "Ton téléphone refuse de donner ta position : Réglages → Safari → Position." : "Position introuvable pour l'instant.";
+    $("b-position").disabled = false;
+    peindreEtatChat();
+  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+});
+
 async function envoyer() {
   const texte = saisie.value.trim();
-  if (!texte || saisie.disabled) return;
+  const prets = pieces.filter(p => p.etat === "pret");
+  if ((!texte && !prets.length && !position) || saisie.disabled) return;
+  if (pieces.some(p => p.etat === "envoi")) { avisChat = "Attends une seconde : ta pièce jointe finit d'arriver sur le Mac."; return peindreEtatChat(); }
   saisie.disabled = true;
   if (DISTANT) { ouvrirVoix(); taire(); }   // le geste d'envoi ouvre le son de l'iPhone pour sa réponse
+  const mode = document.body.classList.contains("occupe") ? modeChoisi : "apres";
   try {
     const r = await fetch("/ecrire", { method: "POST", headers: { "X-Jeton": JETON, "Content-Type": "application/json" },
-                                       body: JSON.stringify({ texte }), signal: AbortSignal.timeout(4000) });
+                                       body: JSON.stringify({ texte, mode, pieces: prets.map(p => p.chemin), ...(position ? { position } : {}) }),
+                                       signal: AbortSignal.timeout(6000) });
     if (jetonPerime(r)) return;
     avisChat = r.ok ? "" : r.status === 403 ? `${PRENOM} a redémarré et ne reconnaît plus cette page : recharge-la (⌘R).`
       : r.status === 503 ? `${PRENOM} n'écoute pas encore : réessaie dans un instant.` : `Pas envoyé (erreur ${r.status}).`;
     if (r.ok) {
       saisie.value = "";
+      for (const p of pieces) if (p.apercu) URL.revokeObjectURL(p.apercu);
+      pieces.length = 0;
+      position = null;
+      modeChoisi = "precise";
+      peindreModes();
+      peindrePieces();
       ajuster();
       const d = await r.json().catch(() => ({}));
       if (DISTANT && d.n) aLire = d.n;   // sa réponse à ce message, il te la dit
@@ -2388,6 +2832,34 @@ window.addEventListener("drop", e => {
   if (joindreFichiers(e.dataTransfer.files)) saisie.focus();
 });
 // </coller>
+
+// --- « Lui dire… » : un mot à un agent de fond qui travaille, qu'il lit entre deux étapes ---------------------------
+const formAgent = $("dire-agent"), texteAgent = $("dire-agent-texte");
+let agentVise = null;
+function ouvrirDireAgent(a) {
+  agentVise = a.numero;
+  $("dire-agent-titre").textContent = `Dire à l'agent ${a.numero} (« ${a.titre} »)`;
+  $("dire-agent-aide").textContent = "Il le lit entre deux étapes, sans s'arrêter.";
+  formAgent.hidden = false;
+  texteAgent.focus();
+}
+$("dire-agent-fermer").addEventListener("click", () => { formAgent.hidden = true; agentVise = null; });
+formAgent.addEventListener("submit", async e => {
+  e.preventDefault();
+  const texte = texteAgent.value.trim();
+  if (!texte || agentVise === null || texteAgent.disabled) return;
+  texteAgent.disabled = true;
+  try {
+    const r = await fetch(`/agent/${agentVise}/dire`, { method: "POST", body: JSON.stringify({ texte }), signal: AbortSignal.timeout(4000),
+                                                        headers: { "X-Jeton": JETON, "Content-Type": "application/json" } });
+    if (r.ok) { texteAgent.value = ""; formAgent.hidden = true; agentVise = null; }
+    else $("dire-agent-aide").textContent = r.status === 410 ? "Trop tard : cet agent a fini." : `Pas transmis (erreur ${r.status}).`;
+  } catch {
+    $("dire-agent-aide").textContent = `${PRENOM} ne répond pas.`;
+  }
+  texteAgent.disabled = false;
+  suivreChat();
+});
 
 // --- « Ton Mac » : rester éveillé, verrouiller, l'écran, le son, la musique (eveil.py), ici comme sur ton téléphone
 function heureDe(secondes) { return new Date(secondes * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }
@@ -3062,7 +3534,7 @@ function messagesDe(e) {
   } else if (e.toi) {
     const b = el("article", "message toi"), meta = el("div", "meta");
     meta.append(el("span", "canal", CANAUX[e.canal] || e.canal), ...e.notes.map(n => el("span", "", n)), el("span", "", heure));
-    b.append(meta, el("p", "", e.toi));
+    b.append(meta, ...texteToi(e.toi));
     sortie.push(b);
   }
   if (e.steve) {
@@ -3584,6 +4056,9 @@ const reconnus = n => n ? `${n} appareil${n > 1 ? "s" : ""} déjà reconnu${n > 
 
 if (DISTANT) {
   $("marque").textContent = PRENOM;
+  const tape = () => document.body.classList.toggle("saisie", !!document.activeElement?.matches("textarea, input:not([type=file])"));
+  document.addEventListener("focusin", tape);
+  document.addEventListener("focusout", () => setTimeout(tape, 60));
   peindreVoix();
   modeParler("repos");
 }
@@ -3594,6 +4069,40 @@ mesurer();
 pouls();
 instantane();
 suivreChat();
+</script>
+<script nonce="__NONCE__">
+(function () {
+  let T = [];
+  let S = {}; try { S = JSON.parse(localStorage.getItem("steve-todo") || "{}"); } catch (e) {}
+  const boite = document.getElementById("todo");
+  const sauver = () => localStorage.setItem("steve-todo", JSON.stringify(S));
+  function caseACocher(texte, coche) {   // <label><input type=checkbox><span>texte</span></label>, nœud par nœud
+    const l = document.createElement("label"), c = document.createElement("input"), s = document.createElement("span");
+    c.type = "checkbox"; c.checked = coche; s.textContent = texte;
+    l.append(c, s);
+    return l;
+  }
+  function peindre() {
+    boite.replaceChildren();
+    T.forEach((t, i) => {
+      const d = document.createElement("div"); d.className = "tache" + (S["t" + t[0]] ? " fait" : "");
+      d.append(caseACocher(t[0], !!S["t" + t[0]]), Object.assign(document.createElement("div"), { className: "etapes" }));
+      d.querySelector("label input").onchange = e => { S["t" + t[0]] = e.target.checked; t[1].forEach((_, j) => S[t[0] + "_" + j] = e.target.checked); sauver(); peindre(); };
+      const et = d.querySelector(".etapes");
+      t[1].forEach((x, j) => {
+        const l = caseACocher(x, !!S[t[0] + "_" + j]);
+        l.querySelector("input").onchange = e => { S[t[0] + "_" + j] = e.target.checked; S["t" + t[0]] = t[1].every((_, k) => S[t[0] + "_" + k]); sauver(); peindre(); };
+        et.append(l);
+      });
+      boite.append(d);
+    });
+  }
+  let derniere = "";
+  const charger = () => fetch("/todo").then(r => r.json()).then(j => {
+    const c = JSON.stringify(j); if (c === derniere) return; derniere = c; T = j; peindre();
+  }).catch(() => {});
+  charger(); setInterval(charger, 3000);
+})();
 </script>
 </body>
 </html>

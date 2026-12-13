@@ -396,7 +396,7 @@ def _equipe(journal=print) -> tuple[Standard, Taches, Programmateur, list]:
     standard = Standard()
     taches = Taches(standard, journal)
     programmateur = Programmateur(standard, journal, taches)
-    return standard, taches, programmateur, outils_fond(taches, programmateur)
+    return standard, taches, programmateur, [*outils_fond(taches, programmateur), *poche.outils_poche()]
 
 
 async def mode_texte(muet: bool) -> None:
@@ -1279,6 +1279,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     horloge = asyncio.create_task(programmateur.tourner())
     chat.MESSAGERIE.urgence = stop_ecrit
     chat.MESSAGERIE.nouvelle_conversation = getattr(cerveau, "nouvelle_conversation", None)  # « ＋ Nouveau »
+    chat.MESSAGERIE.precision = cerveau.preciser          # « ＋ Précise » : glissé dans ce qu'il fait
+    chat.MESSAGERIE.parallele = taches.lancer_en_parallele  # « ⚡ En parallèle » : un agent s'en charge
     chat.MESSAGERIE.brancher(asyncio.get_running_loop())
     # Tu prends ton téléphone pour lui parler : sa voix sur le Mac s'arrête (dans sa boucle, pas dans le serveur)
     poche.TAIRE_LE_MAC = lambda boucle=asyncio.get_running_loop(): boucle.call_soon_threadsafe(tts.taire)
@@ -1644,9 +1646,38 @@ def mode_barre() -> None:
     bouton_pause = rumps.MenuItem("Mettre le micro en pause", callback=basculer_pause)
     bouton_eveil = rumps.MenuItem("Garder le Mac éveillé (pour le joindre de loin)",
                                   callback=lambda item: setattr(item, "state", eveil.rester_eveille()))
+    # Ses agents de fond : un clic sur l'un d'eux ouvre sa petite fenêtre flottante, sans rien lui dire.
+    menu_agents = rumps.MenuItem("Agents de fond")
+    menu_agents.add(rumps.MenuItem("Aucun agent"))   # un premier élément : il devient un sous-menu
+    vu_agents: list = [None]
+
+    def ouvrir_agent(numero: int | None) -> None:
+        threading.Thread(target=ecran.ouvrir_fenetre, args=(numero,), daemon=True, name="jervis-fenetre").start()
+
+    def peindre_agents() -> None:
+        taches = getattr(etat, "taches", None)
+        try:
+            entrees = taches.entrees_menu() if taches is not None else []
+        except Exception:  # un agent qui change pendant qu'on le lit : au prochain tour
+            return
+        if entrees == vu_agents[0]:
+            return
+        vu_agents[0] = entrees
+        en_cours = taches.nombre() if taches is not None else 0
+        menu_agents.title = f"Agents de fond ({en_cours} en cours)" if en_cours else "Agents de fond"
+        menu_agents.clear()
+        if not entrees:
+            menu_agents.add(rumps.MenuItem("Aucun agent"))
+            return
+        for numero, libelle in entrees:
+            menu_agents.add(rumps.MenuItem(libelle, callback=lambda _i, n=numero: ouvrir_agent(n)))
+        menu_agents.add(None)
+        menu_agents.add(rumps.MenuItem("Ouvrir la fenêtre des agents", callback=lambda _i: ouvrir_agent(None)))
+
     app.menu = [
         bouton_pause,
         rumps.MenuItem("Tableau de bord", callback=lambda _: ecran.ouvrir()),
+        menu_agents,
         rumps.MenuItem("Réglages… (nom, langues, voix, compte Claude)", callback=lambda _: ecran.ouvrir("reglages")),
         bouton_eveil,
         None,
@@ -1681,6 +1712,7 @@ def mode_barre() -> None:
             bouton_pause.title = titre
         if bool(bouton_eveil.state) != (eveille := eveil.voulu()):  # le tableau de bord a pu le changer
             bouton_eveil.state = eveille
+        peindre_agents()
 
     rumps.Timer(rafraichir, 0.3).start()
     threading.Thread(target=vivre, daemon=True).start()

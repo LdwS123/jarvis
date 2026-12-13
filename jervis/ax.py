@@ -270,6 +270,22 @@ def taper(pid: int, texte: str = "", entree: bool = False) -> bool:
     return True
 
 
+def coller(pid: int) -> bool:
+    """Cmd+V remis à l'app `pid` seule."""
+    try:
+        cg, (_, cf) = _graphiques(), _bibliotheques()
+    except Exception:
+        return False
+    for bas in (True, False):
+        e = cg.CGEventCreateKeyboardEvent(None, 9, bas)  # kVK_ANSI_V
+        if not e:
+            return False
+        cg.CGEventSetFlags(e, 0x100000)  # commande
+        cg.CGEventPostToPid(pid, e)
+        cf.CFRelease(e)
+    return True
+
+
 def parcourir(racine: Element, profondeur: int = 40, maxi: int = 6000) -> Iterator[Element]:
     """Tous les éléments sous `racine`, en largeur (les boutons de la barre du bas sont vite trouvés)."""
     file: deque[tuple[Element, int]] = deque([(racine, 0)])

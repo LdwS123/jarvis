@@ -39,6 +39,13 @@ class Messagerie:
         # « ＋ Nouveau » : une conversation neuve qui garde sa mémoire (Cerveau.nouvelle_conversation, une coroutine).
         self.nouvelle_conversation: Callable[[], Any] | None = None
         self._fond: set[asyncio.Future] = set()  # gardées ici le temps qu'elles tournent
+        # « ＋ Précise » : glisse ton message dans ce qu'il fait déjà. Appelé dans sa boucle avec (texte, origine,
+        # lu, sinon) ; faux s'il ne travaille pas (le message prend alors la file, comme d'habitude). `lu` : Claude
+        # l'a lu ; `sinon` : il a fini avant de le lire, le message repart dans la file.
+        self.precision: Callable[[str, str, Callable[[], None], Callable[[], None]], bool] | None = None
+        # « ⚡ En parallèle » : confié à un agent de fond pendant qu'il continue. Rend la phrase à afficher.
+        self.parallele: Callable[[str, str], str] | None = None
+        self._devant: deque[tuple[int, str, str]] = deque()  # « ↻ Plutôt ça » : passe avant ceux qui attendent
 
     # --- côté Steve (la boucle asyncio) ---------------------------------------------------------------
 
@@ -64,9 +71,15 @@ class Messagerie:
         """Le prochain message, et d'où il vient : « écrit » (le chat du Mac) ou « téléphone » (tapé ou dit depuis
         ton téléphone : tu n'es pas devant le Mac, le gardien le sait)."""
         assert self._arrivees is not None, "appelle brancher() d'abord"
-        n, texte, origine = await self._arrivees.get()
-        self.fermer(n)
-        return texte, origine
+        while True:
+            if self._devant:
+                n, texte, origine = self._devant.popleft()
+            elif (arrivee := await self._arrivees.get()) is None:
+                continue  # (le réveil d'un « plutôt ça », déjà pris)
+            else:
+                n, texte, origine = arrivee
+            self.fermer(n)
+            return texte, origine
 
     def ajouter(self, qui: str, texte: str = "", fini: bool = True, **en_plus: Any) -> int:
         """Une nouvelle bulle (« toi », « steve », « question », « info »). Renvoie son numéro. `en_plus` : ce que
@@ -150,6 +163,67 @@ class Messagerie:
             self.ajouter("info", "Arrêté.")
             return
         arrivees.put_nowait((n, texte, origine))
+
+    def recevoir_en_mode(self, texte: str, origine: str = "écrit", mode: str = "apres", dit: bool = False) -> int:
+        """Ce que tu lui écris pendant qu'il fait autre chose, et comment : « apres » (la file, comme d'habitude),
+        « precise » (glissé dans ce qu'il fait), « plutot » (il lâche ce qu'il fait et passe à ça), « parallele »
+        (un agent de fond s'en charge). Rend le numéro de ta bulle (0 : pas reçu)."""
+        if mode not in {"precise", "plutot", "parallele"}:
+            return self.recevoir_numero(texte, origine, dit)
+        texte = " ".join(texte.split())[:TEXTE_MAX]
+        with self._verrou:
+            boucle, arrivees = self._boucle, self._arrivees
+        if not texte or boucle is None or arrivees is None:
+            return 0
+        n = self.ajouter("toi", texte, fini=False, mode=mode, **({"origine": origine} if origine != "écrit" else {}),
+                         **({"dit": True} if dit else {}))
+        boucle.call_soon_threadsafe(self._en_mode, arrivees, n, texte, origine, mode)
+        return n
+
+    def _en_mode(self, arrivees: asyncio.Queue, n: int, texte: str, origine: str, mode: str) -> None:
+        """Dans la boucle de Steve. Un « stop » reste un stop, quel que soit le bouton."""
+        try:
+            if self.urgence is not None and not self.urgence(texte):
+                self.fermer(n)
+                self.ajouter("info", "Arrêté.")
+                return
+        except Exception:
+            pass
+        if mode == "precise" and self.precision is not None:
+            try:
+                if self.precision(texte, origine, lambda: self.fermer(n),
+                                  lambda: arrivees.put_nowait((n, texte, origine))):
+                    return
+            except Exception:
+                pass
+        elif mode == "plutot":
+            try:
+                if self.urgence is not None:
+                    self.urgence("stop")  # il se tait et lâche la réponse en cours…
+            except Exception:
+                pass
+            self._devant.append((n, texte, origine))  # … et prend celle-ci avant ce qui attendait
+            arrivees.put_nowait(None)
+            return
+        elif mode == "parallele" and self.parallele is not None:
+            try:
+                phrase = self.parallele(texte, origine)
+            except Exception as e:
+                phrase = f"Je n'ai pas pu lancer d'agent ({type(e).__name__}) : je le fais à la suite."
+            else:
+                self.fermer(n)
+                self.ajouter("info", phrase)
+                return
+            self.ajouter("info", phrase)
+        arrivees.put_nowait((n, texte, origine))  # pas de quoi glisser ni d'agent : la file, comme d'habitude
+
+    def geste_fait(self, n: int) -> bool:
+        """Tu as touché le bouton d'un geste sur ton téléphone (appeler, ouvrir…) : il est marqué fait."""
+        m = self.message(n)
+        if m is None or m.get("qui") != "geste":
+            return False
+        self._modifier(n, fait=True)
+        return True
 
     def arreter(self) -> bool:
         """Le bouton STOP de la page : comme un « stop » tapé, sans bulle « toi ». Faux si Steve n'écoute pas."""

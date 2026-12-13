@@ -29,6 +29,7 @@ zone d'écriture, Entrée, et il vérifie qu'il a quitté la zone.
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import subprocess
 import time
@@ -349,12 +350,19 @@ class WhatsApp:
             raise Echec("quel groupe ? Redis-moi son nom tel qu'il est dans WhatsApp")
         self.devant()
         ancien, cherche = self._trouver(MICRO), False
+        if _simple(self.ouverte()) == _simple(nom) and ancien is not None:
+            return  # la bonne discussion est déjà ouverte : l'en-tête le dit, inutile de la chercher dans la liste
         trouvees = self.discussions(nom)
         if not trouvees:
             cherche = self.chercher(nom)
             fin = time.monotonic() + 4
             while cherche and time.monotonic() < fin and not (trouvees := self.discussions(nom)):
                 time.sleep(0.3)
+        # La discussion sélectionnée apparaît parfois deux fois dans l'arbre d'accessibilité (un élément générique
+        # et un texte, jamais un bouton) : ces doublons ne comptent que pour une seule discussion.
+        boutons = [c for c in trouvees if c.texte("AXRole") == "AXButton"]
+        autres = [c for c in trouvees if c.texte("AXRole") != "AXButton"]
+        trouvees = boutons + autres[:1]
         try:
             if len(trouvees) > 1:
                 raise Echec(f"{len(trouvees)} discussions s'appellent « {nom} » dans WhatsApp : je n'envoie rien, "
@@ -405,6 +413,24 @@ class WhatsApp:
         champ, pid = self._trouver(ECRITURE), ax.pid_de(self.PROCESSUS)
         return champ is not None and pid is not None and champ.booleen("AXFocused") is not False \
             and ax.taper(pid, entree=True)
+
+    def joindre(self, chemin: str) -> bool:
+        """Met le fichier dans le presse-papiers, le colle dans la discussion, puis valide l'aperçu."""
+        champ, pid = self._trouver(ECRITURE), ax.pid_de(self.PROCESSUS)
+        if champ is None or pid is None:
+            return False
+        r = subprocess.run(["osascript", "-e", f'set the clipboard to (POSIX file "{chemin}")'],
+                           capture_output=True, timeout=15)
+        if r.returncode != 0:
+            return False
+        champ.mettre("AXFocused", True)
+        if not ax.coller(pid):
+            return False
+        time.sleep(2.5)  # l'aperçu du document s'affiche
+        ok = ax.taper(pid, entree=True)
+        time.sleep(1.0)
+        subprocess.run(["osascript", "-e", 'set the clipboard to ""'], capture_output=True, timeout=10)
+        return ok
 
     def vocaux(self) -> Counter:
         """Les bulles de vocal visibles : (identifiant, rôle, description) → combien."""
@@ -595,16 +621,42 @@ async def _envoyer_texte(contact: str, texte: str, pilote=None, groupe: str = ""
     return "ÉCHEC", "WhatsApp a gardé le texte dans la zone d'écriture (Entrée n'a rien envoyé) ; je l'ai effacé"
 
 
+async def envoyer_fichier(contact: str, chemin: str, groupe: str = "", pilote=None) -> tuple[str, str]:
+    async def _f(contact, chemin, pilote, groupe):
+        try:
+            _qui(contact, groupe)
+            if not os.path.isfile(chemin):
+                raise Echec("ce fichier n'existe pas")
+            numero, groupe = await destinataire(contact, groupe)
+            pilote = pilote or WhatsApp()
+            if raison := pilote.pret():
+                raise Echec(raison)
+            await _ouvrir(pilote, contact, groupe, numero)
+            if not await asyncio.to_thread(pilote.joindre, chemin):
+                raise Echec("WhatsApp n'a pas pris le fichier")
+        except Echec as e:
+            return "ÉCHEC", str(e)
+        return "ENVOYÉ", "le fichier est parti (à vérifier dans la discussion)"
+    return await _sans_prendre_l_ecran(_f, contact, chemin, pilote, groupe)
+
+
 @tool("envoyer_whatsapp", "Envoie un message ÉCRIT WhatsApp, à quelqu'un ou dans un groupe : « écris sur le groupe "
       "Famille que j'arrive », « dis à Mamad sur WhatsApp… ». Soit `contact` = son nom (cherché dans "
       "ton carnet, même quand l'app Contacts ne répond pas, puis parmi les groupes) ou son numéro (+33…), soit "
       "`groupe` = le nom exact du groupe (ou de la discussion) tel qu'il est dans WhatsApp ; `texte` = le "
-      "message ; `nom` = le prénom (ou le groupe) à prononcer quand tu demandes confirmation.",
+      "message ; `fichier` = chemin complet d'un fichier à envoyer (PDF, photo…) à la place du texte ; `nom` = le "
+      "prénom (ou le groupe) à prononcer quand tu demandes confirmation.",
       {"type": "object",
        "properties": {"contact": {"type": "string"}, "groupe": {"type": "string"}, "texte": {"type": "string"},
-                      "nom": {"type": "string"}},
-       "required": ["texte"]})
+                      "fichier": {"type": "string"}, "nom": {"type": "string"}},
+       "required": []})
 async def envoyer_whatsapp(args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("fichier"):
+        statut, detail = await envoyer_fichier(str(args.get("contact") or ""),
+                                               os.path.expanduser(str(args["fichier"])),
+                                               groupe=str(args.get("groupe") or ""))
+        ok = statut != "ÉCHEC"
+        return {"content": [{"type": "text", "text": f"{statut} : {detail}."}], **({} if ok else {"is_error": True})}
     statut, detail = await envoyer_texte(str(args.get("contact") or ""), str(args.get("texte") or ""),
                                          groupe=str(args.get("groupe") or ""))
     texte = f"{statut} : {detail}."

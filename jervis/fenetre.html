@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent · __PRENOM__</title>
+<style nonce="__NONCE__">
+/* La petite fenêtre flottante d'un agent de fond : un mini terminal de ce qu'il fait, et un champ pour lui parler.
+   Sobre comme le tableau de bord : fond nuit, texte crème, une seule couleur d'accent. */
+:root { --nuit: #0E0E0D; --surface: #161614; --filet: rgba(243, 240, 232, .09); --glace: #EDEAE2; --brume: #8E897F;
+        --accent: #FF5B1F; --alerte: #E5484D;
+        --mono: ui-monospace, "SF Mono", Menlo, monospace; --texte: -apple-system, "SF Pro Text", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--nuit); color: var(--glace); font: 12px/1.45 var(--texte);
+             -webkit-font-smoothing: antialiased; }
+body { display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--filet); }
+#point { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--brume); }
+#point.vit { background: var(--accent); }
+select { flex: 1; min-width: 0; background: transparent; color: var(--glace); border: 0; font: 500 12px var(--texte);
+         outline: none; -webkit-appearance: none; appearance: none; cursor: pointer; text-overflow: ellipsis; }
+select option { background: var(--surface); }
+#duree { flex: none; color: var(--brume); font: 11px var(--mono); }
+#avance { height: 2px; background: var(--filet); }
+#avance i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .6s ease; }
+#avance.depasse i { background: var(--brume); }
+#avance[hidden] { display: none; }
+#reste { padding: 4px 10px 0; color: var(--brume); font: 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#reste:empty { display: none; }
+#maintenant { padding: 4px 10px; color: var(--brume); font: 11px var(--mono); border-bottom: 1px solid var(--filet);
+              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#fil { flex: 1; overflow-y: auto; padding: 6px 10px 8px; font: 11.5px/1.5 var(--mono); }
+.l { display: flex; gap: 8px; white-space: pre-wrap; word-break: break-word; }
+.l time { flex: none; color: rgba(142, 137, 127, .6); }
+.l .s { flex: none; width: 1ch; color: var(--brume); }
+.outil .s { color: var(--glace); }
+.texte { color: var(--brume); }
+.toi, .toi .s, .lu, .lu .s { color: var(--accent); }
+.fin { color: var(--brume); margin-top: 4px; }
+#vide { color: var(--brume); padding: 14px 0; font-family: var(--texte); }
+footer { border-top: 1px solid var(--filet); padding: 7px 8px 8px; }
+#etat { min-height: 15px; padding: 0 2px 5px; color: var(--brume); font-size: 11px; }
+#etat.lue { color: var(--accent); }
+#etat.erreur { color: var(--alerte); }
+form { display: flex; gap: 6px; }
+input { flex: 1; min-width: 0; background: var(--surface); color: var(--glace); border: 1px solid var(--filet);
+        border-radius: 6px; padding: 6px 8px; font: 12px var(--texte); outline: none; }
+input:focus { border-color: rgba(255, 91, 31, .55); }
+input:disabled { opacity: .45; }
+button { flex: none; background: transparent; color: var(--glace); border: 1px solid var(--filet); border-radius: 6px;
+         padding: 0 9px; font: 500 12px var(--texte); cursor: pointer; }
+button:hover:not(:disabled) { border-color: rgba(243, 240, 232, .3); }
+button:disabled { opacity: .4; cursor: default; }
+#envoyer { color: var(--accent); border-color: rgba(255, 91, 31, .45); }
+#micro svg { width: 13px; height: 13px; display: block; fill: none; stroke: currentColor; stroke-width: 1.6; }
+#micro.actif { color: var(--accent); border-color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <span id="point"></span>
+  <select id="choix" aria-label="Agent suivi"></select>
+  <span id="duree"></span>
+</header>
+<div id="avance" hidden><i></i></div>
+<div id="reste"></div>
+<div id="maintenant">…</div>
+<div id="fil" aria-live="polite"><div id="vide">Aucun agent de fond pour l'instant.</div></div>
+<footer>
+  <div id="etat"></div>
+  <form id="form" autocomplete="off">
+    <input id="texte" placeholder="Une consigne pour l'agent…" maxlength="2000">
+    <button type="button" id="micro" title="Dicter (la dictée du Mac)" aria-label="Dicter">
+      <svg viewBox="0 0 16 16"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg>
+    </button>
+    <button type="submit" id="envoyer">Envoyer</button>
+  </form>
+</footer>
+<script nonce="__NONCE__">
+"use strict";
+const JETON = "__JETON__";
+const $ = id => document.getElementById(id);
+const fil = $("fil"), choix = $("choix"), texte = $("texte"), etat = $("etat");
+const GLYPHES = { outil: "›", texte: "·", toi: "→", lu: "✓", fin: "■" };
+const FINS = { "finie": "fini", "échec": "en échec", "annulée": "annulé" };
+
+let suivi = localStorage.getItem("fenetre-agent") ? Number(localStorage.getItem("fenetre-agent")) : null;  // null : auto
+let affiche = null;           // l'agent dont le fil est à l'écran
+let depuis = 0;               // dernière ligne reçue
+let demandeVue = Number(localStorage.getItem("fenetre-demande") || 0);
+let enAttente = null;         // une consigne envoyée : { avant: nb envoyées avant elle }
+let dernier = null;           // le dernier état de l'agent reçu
+let listeAgents = "";
+
+function heure(t) { return new Date(t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+function duree(s) { return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}`; }
+// Où il en est : estimé d'après ses étapes et la durée des agents semblables déjà finis (fond.estimer).
+function reste(a) {
+  if (!a || a.statut !== "en cours") return "";
+  const est = a.estimation || {};
+  const ecoule = `${duree(a.secondes)} écoulées`;
+  if (est.pourcent == null) return `${ecoule} · pas encore d'estimation`;
+  if (est.restant == null) return `${ecoule} · plus long que d'habitude (${duree(est.habituel)})`;
+  return `${ecoule} · encore ~${duree(Math.max(30, est.restant))} · ${est.pourcent} %`;
+}
+function dire(message, classe = "") { etat.textContent = message; etat.className = classe; }
+function vide(message) { const v = document.createElement("div"); v.id = "vide"; v.textContent = message; return v; }
+
+function ligne(e) {
+  const l = document.createElement("div");
+  l.className = "l " + e.genre;
+  const t = document.createElement("time"); t.textContent = heure(e.t);
+  const s = document.createElement("span"); s.className = "s"; s.textContent = GLYPHES[e.genre] || " ";
+  const x = document.createElement("span");
+  x.textContent = e.genre === "toi" ? `toi : ${e.texte}` : e.genre === "lu" ? `consigne lue : ${e.texte}`
+                : e.genre === "fin" ? (FINS[e.texte] || e.texte) : e.texte;
+  l.append(t, s, x);
+  return l;
+}
+
+function peindreListe(agents, numero) {
+  const cle = JSON.stringify([agents, numero, suivi]);
+  if (cle === listeAgents) return;
+  listeAgents = cle;
+  choix.replaceChildren();
+  const auto = new Option("Le plus récent en cours", "");
+  choix.add(auto);
+  for (const a of agents) {
+    const fin = a.statut === "en cours" ? "" : ` (${FINS[a.statut] || a.statut})`;
+    choix.add(new Option(`${a.numero}. ${a.titre}${fin}`, String(a.numero)));
+  }
+  choix.value = suivi === null ? "" : String(suivi);
+  if (suivi === null && numero !== null) auto.textContent = `Auto · ${numero}. ${agents.find(a => a.numero === numero)?.titre || ""}`;
+}
+
+choix.addEventListener("change", () => {
+  suivi = choix.value ? Number(choix.value) : null;
+  suivi === null ? localStorage.removeItem("fenetre-agent") : localStorage.setItem("fenetre-agent", String(suivi));
+  listeAgents = ""; enAttente = null; dire("");
+  tourner(true);
+});
+
+let enCours = false;
+async function tourner(tout_de_suite = false) {
+  if (enCours) return;
+  enCours = true;
+  try {
+    const q = new URLSearchParams({ depuis: String(depuis) });
+    if (suivi !== null) q.set("n", String(suivi));
+    const r = await fetch("/agents/fil?" + q, { cache: "no-store", headers: { "X-Jeton": JETON }, signal: AbortSignal.timeout(4000) });
+    if (r.status === 403) { dire("Recharge la fenêtre (⌘R) : Steve a redémarré.", "erreur"); return; }
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    if (d.demande && d.demande.v > demandeVue && d.demande.n !== null) {   // Steve veut te montrer cet agent-là
+      demandeVue = d.demande.v; localStorage.setItem("fenetre-demande", String(demandeVue));
+      if (d.demande.n !== suivi) { suivi = d.demande.n; localStorage.setItem("fenetre-agent", String(suivi)); listeAgents = ""; depuis = 0; enCours = false; return await tourner(true); }
+    }
+    const a = d.agent;
+    peindreListe(d.agents || [], a ? a.numero : null);
+    if (!a) { affiche = null; depuis = 0; fil.replaceChildren(vide("Aucun agent de fond pour l'instant.")); peindreEtat(null); return; }
+    if (a.numero !== affiche) {   // un autre agent : on repart de sa première ligne
+      affiche = a.numero; enAttente = null; fil.replaceChildren();
+      if (depuis !== 0) { depuis = 0; enCours = false; return await tourner(true); }  // ce fil-ci depuis sa première ligne
+    }
+    const enBas = fil.scrollHeight - fil.scrollTop - fil.clientHeight < 40;
+    for (const e of d.evenements) { if (e.i > depuis) { $("vide")?.remove(); fil.append(ligne(e)); depuis = e.i; } }
+    if (!fil.children.length) fil.append(vide("Il démarre…"));
+    if (enBas || tout_de_suite) fil.scrollTop = fil.scrollHeight;
+    peindreEtat(a);
+  } catch {
+    dire("Steve ne répond pas…", "erreur");
+  } finally {
+    enCours = false;
+  }
+}
+
+function peindreEtat(a) {
+  dernier = a;
+  $("point").className = a && a.statut === "en cours" ? "vit" : "";
+  $("duree").textContent = a ? `${a.etapes} ét. · ${duree(a.secondes)}` : "";
+  $("duree").title = a && a.statut === "en cours" ? "Étapes faites · temps écoulé" : "Étapes · durée";
+  const est = a && a.statut === "en cours" && !a.attend ? (a.estimation || {}) : {};
+  $("avance").hidden = est.pourcent == null;
+  $("avance").className = est.pourcent != null && est.restant == null ? "depasse" : "";
+  $("avance").firstElementChild.style.width = (est.pourcent || 0) + "%";
+  $("avance").title = est.base ? `Estimé d'après ${est.base}` : "";
+  $("reste").textContent = a && !a.attend ? reste(a) : "";
+  $("maintenant").textContent = !a ? "…" : a.statut !== "en cours" ? (FINS[a.statut] || a.statut)
+                              : a.attend ? `attend ta réponse : ${a.action.replace(/^attend ta réponse : /, "")}`
+                              : (a.action || "…") + (a.outil_secondes >= 20 ? `  (depuis ${duree(a.outil_secondes)})` : "");
+  const peut = !!(a && a.peut_dire);
+  texte.disabled = !peut; $("envoyer").disabled = !peut;
+  texte.placeholder = peut ? "Une consigne pour l'agent…" : a ? "Cet agent a fini." : "Pas d'agent à qui parler.";
+  if (enAttente && a) {
+    if (a.lus >= a.envoyes && a.envoyes > enAttente.avant) {
+      const s = Math.round((Date.now() - enAttente.quand) / 1000);
+      dire(`✓ Consigne lue${s >= 2 ? ` en ${duree(s)}` : ""} : il en tient compte maintenant.`, "lue");
+      enAttente = null;
+      setTimeout(() => { if (!enAttente && etat.className === "lue") dire(""); }, 8000);
+    } else if (peut && a.outil_secondes >= 20) {   // honnête : un outil long la fait attendre
+      dire(`Envoyée. Il est dans un outil depuis ${duree(a.outil_secondes)} : il la lira dès qu'il rend la main.`);
+    } else if (!peut) {
+      dire("Il a fini avant de la lire : dis-le à Steve.", "erreur"); enAttente = null;
+    }
+  }
+}
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const t = texte.value.trim();
+  if (!t || affiche === null || texte.disabled) return;
+  arreterDictee();
+  const avant = dernier ? dernier.envoyes : 0;
+  texte.disabled = true;
+  try {
+    const r = await fetch(`/agent/${affiche}/dire`, { method: "POST", body: JSON.stringify({ texte: t }), signal: AbortSignal.timeout(4000),
+                                                      headers: { "X-Jeton": JETON, "Content-Type": "application/json" } });
+    if (r.ok) { texte.value = ""; enAttente = { avant, quand: Date.now() }; dire("Envoyée : il la lit avant sa prochaine étape…"); }
+    else dire(r.status === 410 ? "Trop tard : cet agent a fini." : `Pas transmis (erreur ${r.status}).`, "erreur");
+  } catch {
+    dire("Steve ne répond pas.", "erreur");
+  }
+  texte.disabled = false;
+  texte.focus();
+  tourner();
+});
+
+// --- La dictée : celle du Mac dans la vraie fenêtre flottante ; sinon celle du navigateur, s'il en a une ----------
+const mac = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.dictee;
+const Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
+let reco = null;
+function arreterDictee() { if (reco) { try { reco.stop(); } catch { } } }
+if (!mac && !Reco) $("micro").hidden = true;
+$("micro").addEventListener("click", () => {
+  if (texte.disabled) return;
+  texte.focus();
+  if (mac) { mac.postMessage("go"); dire("Parle : la dictée du Mac écrit dans le champ, puis Envoyer (ou Entrée)."); return; }
+  if (reco) { arreterDictee(); return; }
+  reco = new Reco();
+  reco.lang = "fr-FR"; reco.interimResults = true; reco.continuous = true;
+  const debut = texte.value ? texte.value.replace(/\s*$/, " ") : "";
+  reco.onresult = ev => { texte.value = debut + Array.from(ev.results, r => r[0].transcript).join(""); };
+  reco.onend = () => { reco = null; $("micro").classList.remove("actif"); };
+  reco.onerror = () => dire("La dictée n'a pas marché ici : tape ta consigne.", "erreur");
+  $("micro").classList.add("actif");
+  reco.start();
+});
+
+tourner(true);
+// Toutes les secondes ; deux fois plus vite tant qu'une consigne attend d'être lue (l'accusé arrive plus tôt).
+setInterval(() => tourner(), 1000);
+setInterval(() => { if (enAttente) tourner(); }, 500);
+</script>
+</body>
+</html>

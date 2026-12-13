@@ -10,6 +10,7 @@ import asyncio
 import os
 import tempfile
 import threading
+from datetime import datetime
 from pathlib import Path
 
 threading.Timer(60, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
@@ -235,11 +236,56 @@ verifier("santé : branché, la batterie basse n'est pas un souci",
 verifier("santé : une app gourmande une seule fois → rien", bureau.alertes({"apps": [("Chrome", 150.0, 900)]}, {}), [])
 verifier("santé : le bilan", bureau.bilan(m).startswith("disque : 6 Go libres sur 500 ; batterie : 8 %"), True)
 verifier("santé : rien mesuré", bureau.bilan({}), "Je n'arrive pas à mesurer le Mac.")
+# La mémoire : le swap et le signal du noyau, pas le pourcentage libre (60 % libre avec 20 Go sur le disque)
+config.SANTE_SWAP_MAX_GO, config.SANTE_MEMOIRE_RAPPEL_H = 8, 3
+saturee = {"swap_go": 20.9, "pression": "normale", "memoire_apps": [("Cursor", 2.0), ("Claude", 1.6), ("Steve", 0.4)]}
+deja_m: dict = {}
+t0 = datetime(2026, 12, 6, 21, 0)
+dit = bureau.alerte_memoire(saturee, deja_m, t0)
+verifier("mémoire : 20,9 Go de swap → il prévient, avec le chiffre", dit is not None and "20,9 Go" in dit, True)
+verifier("mémoire : il nomme ce qui en prend le plus", "Cursor 2,0 Go, Claude 1,6 Go, Steve 0,4 Go" in dit, True)
+verifier("mémoire : pas deux fois dans la même tranche", bureau.alerte_memoire(saturee, deja_m, t0.replace(minute=40)), None)
+verifier("mémoire : il le redit trois heures après, si ça dure",
+         bureau.alerte_memoire(saturee, deja_m, t0.replace(hour=0, day=7)) is not None, True)
+verifier("mémoire : 5 Go de swap, pression normale → rien",
+         bureau.alerte_memoire({"swap_go": 5.2, "pression": "normale"}, {}, t0), None)
+verifier("mémoire : pression « tendue » même avec peu de swap → il prévient",
+         bureau.alerte_memoire({"swap_go": 1.0, "pression": "tendue"}, {}, t0) is not None, True)
+verifier("mémoire : mesure vide → rien", bureau.alerte_memoire({}, {}, t0), None)
+deja_m = {"memoire_saturee": "2026-12-06 7"}
+bureau.alerte_memoire({"swap_go": 2.0, "pression": "normale"}, deja_m, t0)
+verifier("mémoire : une fois revenu à la normale, il oublie (la prochaine fois, il redit tout de suite)", deja_m, {})
+vraie_sortie = bureau._sortie
+sorties = {"vm.swapusage": "total = 21504.00M  used = 20912.94M  free = 591.06M  (encrypted)",
+           "kern.memorystatus_vm_pressure_level": "2\n",
+           "rss=,comm=": "1048576 /Applications/Cursor.app/Contents/MacOS/Cursor\n"
+                         "1048576 /Applications/Cursor.app/Contents/Frameworks/Cursor Helper.app/Contents/MacOS/Cursor Helper\n"
+                         "524288 /opt/homebrew/bin/node\n"
+                         "209715 /Applications/WhatsApp.app/Contents/MacOS/WhatsApp\n 100 /sbin/launchd\n"}
+bureau._sortie = lambda *cmd: sorties.get(cmd[-1], "")
+verifier("mémoire : swap, pression, et les trois plus gourmands (les aides de Cursor comptent pour Cursor)",
+         bureau.mesurer_memoire(),
+         {"swap_go": 20.4, "pression": "tendue", "memoire_apps": [("Cursor", 2.0), ("node", 0.5), ("WhatsApp", 0.2)]})
+bureau._sortie = lambda *cmd: ""
+verifier("mémoire : commandes muettes → rien d'inventé", bureau.mesurer_memoire(), {"memoire_apps": []})
+bureau._sortie = vraie_sortie
+verifier("mémoire : le bilan parle du swap et des plus gourmands",
+         ("20,9 Go débordent sur le disque" in bureau.bilan(saturee), "Cursor 2,0 Go" in bureau.bilan(saturee)),
+         (True, True))
+
 config.SANTE_INTERVALLE_MIN = 0
+config.SANTE_MEMOIRE_INTERVALLE_MIN = 0
 arret = bureau.surveiller_sante(lambda t: None)
-verifier("santé : SANTE_INTERVALLE_MIN=0 → aucun fil",
-         (isinstance(arret, threading.Event), [f.name for f in threading.enumerate() if f.name == "sante-du-mac"]),
+verifier("santé : les deux intervalles à 0 → aucun fil",
+         (isinstance(arret, threading.Event),
+          [f.name for f in threading.enumerate() if f.name in ("sante-du-mac", "sante-memoire")]),
          (True, []))
+config.SANTE_MEMOIRE_INTERVALLE_MIN = 5
+arret = bureau.surveiller_sante(lambda t: None)
+verifier("santé : seule la mémoire est surveillée → un seul fil, celui de la mémoire",
+         sorted(f.name for f in threading.enumerate() if f.name in ("sante-du-mac", "sante-memoire")),
+         ["sante-memoire"])
+arret.set()
 
 # --- La recherche dans tes fichiers -----------------------------------------------------------------------------
 q = bureau.requete_spotlight("devis de mars", "pdf", "2026-03-01", "2026-03-31")

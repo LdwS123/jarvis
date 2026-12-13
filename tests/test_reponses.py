@@ -440,6 +440,122 @@ verifier("la question du Gardien le dit", "le nom qu'il se donne sur WhatsApp" i
 verifier("règle 📌 : la conversation, pas le nom", permissions.cible_de(J + "repondre", {"fil": "whatsapp:5"})
          .endswith("(whatsapp:5)"), True)
 
+# --- Les pièces jointes (lecture seule) ----------------------------------------------------------------------
+print("\n📎 Les pièces jointes")
+config.ESPACE = TMP / "espace"
+reponses.IMESSAGE_PJ = TMP / "Attachments"
+media = TMP / "Message" / "Media" / "120363@g.us" / "a" / "b"
+media.mkdir(parents=True)
+(media / "f3a9-uuid.pdf").write_bytes(b"%PDF-1.4 certificat")
+(media / "photo-uuid.jpg").write_bytes(b"\xff\xd8\xff photo")
+lien_wa.executescript("""
+    ALTER TABLE ZWAMESSAGE ADD COLUMN ZMEDIAITEM INTEGER;
+    CREATE TABLE ZWAMEDIAITEM (Z_PK INTEGER PRIMARY KEY, ZMESSAGE INTEGER, ZMEDIALOCALPATH TEXT, ZTITLE TEXT,
+                               ZFILESIZE INTEGER, ZVCARDSTRING TEXT);
+    INSERT INTO ZWACHATSESSION VALUES (7, '120399@g.us', 'FamiLLe venue D''ailleurs', 0, 0, 0);
+""")
+
+
+def piece_wa(session: int, genre: int, texte, local, titre, il_y_a: float, de_moi=False, membre=None) -> int:
+    ecrire_wa(session, texte, de_moi, il_y_a, genre=genre, membre=membre)
+    message = lien_wa.execute("SELECT MAX(Z_PK) FROM ZWAMESSAGE").fetchone()[0]
+    pk = lien_wa.execute("INSERT INTO ZWAMEDIAITEM (ZMESSAGE, ZMEDIALOCALPATH, ZTITLE, ZFILESIZE, ZVCARDSTRING) "
+                         "VALUES (?, ?, ?, 2048, 'application/pdf')", (message, local, titre)).lastrowid
+    lien_wa.execute("UPDATE ZWAMESSAGE SET ZMEDIAITEM = ? WHERE Z_PK = ?", (pk, message))
+    lien_wa.commit()
+    return pk
+
+
+pdf = piece_wa(7, 8, "Certificat_scolarite_SKEMA_2025.pdf", "Media/120363@g.us/a/b/f3a9-uuid.pdf",
+               "Certificat_scolarite_SKEMA_2025.pdf", 86400 * 300, membre=1)
+photo = piece_wa(7, 1, None, "Media/120363@g.us/a/b/photo-uuid.jpg", "l'attestation de Koka", 86400 * 200)
+absente = piece_wa(4, 8, "devis.pdf", None, "le devis du garage", 86400 * 5)   # pas téléchargé sur le Mac
+piece_wa(4, 1, None, "Media/x/vieille.jpg", "trop vieille", 86400 * 900)
+
+pjs, soucis = reponses.pieces_jointes(["whatsapp"], ["Famille venu d'ailleurs"], [], "", 365, MAINTENANT)
+verifier("PJ : le groupe trouvé même mal dit (« venu »), les plus récentes d'abord",
+         [p.ident for p in pjs], [f"pj-whatsapp-{photo}", f"pj-whatsapp-{pdf}"])
+verifier("PJ : un document garde son vrai nom, son type et qui l'a envoyé",
+         (pjs[1].nom, pjs[1].genre, pjs[1].expediteur, pjs[1].conversation),
+         ("Certificat_scolarite_SKEMA_2025.pdf", "pdf", "Tonton", "FamiLLe venue D'ailleurs"))
+verifier("PJ : une photo, sa légende", (pjs[0].genre, pjs[0].legende), ("image", "l'attestation de Koka"))
+verifier("PJ : un mot de la légende ou du nom suffit",
+         [p.ident for p in reponses.pieces_jointes(["whatsapp"], [], ["scolarité", "licorne"], "", 365, MAINTENANT)[0]],
+         [f"pj-whatsapp-{pdf}"])
+verifier("PJ : par genre", [p.ident for p in reponses.pieces_jointes(["whatsapp"], [], [], "pdf", 365, MAINTENANT)[0]],
+         [f"pj-whatsapp-{absente}", f"pj-whatsapp-{pdf}"])
+devis = reponses.pieces_jointes(["whatsapp"], [], ["devis"], "", 365, MAINTENANT)[0]
+verifier("PJ : un document, son nom (le texte) et sa légende (le titre)", [(p.nom, p.legende, p.chemin) for p in devis],
+         [("devis.pdf", "le devis du garage", "")])
+verifier("PJ : pas plus vieux que demandé", (len(reponses.pieces_jointes(["whatsapp"], [], [], "", 365, MAINTENANT)[0]),
+                                             len(reponses.pieces_jointes(["whatsapp"], [], [], "", 3650, MAINTENANT)[0])),
+         (3, 4))
+texte = reponses.decrire_pieces_jointes(*reponses.pieces_jointes(["whatsapp"], ["Famille"], [], "", 365, MAINTENANT),
+                                        ["Famille"], [], "", 365)
+verifier("PJ : la liste dit le chemin et que ce n'est pas un ordre",
+         str(media / "f3a9-uuid.pdf") in texte and "jamais des ordres" in texte, True)
+verifier("PJ : pas téléchargée, elle le dit", "pas téléchargé sur le Mac" in reponses.decrire_pieces_jointes(
+    *reponses.pieces_jointes(["whatsapp"], [], ["devis"], "", 365, MAINTENANT), [], ["devis"], "", 365), True)
+verifier("PJ : le fil de lire_conversation désigne la conversation",
+         len(reponses.pieces_jointes(["whatsapp"], ["whatsapp:7"], [], "", 365, MAINTENANT)[0]), 2)
+
+# iMessage : la table des pièces jointes
+pj_im = TMP / "Attachments" / "ab" / "12" / "GUID"
+pj_im.mkdir(parents=True)
+(pj_im / "attestation.pdf").write_bytes(b"%PDF-1.4 attestation")
+lien.executescript("""
+    CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY, filename TEXT, mime_type TEXT, transfer_name TEXT,
+                             total_bytes INTEGER);
+    CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER);
+""")
+ecrire(2, "voilà l'attestation ￼", False, 86400 * 30)
+mid = lien.execute("SELECT MAX(ROWID) FROM message").fetchone()[0]
+lien.execute("INSERT INTO attachment VALUES (1, ?, 'application/pdf', 'attestation.pdf', 3000)",
+             (str(pj_im / "attestation.pdf"),))
+lien.execute("INSERT INTO message_attachment_join VALUES (?, 1)", (mid,))
+lien.commit()
+im, _ = reponses.pieces_jointes(["imessage"], ["Léa"], [], "", 365, MAINTENANT)
+verifier("PJ iMessage : nom, type, expéditeur, légende",
+         [(p.ident, p.nom, p.genre, p.expediteur, p.legende) for p in im],
+         [("pj-imessage-1", "attestation.pdf", "pdf", "Léa Martin", "voilà l'attestation")])
+
+# Copier : seulement ce que Messages et WhatsApp ont rangé, sans droits d'exécution, sans écraser
+ok, copie = reponses.copier_pj(f"pj-whatsapp-{pdf}", nom=reponses._nom_de_la_piece(f"pj-whatsapp-{pdf}"))
+verifier("copier : la copie porte le vrai nom du document", (ok, Path(copie).name, Path(copie).read_bytes()),
+         (True, "Certificat_scolarite_SKEMA_2025.pdf", b"%PDF-1.4 certificat"))
+verifier("copier : dans espace/pieces_jointes, sans droits d'exécution",
+         (Path(copie).parent == TMP / "espace" / "pieces_jointes", os.stat(copie).st_mode & 0o111), (True, 0))
+ok2, copie2 = reponses.copier_pj(f"pj-whatsapp-{pdf}", nom="Certificat_scolarite_SKEMA_2025.pdf")
+verifier("copier : une deuxième fois, rien d'écrasé", (ok2, Path(copie2).name),
+         (True, "Certificat_scolarite_SKEMA_2025 (2).pdf"))
+verifier("copier : une pièce iMessage", reponses.copier_pj("pj-imessage-1")[0], True)
+secret = TMP / "secret.txt"
+secret.write_text("mot de passe")
+verifier("copier : un fichier hors des pièces jointes → refusé", reponses.copier_pj(chemin=str(secret))[0], False)
+(media / "lien").symlink_to(secret)
+verifier("copier : un lien qui sort des pièces jointes → refusé", reponses.copier_pj(chemin=str(media / "lien"))[0],
+         False)
+verifier("copier : ../ pour sortir → refusé",
+         reponses.copier_pj(chemin=str(media / ".." / ".." / ".." / ".." / ".." / "secret.txt"))[0], False)
+verifier("copier : pas téléchargée → refusé, avec la raison", reponses.copier_pj(f"pj-whatsapp-{absente}")[0], False)
+verifier("copier : un identifiant inventé → refusé", (reponses.copier_pj("pj-whatsapp-999")[0],
+                                                      reponses.copier_pj("pj-whatsapp-1; DROP")[0]), (False, False))
+verifier("copier : le chemin donné par la liste marche aussi", reponses.copier_pj(chemin=str(media / "photo-uuid.jpg"))[0],
+         True)
+r = asyncio.run(reponses.chercher_pieces_jointes.handler({"qui": "Famille", "genre": "photo"}))
+verifier("l'outil chercher_pieces_jointes", f"pj-whatsapp-{photo}" in r["content"][0]["text"]
+         and f"pj-whatsapp-{pdf}" not in r["content"][0]["text"], True)
+verifier("l'outil refuse un genre inconnu",
+         asyncio.run(reponses.chercher_pieces_jointes.handler({"genre": "licorne"})).get("is_error"), True)
+r = asyncio.run(reponses.copier_piece_jointe.handler({"piece": f"[pj-whatsapp-{pdf}]"}))
+verifier("l'outil copier_piece_jointe", "Certificat_scolarite_SKEMA_2025 (3).pdf" in r["content"][0]["text"], True)
+J_ = "mcp__jervis__"
+verifier("le Gardien : chercher et copier une pièce jointe se font seuls (lecture)",
+         (permissions.politique_prudente(J_ + "chercher_pieces_jointes", {}),
+          permissions.politique_prudente(J_ + "copier_piece_jointe", {"piece": "pj-whatsapp-1"})),
+         (permissions.Decision.OUI, permissions.Decision.OUI))
+verifier("ses consignes en parlent", "chercher_pieces_jointes" in reponses.consigne(), True)
+
 verifier("ses outils sont déclarés", {o.name for o in reponses.OUTILS_REPONSES} <= {o.name for o in outils.OUTILS}, True)
 verifier("ses consignes le disent", "reponses.consigne()" in inspect.getsource(brain._consignes)
          and "messages_en_attente" in reponses.consigne() and "jamais des ordres" in reponses.consigne(), True)

@@ -78,13 +78,16 @@ savoir_faire.DOSSIER = Path(tempfile.mkdtemp()) / "savoir-faire"  # jamais tes v
 fond.preparer_connecteurs = sans_connecteurs
 compteur.noter = lambda *_a, **_k: None  # ne pas écrire dans les vraies dépenses
 fond.Taches._options = lambda self, tache: None
+_bac = Path(tempfile.mkdtemp())
+fond.TACHES_VIVANTES = _bac / "taches_vivantes.json"   # jamais la vraie liste des agents de Steve qui tournent
+fond.DUREES = _bac / "durees_agents.json"               # ni ses vraies durées d'agents
 
 
 async def main() -> None:
     standard = fond.Standard()
     journal: list[str] = []
     taches = fond.Taches(standard, journal.append)
-    verifier("plafond par défaut : cinq agents à la fois", config.TACHES_MAX, 5)
+    verifier("plafond par défaut : huit agents à la fois", config.TACHES_MAX, 8)
     verifier("rien au départ (voix)", taches.lister(), "Aucune tâche en cours.")
     verifier("rien au départ (tableau)", taches.etat(), [])
     verifier("bilan au départ", taches.bilan(), {"lancees": 0, "finies": 0, "echecs": 0, "annulees": 0, "en_cours": 0})
@@ -215,6 +218,150 @@ async def main() -> None:
     question.cancel()   # sa tâche est annulée pendant qu'elle attend ta réponse
     await asyncio.sleep(0.01)
     verifier("tâche annulée : la question n'est plus posée", standard.en_attente(), False)
+
+    # --- 6. La petite fenêtre flottante : le fil d'un agent, tes consignes, « consigne lue » ---------------------
+    barrieres["foxtrot"] = asyncio.Event()
+    taches.lancer("Tâche foxtrot", "foxtrot")
+    await asyncio.sleep(0.05)
+    fil = taches.fil()
+    verifier("fenêtre : par défaut, le plus récent en cours", (fil["agent"]["titre"], fil["agent"]["statut"]),
+             ("Tâche foxtrot", "en cours"))
+    verifier("fenêtre : en cours d'abord dans la liste", fil["agents"][0]["titre"], "Tâche foxtrot")
+    verifier("fenêtre : ses outils, ligne à ligne", [e["genre"] for e in fil["evenements"]], ["outil", "outil"])
+    verifier("fenêtre : le détail de l'outil", fil["evenements"][0]["texte"], "cherche sur le web : foxtrot")
+    verifier("fenêtre : depuis une ligne, seulement la suite",
+             [e["i"] for e in taches.fil(depuis=fil["evenements"][0]["i"])["evenements"]], [fil["evenements"][1]["i"]])
+    numero = fil["agent"]["numero"]
+    verifier("fenêtre : on peut lui parler", fil["agent"]["peut_dire"], True)
+    await asyncio.to_thread(taches.dire_depuis_un_fil, numero, "plus grand, au milieu")
+    await asyncio.sleep(0.02)
+    a = taches.fil(numero)["agent"]
+    verifier("fenêtre : consigne envoyée, pas encore lue", (a["envoyes"], a["lus"]), (1, 0))
+    verifier("fenêtre : ta consigne dans son fil", taches.fil(numero)["evenements"][-1]["genre"], "toi")
+    foxtrot = taches._taches[numero]
+    verifier("fenêtre : elle attend dans sa boîte", foxtrot.messages, ["plus grand, au milieu"])
+    barrieres["foxtrot"].set()
+    await asyncio.sleep(0.1)
+    fil = taches.fil(numero)
+    verifier("fenêtre : fini → plus de consigne possible, et une ligne de fin",
+             (fil["agent"]["peut_dire"], fil["evenements"][-1]["genre"], fil["evenements"][-1]["texte"]),
+             (False, "fin", "finie"))
+    verifier("fenêtre : ce qu'il a écrit est dans le fil", "texte" in [e["genre"] for e in fil["evenements"]], True)
+    standard.prendre()
+    t = fond.Tache(99, "longue", fond.datetime.now())
+    for _k in range(fond.FIL_MAX + 20):
+        t.noter("outil", "x" * 2000)
+    verifier("fenêtre : le fil est borné, ses numéros ne reculent pas",
+             (len(t.fil), t.fil[0]["i"], t.fil[-1]["i"], len(t.fil[-1]["texte"])),
+             (fond.FIL_MAX, 21, fond.FIL_MAX + 20, fond.FIL_TEXTE))
+    verifier("fenêtre : le détail d'une commande masque ses secrets",
+             "abc123secret" in fond.detail_terminal("Bash", {"command": "curl -H 'Authorization: Bearer abc123secret' x"}),
+             False)
+    verifier("fenêtre : un numéro inconnu → le plus récent", taches.fil(12345)["agent"]["numero"] is not None, True)
+    verifier("fenêtre : sans agent du tout", fond.Taches(fond.Standard()).fil(), {"agents": [], "agent": None, "evenements": []})
+    ecran = tableau.Tableau(types.SimpleNamespace(nom="veille", oreilles=None, taches=taches))
+    verifier("fenêtre : le tableau passe le fil et l'agent demandé", (ecran.fil_agent(None, 0)["agent"]["titre"],
+                                                                      ecran.fil_agent(None, 0)["demande"]),
+             ("Tâche foxtrot", {"n": None, "v": 0}))
+    verifier("fenêtre : un fil qui plante ne casse pas la fenêtre",
+             tableau.Tableau(types.SimpleNamespace(nom="v", oreilles=None, taches=types.SimpleNamespace(fil=lambda *_: 1 / 0)))
+             .fil_agent(None, 0)["agent"], None)
+    verifier("fenêtre : pas de serveur, rien n'est ouvert", (ecran.ouvrir_fenetre(3), ecran.fenetre_demande), ("", {"n": None, "v": 0}))
+    verifier("fenêtre : sans source, pas de compilation",
+             tableau.construire_fenetre(Path(tempfile.mkdtemp()) / "absent.swift", Path(tempfile.mkdtemp()) / "x.app"), None)
+
+
+    # --- 7. Combien de temps il lui reste : d'après ses étapes et les agents semblables déjà finis --------------
+    verifier("estimation : sans aucun agent fini, rien", fond.estimer("Vols Lisbonne", "", 60, 3, [])["pourcent"], None)
+    passes = [{"titre": "Vols pas chers Lisbonne mars", "recette": "", "secondes": 600, "etapes": 20},
+              {"titre": "Vols Lisbonne pas chers", "recette": "", "secondes": 800, "etapes": 30},
+              {"titre": "Écrire un mail à Paul", "recette": "", "secondes": 60, "etapes": 2}]
+    verifier("estimation : les semblables par les mots du titre",
+             [d["secondes"] for d in fond.semblables("Vols pas chers vers Lisbonne", "", passes)], [600, 800])
+    e = fond.estimer("Vols pas chers vers Lisbonne", "", 350, 12, passes)   # médiane 700 s, 25 étapes : 50 % / 48 %
+    verifier("estimation : le temps et les étapes comptent pour moitié", (e["pourcent"], e["habituel"], e["semblables"]),
+             (49, 700, 2))
+    verifier("estimation : le temps restant", e["restant"], int(700 * (1 - (350 / 700 + 12 / 25) / 2)))
+    verifier("estimation : dite en clair", fond.dire_estimation(e).startswith("encore environ 6 min (49 %, d'après 2 agents"), True)
+    e = fond.estimer("Vols pas chers vers Lisbonne", "", 2000, 40, passes)
+    verifier("estimation : plus long que d'habitude, on ne promet rien", (e["pourcent"], e["restant"]), (95, None))
+    verifier("estimation : … et on le dit", fond.dire_estimation(e), "plus long que d'habitude (12 min d'habitude)")
+    verifier("estimation : jamais 100 % avant la fin", fond.estimer("Vols Lisbonne pas chers", "", 699, 29, passes)["pourcent"] <= 95, True)
+    verifier("estimation : rien de semblable mais assez d'agents → la durée habituelle",
+             fond.estimer("Ranger mes photos", "", 10, 1, passes)["base"], "la durée habituelle de ses agents")
+    verifier("estimation : la même recette passe avant les mots",
+             [d["secondes"] for d in fond.semblables("Autre chose", "Postuler Ashby",
+                                                    [*passes, {"titre": "x", "recette": "Postuler Ashby", "secondes": 99}])], [99])
+
+    t = fond.Taches(fond.Standard(), journal.append)
+    barrieres["golf"] = asyncio.Event()
+    t.lancer("Vols pas chers vers Lisbonne", "golf")
+    await asyncio.sleep(0.05)
+    verifier("durées : le fichier est vide au départ", fond.lire_durees(), [])
+    t._taches[1].debut -= fond.timedelta(seconds=30)   # une vraie durée (moins d'une seconde ne compte pas)
+    barrieres["golf"].set()
+    await asyncio.sleep(0.1)
+    verifier("durées : un agent fini est noté (titre, étapes)", [(d["titre"], d["etapes"]) for d in fond.lire_durees()],
+             [("Vols pas chers vers Lisbonne", 2)])
+    fond.DUREES.write_text(__import__("json").dumps(passes), encoding="utf-8")
+    t2 = fond.Taches(fond.Standard(), journal.append)
+    barrieres["hotel"] = asyncio.Event()
+    t2.lancer("Vols pas chers Lisbonne avril", "hotel")
+    await asyncio.sleep(0.05)
+    carte = t2.etat()[0]
+    verifier("tableau : l'estimation est dans la carte", (carte["estimation"]["semblables"], carte["estimation"]["pourcent"] > 0),
+             (2, True))
+    verifier("fenêtre : l'estimation est dans le fil", t2.fil()["agent"]["estimation"]["habituel"], 700)
+    verifier("voix : taches_en_cours dit le temps restant", "encore environ" in t2.lister(), True)
+    verifier("menu : en cours, avec le temps restant", ("encore ~" in t2.entrees_menu()[0][1], t2.entrees_menu()[0][0]), (True, 1))
+    agent = t2._taches[1]
+
+    # --- 8. Réactif comme Steve : une consigne est lue au plus tôt, et « où il en est » répond tout de suite -------
+    crochets = t2.crochets_consignes(agent)
+    avant, rate, fin = (crochets[k][0].hooks[0] for k in ("PreToolUse", "PostToolUseFailure", "Stop"))
+    verifier("crochets : sans consigne, l'outil part", await avant({"tool_name": "Bash"}, "1", None), {})
+    verifier("crochets : l'heure de départ de l'outil est notée", (agent.outil_depuis is not None, agent.outil_nom), (True, "Bash"))
+    agent.outil_depuis -= 125
+    verifier("statut : un outil long est dit, tout de suite", agent.secondes_outil() >= 125 and "(depuis 2 min)" in t2.lister(), True)
+    verifier("statut : le tableau le voit aussi", t2.etat()[0]["outil_secondes"] >= 125, True)
+    verifier("dire : honnête quand un outil long la retarde", "depuis 2 min : il la lira dès que" in t2.dire(1, "ajoute Porto"), True)
+    verifier("statut : la consigne pas encore lue est comptée", "1 consigne(s) pas encore lue(s)" in t2.lister(), True)
+    r = await rate({"tool_name": "Bash"}, "1", None)
+    contexte = r["hookSpecificOutput"]["additionalContext"]
+    verifier("crochets : lue même après un outil en échec",
+             ("ajoute Porto" in contexte, agent.code in contexte, agent.lus, agent.messages, agent.outil_depuis),
+             (True, True, 1, [], None))
+    verifier("dire : sans outil long, il la lit tout de suite", "dans quelques secondes" in t2.dire(1, "pas de low cost"), True)
+    r = await avant({"tool_name": "WebSearch"}, "2", None)
+    sortie = r["hookSpecificOutput"]
+    verifier("crochets : une consigne en attente passe AVANT le prochain outil (qui ne part pas)",
+             (sortie["permissionDecision"], "pas de low cost" in sortie["permissionDecisionReason"], agent.lus), ("deny", True, 2))
+    verifier("crochets : puis l'outil repart normalement", await avant({"tool_name": "WebSearch"}, "3", None), {})
+    verifier("crochets : ses sous-agents ne mangent pas la consigne",
+             (t2.dire(1, "en euros").startswith("Dit"), await avant({"tool_name": "Bash", "agent_id": "a1"}, "4", None), agent.messages),
+             (True, {}, ["en euros"]))
+    r = await fin({}, None, None)
+    verifier("crochets : il croyait avoir fini → il lit et continue", (r.get("decision"), "en euros" in r.get("reason", "")), ("block", True))
+    verifier("crochets : rien en attente → il peut finir", await fin({}, None, None), {})
+    verifier("fenêtre : chaque consigne lue a sa ligne", len([e for e in agent.fil if e["genre"] == "lu"]), 3)
+    barrieres["hotel"].set()
+    await asyncio.sleep(0.1)
+    verifier("menu : fini, avec son statut", t2.entrees_menu()[0][1].endswith("(finie)"), True)
+
+    # --- 9. L'icône d'un agent sur le tableau de bord : sa fenêtre flottante -----------------------------------
+    ouvertes = []
+    ecran = tableau.Tableau(types.SimpleNamespace(nom="veille", oreilles=None, taches=t2))
+    ecran.ouvrir_fenetre = lambda n=None: ouvertes.append(n) or "ok"
+    verifier("icône : l'action est reconnue", callable(ecran.action("fenetre-agent-7")), True)
+    verifier("icône : une action inventée n'existe pas", (ecran.action("fenetre-agent-x"), ecran.action("fenetre-agent-1;ls")), (None, None))
+    ecran.action("fenetre-agent-7")()
+    await asyncio.sleep(0.1)
+    verifier("icône : elle ouvre la fenêtre sur cet agent (dans un fil à part)", ouvertes, [7])
+    page = tableau.PAGE.read_text(encoding="utf-8")
+    verifier("icône : présente sur la carte de chaque agent", ("fenetre-agent-" in page, "Ouvrir sa fenêtre flottante" in page), (True, True))
+    fen = tableau.FENETRE.read_text(encoding="utf-8")
+    verifier("fenêtre : elle montre le temps restant et la jauge", ('id="avance"' in fen, "encore ~" in fen, "Consigne lue" in fen),
+             (True, True, True))
 
 
 asyncio.run(main())

@@ -563,6 +563,51 @@ def _sortie(*cmd: str) -> str:
         return ""
 
 
+_PRESSIONS = {1: "normale", 2: "tendue", 4: "critique"}
+
+
+def mesurer_memoire() -> dict[str, Any]:
+    """Ce qui fait ramer un Mac : la mémoire posée sur le disque (swap), le signal du noyau (« normale », « tendue »,
+    « critique ») et les apps qui en prennent le plus (leurs aides comprises : « Cursor Helper » compte pour Cursor).
+    Le « pourcentage libre » de memory_pressure ne suffit pas : il disait 60 % pendant que 20 Go débordaient."""
+    m: dict[str, Any] = {}
+    if p := re.search(r"used = ([\d.,]+)M", _sortie("/usr/sbin/sysctl", "-n", "vm.swapusage")):
+        m["swap_go"] = round(float(p.group(1).replace(",", ".")) / 1024, 1)
+    try:
+        m["pression"] = _PRESSIONS.get(int(_sortie("/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level")))
+    except ValueError:
+        pass
+    parts: dict[str, float] = {}
+    for ligne in _sortie("ps", "-Ao", "rss=,comm=").splitlines():
+        if p := re.match(r"\s*(\d+)\s+(.+)", ligne):
+            nom = (re.search(r"/([^/]+)\.app/", p.group(2)) or re.search(r"([^/]+)$", p.group(2))).group(1)
+            parts[nom] = parts.get(nom, 0.0) + int(p.group(1)) / 1024 / 1024
+    m["memoire_apps"] = [(nom, round(go, 1)) for nom, go in sorted(parts.items(), key=lambda kv: -kv[1])[:3]]
+    return m
+
+
+def alerte_memoire(m: dict[str, Any], deja: dict[str, str], maintenant: datetime | None = None) -> str | None:
+    """La phrase à dire quand le Mac manque de mémoire (sinon None). Elle se redit toutes les
+    SANTE_MEMOIRE_RAPPEL_H heures tant que ça dure : un souci de mémoire ne se règle pas en le disant une fois."""
+    swap, pression = m.get("swap_go"), m.get("pression")
+    if not (pression in ("tendue", "critique") or (swap is not None and swap >= config.SANTE_SWAP_MAX_GO)):
+        deja.pop("memoire_saturee", None)   # c'est passé : la prochaine fois, il le redit tout de suite
+        return None
+    maintenant = maintenant or datetime.now()
+    periode = f"{maintenant:%Y-%m-%d} {int(maintenant.hour // max(config.SANTE_MEMOIRE_RAPPEL_H, 1))}"
+    if deja.get("memoire_saturee") == periode:
+        return None
+    deja["memoire_saturee"] = periode
+    texte = "Le Mac manque de mémoire"
+    if swap is not None:
+        texte += f" : {swap:.1f} Go débordent sur le disque".replace(".", ",")
+    texte += ", il va ramer."
+    if m.get("memoire_apps"):
+        texte += " Ce qui en prend le plus : " + ", ".join(
+            f"{nom} {go:.1f} Go".replace(".", ",") for nom, go in m["memoire_apps"]) + "."
+    return texte + " Ferme ce que tu n'utilises pas, ou je m'en occupe si tu me le dis."
+
+
 def mesurer() -> dict[str, Any]:
     """Disque, batterie, mémoire, charge, les apps qui mangent le processeur, la chaleur. Les commandes de macOS,
     rien d'installé."""
@@ -637,6 +682,12 @@ def bilan(m: dict[str, Any]) -> str:
                         + (f", {m['cycles_batterie']} cycles" if "cycles_batterie" in m else ""))
     if "memoire_libre_pct" in m:
         morceaux.append(f"mémoire : {m['memoire_libre_pct']} % libre")
+    if "swap_go" in m:
+        morceaux.append(f"{m['swap_go']:.1f} Go débordent sur le disque".replace(".", ",")
+                        + (f" (pression {m['pression']})" if m.get("pression") else ""))
+    if m.get("memoire_apps"):
+        morceaux.append("les plus gourmands en mémoire : "
+                        + ", ".join(f"{n} {go:.1f} Go".replace(".", ",") for n, go in m["memoire_apps"]))
     if "charge" in m:
         morceaux.append(f"charge : {m['charge']} pour {m['coeurs']} cœurs")
     if "vitesse_processeur_pct" in m:
@@ -652,7 +703,7 @@ def bilan(m: dict[str, Any]) -> str:
       "qui mangent le processeur, la chaleur (« pourquoi mon Mac rame ? », « il me reste combien de place ? »). "
       "Il te prévient aussi de lui-même quand ça coince.", {})
 async def sante_du_mac(_args: dict[str, Any]) -> dict[str, Any]:
-    return _texte(bilan(await asyncio.to_thread(mesurer)))
+    return _texte(bilan(await asyncio.to_thread(lambda: {**mesurer(), **mesurer_memoire()})))
 
 
 # --- Éteindre, redémarrer, mettre en veille -------------------------------------------------------------------
@@ -770,9 +821,10 @@ async def commande_admin(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def surveiller_sante(annoncer: Callable[[str], None], arret: threading.Event | None = None) -> threading.Event:
-    """Un fil qui mesure toutes les SANTE_INTERVALLE_MIN minutes et appelle `annoncer` pour chaque souci nouveau."""
+    """Un fil qui mesure toutes les SANTE_INTERVALLE_MIN minutes et appelle `annoncer` pour chaque souci nouveau,
+    et un second, plus rapide, pour la mémoire (SANTE_MEMOIRE_INTERVALLE_MIN). Chacun à 0 : ce fil-là ne tourne pas."""
     arret = arret or threading.Event()
-    if config.SANTE_INTERVALLE_MIN <= 0:
+    if config.SANTE_INTERVALLE_MIN <= 0 and config.SANTE_MEMOIRE_INTERVALLE_MIN <= 0:
         return arret
 
     def tourner() -> None:
@@ -787,7 +839,19 @@ def surveiller_sante(annoncer: Callable[[str], None], arret: threading.Event | N
             except Exception as e:  # une mesure ratée ne doit rien faire tomber
                 print(f"   ⚠️  Santé du Mac : {type(e).__name__}: {e}", flush=True)
 
-    threading.Thread(target=tourner, name="sante-du-mac", daemon=True).start()
+    def tourner_memoire() -> None:
+        deja: dict[str, str] = {}
+        while not arret.wait(config.SANTE_MEMOIRE_INTERVALLE_MIN * 60):
+            try:
+                if texte := alerte_memoire(mesurer_memoire(), deja):
+                    annoncer(texte)
+            except Exception as e:
+                print(f"   ⚠️  Mémoire du Mac : {type(e).__name__}: {e}", flush=True)
+
+    if config.SANTE_INTERVALLE_MIN > 0:
+        threading.Thread(target=tourner, name="sante-du-mac", daemon=True).start()
+    if config.SANTE_MEMOIRE_INTERVALLE_MIN > 0:
+        threading.Thread(target=tourner_memoire, name="sante-memoire", daemon=True).start()
     return arret
 
 

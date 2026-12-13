@@ -508,6 +508,23 @@ else:
     verifier("GET /etat", (r.status, "usage" in json.loads(corps)), (200, True))
     verifier("GET ailleurs", demander("GET", "/jervis.log")[0].status, 404)
     verifier("un autre site (Host étranger) est refusé", demander("GET", "/etat", Host="mechant.example")[0].status, 403)
+    # La petite fenêtre flottante d'un agent : sa page (règles strictes, jeton et nonce posés), son fil (avec le jeton
+    # seulement), et l'ancienne adresse card.html qui y mène au lieu d'un 404.
+    r, corps = demander("GET", "/fenetre")
+    page_fenetre, regles = corps.decode(), r.getheader("Content-Security-Policy") or ""
+    verifier("GET /fenetre : la page, ses règles strictes, rien à remplacer qui traîne",
+             (r.status, "<html" in page_fenetre, "default-src 'none'" in regles, "unsafe-inline" in regles,
+              "__JETON__" in page_fenetre or "__NONCE__" in page_fenetre, ecran.jeton in page_fenetre),
+             (200, True, True, False, False, True))
+    verifier("fenêtre : jamais innerHTML", "innerHTML" in page_fenetre, False)
+    for ancienne in ("/card.html", "/card"):
+        r, _ = demander("GET", ancienne)
+        verifier(f"GET {ancienne} → la fenêtre (plus de 404)", (r.status, r.getheader("Location")), (302, "/fenetre"))
+    verifier("GET /agents/fil sans jeton", demander("GET", "/agents/fil")[0].status, 403)
+    r, corps = demander("GET", "/agents/fil?n=abc&depuis=-3", **{"X-Jeton": ecran.jeton})
+    verifier("GET /agents/fil avec le jeton (sans agents : vide)", (r.status, json.loads(corps)["agent"], json.loads(corps)["demande"]),
+             (200, None, {"n": None, "v": 0}))
+    verifier("GET /fenetre d'un autre site", demander("GET", "/fenetre", Host="mechant.example")[0].status, 403)
     verifier("POST sans jeton", demander("POST", "/action/pause")[0].status, 403)
     verifier("POST avec un mauvais jeton", demander("POST", "/action/pause", **{"X-Jeton": "faux"})[0].status, 403)
     verifier("POST d'un autre site, même avec le jeton",

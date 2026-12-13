@@ -572,6 +572,18 @@ class Oreilles:
             if phrase.chuchotee:  # l'empreinte d'un chuchotement ne ressemble plus à ta voix : seuil bien plus bas
                 phrase.seuil_voix = min(phrase.seuil_voix, config.SEUIL_VOIX_CHUCHOTE)
 
+    def _pas_ta_voix(self, morceaux) -> bool:
+        """Avant d'arrêter sa voix : ce qu'il entend est-il nettement une autre voix (son écho, la télé) ?
+        Dans le doute (voix pas apprise, erreur), il s'arrête comme avant."""
+        empreinte = getattr(self, "_empreinte", None)
+        if not config.SEUIL_COUPURE_VOIX or empreinte is None or getattr(empreinte, "reference", None) is None:
+            return False
+        try:
+            score = empreinte.score(empreinte.vecteur(np.concatenate(morceaux)))
+        except Exception:
+            return False
+        return score < config.SEUIL_COUPURE_VOIX
+
     def ecouter_phrase(
         self,
         attente_max: float | None = None,
@@ -630,6 +642,7 @@ class Oreilles:
             parole, silence, demande = duree_bloc, 0.0, -1.0
             signale = False
             coupure: int | None = None  # le bloc où sa voix s'est tue pour t'écouter
+            prochain_essai = 0.0  # pas avant cette durée de parole : la dernière vérif disait « pas ta voix »
             coupee = True  # sauf si on sort de la boucle parce que ta phrase est finie
             while len(morceaux) * duree_bloc < duree_max:
                 lu = self._lire(None if laisser_finir else arret)
@@ -645,8 +658,12 @@ class Oreilles:
                     if quand_tu_parles and not signale and parole >= config.MIN_PAROLE_S:
                         signale = True
                         quand_tu_parles(True)
-                    if quand_tu_coupes and coupure is None and parole >= max(config.COUPURE_S, config.MIN_PAROLE_S):
-                        coupure = len(morceaux) if quand_tu_coupes() else -1
+                    if (quand_tu_coupes and coupure is None and parole >= max(config.COUPURE_S, config.MIN_PAROLE_S)
+                            and parole >= prochain_essai):
+                        if self._pas_ta_voix(morceaux):
+                            prochain_essai = parole + 0.3  # son écho ou la télé : sa voix continue, on revérifie
+                        else:
+                            coupure = len(morceaux) if quand_tu_coupes() else -1
                 else:
                     silence += duree_bloc
                     finie, demande = self._phrase_finie(morceaux, silence, demande)

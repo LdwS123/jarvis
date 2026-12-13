@@ -437,7 +437,7 @@ PREFIXES_DE_CLES = (("sk-or-", "openrouter.ai"), ("sk-ant-", "anthropic.com"), (
                     ("sk_live_", "stripe.com"), ("sk_test_", "stripe.com"), ("rk_live_", "stripe.com"),
                     ("AIza", "googleapis.com"))
 # Le site où un service donne ses clés, quand ce n'est pas celui de son API (googleapis.com : aistudio.google.com).
-CONSOLES = {"googleapis.com": ("google.com",)}
+CONSOLES = {"googleapis.com": ("google.com",), "anthropic.com": ("claude.com",)}
 
 
 def service_de_la_cle(secret: str) -> str | None:

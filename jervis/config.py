@@ -124,7 +124,10 @@ LOT_MEMOIRE_GO = float(_env("LOT_MEMOIRE_GO", "2"))
 # ce que tu le lui rendes).
 CONFIANCE_PLAFOND_JOUR = int(_env("CONFIANCE_PLAFOND_JOUR", "100"))
 CONFIANCE_REPRISE_H = float(_env("CONFIANCE_REPRISE_H", "24"))
-TACHES_MAX = max(int(_env("TACHES_MAX", "5")), LOT_PARALLELE + 1)   # agents de fond en même temps (un reste libre pour toi)
+TACHES_MAX = max(int(_env("TACHES_MAX", "8")), LOT_PARALLELE + 1)   # agents de fond en même temps (un reste libre pour toi)
+# Chaque agent de fond peut lui-même confier des morceaux indépendants à des sous-agents (en parallèle, dans sa
+# tâche), qui font le travail et lui rendent le résultat. JERVIS_SOUS_AGENTS=non : chaque agent travaille seul.
+SOUS_AGENTS = _env("SOUS_AGENTS", "oui").lower() not in {"non", "off", "0"}
 # Quand un agent a fini (ou une annonce tombe), il ne te coupe jamais : il attend un blanc, personne ne parle depuis
 # ANNONCE_CALME_S. Si on parle sans arrêt à côté (télé, appel), il le dit quand même au bout d'ANNONCE_ATTENTE_MAX_S.
 # En pleine conversation, il le dit entre deux de tes phrases, sans quitter la conversation.
@@ -134,9 +137,13 @@ ANNONCE_ATTENTE_MAX_S = float(_env("ANNONCE_ATTENTE_MAX_S", "20"))
 QUESTION_FOND_S = float(_env("QUESTION_FOND_S", "1800"))
 # Un agent attend au plus ce temps que les connecteurs claude.ai (Gmail, Agenda…) soient prêts avant de démarrer.
 CONNECTEURS_FOND_S = float(_env("CONNECTEURS_FOND_S", "10"))
-# Après ce temps sans lui parler, il repart sur une conversation neuve (il garde sa mémoire et vos 3 derniers
-# échanges). Sinon toute la journée est relue à chaque phrase : plus lent, et ça mange ton abonnement.
+# Après ce temps sans lui parler, il repart sur une conversation neuve (il garde sa mémoire et vos derniers
+# échanges, voir RAPPEL_HEURES). Sinon toute la journée est relue à chaque phrase : plus lent, et ça mange ton abonnement.
 OUBLI_MIN = float(_env("OUBLI_MIN", "15"))
+# Ce qu'il te redonne de vos échanges quand la conversation repart à neuf (pause, relance, redémarrage) : les
+# dernières RAPPEL_HEURES heures, en entier (comptes rendus d'agents et brouillons compris), RAPPEL_CARACTERES au plus.
+RAPPEL_HEURES = float(_env("RAPPEL_HEURES", "4"))
+RAPPEL_CARACTERES = int(_env("RAPPEL_CARACTERES", "20000"))
 # « 💰 2,1 cents · aujourd'hui 0,84 $ » après chaque réponse (équivalent prix API). JERVIS_COUT=non pour le masquer.
 AFFICHER_COUT = _env("COUT", "oui").lower() not in {"non", "off", "0"}
 
@@ -163,6 +170,11 @@ MEFIANCE = _env("MEFIANCE", "oui").lower() not in {"non", "off", "0"}
 # « libre » : sans question (sauf juste après une page, un mail ou une commande lus, quand la méfiance est là).
 WHATSAPP_GESTES = _env("WHATSAPP_GESTES", "oui").strip().lower()
 WHATSAPP_GESTES = "non" if WHATSAPP_GESTES in {"non", "off", "0"} else "libre" if WHATSAPP_GESTES == "libre" else "oui"
+# Ton iPhone par la Recopie de l'iPhone (l'app d'Apple qui met l'écran et les touches de ton iPhone sur le Mac) :
+# « oui » (par défaut) = ton oui une fois par demande avant son premier geste sur l'iPhone ; « libre » = sans
+# question (sauf juste après une page, un mail ou une commande lus) ; « non » = il ne touche pas à ton iPhone.
+IPHONE_ECRAN = _env("IPHONE_ECRAN", "oui").strip().lower()
+IPHONE_ECRAN = "non" if IPHONE_ECRAN in {"non", "off", "0"} else "libre" if IPHONE_ECRAN == "libre" else "oui"
 
 # --- Cursor ----------------------------------------------------------------------
 # Quand tu dis « écris ça dans Cursor » sans préciser, où va le prompt ?
@@ -257,7 +269,7 @@ COFFRE_DOCUMENT_S = int(_env("COFFRE_DOCUMENT_S", "180"))
 # demandé le mot de passe de ta session (jamais vu ni par lui ni par Claude). L'accord reste ouvert tant de minutes.
 # « non » : plus de mot de passe (comme avant : il modifie son code sans rien demander, sauf après une page lue).
 CODE_MOT_DE_PASSE = _env("CODE_MOT_DE_PASSE", "oui").lower() not in {"non", "off", "0"}
-CODE_ACCES_MIN = int(_env("CODE_ACCES_MIN", "30"))
+CODE_ACCES_MIN = int(_env("CODE_ACCES_MIN", "60"))
 
 FICHIER_BRIEFING = DOSSIER / "briefing.md"
 FICHIER_BILAN_SOIR = DOSSIER / "bilan_soir.md"
@@ -424,6 +436,9 @@ VOLUME_SI_TU_PARLES = float(_env("VOLUME_SI_TU_PARLES", "0.35"))
 # s'arrête net, comme quelqu'un qui t'écoute. Ta phrase comprise, il se tait pour de bon et te répond, ou, si ce
 # n'était pas pour lui (son écho, la télé), il reprend au mot où il s'était arrêté. 0 = il baisse seulement la voix.
 COUPURE_S = float(_env("COUPURE_S", "0.5"))
+# Avant d'arrêter sa voix, il vérifie que c'est bien la tienne : sous ce score (son écho, la télé), il continue
+# à parler. Ta voix mêlée à la sienne score moins haut que SEUIL_VOIX, d'où la marge. 0 = pas de vérification.
+SEUIL_COUPURE_VOIX = float(_env("SEUIL_COUPURE_VOIX", "0.4"))
 # Chrono : après chaque réponse, une ligne grise dit combien de temps il a mis entre la fin de ta phrase et
 # le premier son de sa voix, et où ce temps est passé. JERVIS_CHRONO=non pour la masquer.
 CHRONO = _env("CHRONO", "oui").lower() not in {"non", "off", "0"}
@@ -454,6 +469,13 @@ TELEPHONE_APRES_S = float(_env("TELEPHONE_APRES_S", "8"))
 # veille, pour le joindre de loin (Steve, tes agents, ton code). EVEIL_HEURES : il se coupe seul au bout de ce
 # temps (0 = quand tu l'éteins). Capot fermé, macOS l'endort quand même (sauf secteur + écran externe).
 EVEIL_HEURES = float(_env("EVEIL_HEURES", "0"))
+# Ton téléphone et le Mac s'échangent des choses (poche.py) : une photo ou un fichier que tu lui envoies
+# (DEPOT_MAX_MO au plus, rangé dans espace/telephone/), un fichier du Mac qu'il te passe (FICHIER_MAX_MO au plus,
+# un lien valable une heure). RACCOURCIS_TELEPHONE : les noms de tes raccourcis iPhone qu'il peut te proposer
+# de lancer d'un toucher (« Mode concentration, Trajet maison »), séparés par des virgules.
+DEPOT_MAX_MO = float(_env("DEPOT_MAX_MO", "25"))
+FICHIER_MAX_MO = float(_env("FICHIER_MAX_MO", "60"))
+RACCOURCIS_TELEPHONE = [r.strip() for r in _env("RACCOURCIS_TELEPHONE", "").split(",") if r.strip()]
 
 # lire_document (lecture.py) : un PDF, un Word, un Excel en texte, tout en local ; au plus ce nombre de caractères
 # d'un coup (la suite avec debut=…). Plus petit : moins de jetons par document.
@@ -734,6 +756,11 @@ SANTE_INTERVALLE_MIN = float(_env("SANTE_INTERVALLE_MIN", "30"))
 SANTE_DISQUE_MIN_GO = float(_env("SANTE_DISQUE_MIN_GO", "15"))
 SANTE_BATTERIE_MIN = int(_env("SANTE_BATTERIE_MIN", "10"))
 SANTE_CPU_MAX = float(_env("SANTE_CPU_MAX", "90"))   # une app à plus de 90 % du processeur pendant 10 min
+# La mémoire, regardée plus souvent (elle coince en quelques minutes) : il te prévient quand plus de SANTE_SWAP_MAX_GO
+# Go débordent sur le disque, ou quand macOS dit « tendue », puis te le redit toutes les SANTE_MEMOIRE_RAPPEL_H heures.
+SANTE_MEMOIRE_INTERVALLE_MIN = float(_env("SANTE_MEMOIRE_INTERVALLE_MIN", "5"))   # 0 = ne pas la surveiller
+SANTE_SWAP_MAX_GO = float(_env("SANTE_SWAP_MAX_GO", "8"))
+SANTE_MEMOIRE_RAPPEL_H = float(_env("SANTE_MEMOIRE_RAPPEL_H", "3"))
 # Éteindre, redémarrer, fermer ta session (outil alimentation) : après ton oui, il attend encore ce délai, le temps
 # de te le dire et que tu puisses dire « annule ». Tes apps te demandent d'enregistrer, comme d'habitude.
 ALIMENTATION_DELAI_S = float(_env("ALIMENTATION_DELAI_S", "10"))

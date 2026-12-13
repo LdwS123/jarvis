@@ -446,3 +446,223 @@ def icone(cote: int = 180, mac: bool = False) -> bytes:
     if cote == 180 and not mac:
         _icone = png
     return png
+
+
+# --- Ses mains sur ton téléphone ----------------------------------------------------------------------------------
+# Le Mac fait le travail lourd ; ton téléphone fait le dernier geste. Steve pose dans le chat de ton téléphone un
+# gros bouton (appeler, SMS, itinéraire, Raccourci, fichier…) : tu le touches, et c'est ton téléphone qui le fait.
+# Rien ne part tout seul : une page web ne peut pas appeler ni ouvrir une app sans ton doigt, et c'est très bien.
+
+GENRES = ("appeler", "sms", "whatsapp", "mail", "itineraire", "ouvrir", "raccourci", "copier", "partager", "fichier")
+# Les apps qu'il peut ouvrir d'un lien (en plus des pages https) : rien qui installe, paie ou change un réglage.
+SCHEMAS_APPS = {"maps", "tel", "sms", "facetime", "facetime-audio", "shortcuts", "whatsapp", "music", "spotify",
+                "mailto", "calshow", "x-apple-reminderkit", "mobilenotes", "photos-redirect", "youtube", "comgooglemaps",
+                "waze", "uber", "citymapper", "telegram", "signal", "message", "instagram", "linkedin", "slack",
+                "notion", "zoomus", "googlegmail", "ms-outlook", "fb-messenger", "twitter", "tiktok", "deezer"}
+MODES_TRAJET = {"voiture": "d", "a_pied": "w", "à pied": "w", "pied": "w", "transports": "r", "velo": "c", "vélo": "c"}
+FICHIER_DELAI_S = 3600.0    # un fichier partagé reste ouvrable une heure
+DEPOTS = config.ESPACE / "telephone"   # ce que ton téléphone envoie au Mac (photos, PDF…)
+_partages: dict[str, tuple[Path, float]] = {}
+
+
+def _domaine(lien: str) -> str:
+    """Ce qui s'affiche en capitales sous le bouton : le site, ou l'app."""
+    from urllib.parse import urlsplit
+    morceaux = urlsplit(lien)
+    return (morceaux.hostname or morceaux.scheme or "").lower()
+
+
+def lien_geste(genre: str, cible: str = "", texte: str = "") -> tuple[str, str, str]:
+    """(lien, domaine, mise en garde) d'un geste. ValueError si le geste n'est pas permis ou pas compris."""
+    from urllib.parse import quote, urlsplit
+    from . import appels
+    cible, texte = str(cible or "").strip(), str(texte or "").strip()
+    if genre in {"appeler", "sms", "whatsapp"}:
+        numero = appels.numero_appelable(cible)
+        if numero is None:
+            raise ValueError(f"« {cible[:40]} » n'est pas un numéro de téléphone (cherche-le d'abord dans ses contacts).")
+        garde = ("numéro d'urgence : " + appels.numero_urgence(numero) if appels.numero_urgence(numero) else
+                 "numéro surtaxé" if appels.numero_surtaxe(numero) else "")
+        if genre == "appeler":
+            return f"tel:{numero}", appels.national(numero), garde
+        if genre == "sms":
+            return f"sms:{numero}" + (f"&body={quote(texte)}" if texte else ""), appels.national(numero), garde
+        chiffres = re.sub(r"\D", "", numero if numero.startswith("+") else "+33" + numero[1:])
+        return f"https://wa.me/{chiffres}" + (f"?text={quote(texte)}" if texte else ""), "wa.me", garde
+    if genre == "mail":
+        if not re.fullmatch(r"[^@\s<>\"]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}", cible):
+            raise ValueError("Il faut une adresse mail.")
+        return f"mailto:{cible}" + (f"?body={quote(texte)}" if texte else ""), cible.split("@")[1].lower(), ""
+    if genre == "itineraire":
+        if not cible:
+            raise ValueError("Il faut une destination (une adresse ou un lieu).")
+        mode = MODES_TRAJET.get(texte.lower(), "")
+        return (f"https://maps.apple.com/?daddr={quote(cible)}" + (f"&dirflg={mode}" if mode else ""),
+                "maps.apple.com", "")
+    if genre == "raccourci":
+        if not cible or len(cible) > 80:
+            raise ValueError("Il faut le nom exact d'un de ses Raccourcis iOS.")
+        lien = f"shortcuts://x-callback-url/run-shortcut?name={quote(cible)}"
+        if texte:
+            lien += f"&input=text&text={quote(texte)}"
+        if nom := nom_sur_tailnet():  # le Raccourci fini, il revient sur la page de Steve
+            lien += f"&x-success={quote(f'https://{nom}/', safe='')}"
+        return lien, "raccourcis", ""
+    if genre == "ouvrir":
+        morceaux = urlsplit(cible)
+        schema = morceaux.scheme.lower()
+        if schema in {"https", "http"}:
+            if not morceaux.hostname:
+                raise ValueError("Lien incomplet.")
+            return cible, _domaine(cible), ""
+        if schema in {"tel", "facetime", "facetime-audio"} and appels.numero_appelable(morceaux.path):
+            lien, domaine, garde = lien_geste("appeler", morceaux.path)
+            return f"{schema}:{lien[4:]}", domaine, garde  # (la même mise en garde qu'un appel)
+        if schema in SCHEMAS_APPS:
+            return cible, schema, ""
+        raise ValueError(f"Je n'ouvre que des pages https ou ces apps : {', '.join(sorted(SCHEMAS_APPS))}.")
+    if genre == "partager":
+        if cible and urlsplit(cible).scheme.lower() not in {"https", "http"}:
+            raise ValueError("Je ne partage qu'un lien https (ou un texte seul).")
+        if not (cible or texte):
+            raise ValueError("Rien à partager.")
+        return cible, _domaine(cible) if cible else "", ""
+    if genre == "copier":
+        if not texte:
+            raise ValueError("Rien à copier : mets le texte dans `texte`.")
+        return "", "", ""
+    raise ValueError(f"Geste inconnu : {genre}. Possibles : {', '.join(GENRES)}.")
+
+
+def fichier_partageable(chemin: str) -> Path:
+    """Un fichier du Mac que tu peux ouvrir sur ton téléphone : chez toi, visible, pas un secret ni un réglage de
+    Steve, et pas trop gros. ValueError sinon (avec pourquoi)."""
+    from .permissions import FICHIERS_SECRETS, dossier_ferme
+    brut = Path(str(chemin or "").strip()).expanduser()
+    if not brut.is_absolute():
+        brut = config.ESPACE / brut  # (ses agents travaillent dans espace/)
+    vrai = brut.resolve()
+    if not vrai.is_file():
+        raise ValueError(f"Pas de fichier à {brut}.")
+
+    def sous(racine: Path) -> bool:  # comparé sans la casse : APFS ouvre ~/LIBRARY ou ~/JERVIS comme les vrais
+        haut = [x.casefold() for x in racine.resolve().parts]
+        return [x.casefold() for x in vrai.parts[:len(haut)]] == haut
+
+    if not sous(Path.home()):
+        raise ValueError("Je n'envoie que des fichiers de ton dossier perso (pas le système).")
+    if dossier_ferme(vrai) or dossier_ferme(brut) or FICHIERS_SECRETS.search(str(vrai)):
+        raise ValueError("Un fichier caché, de ~/Library ou à secrets ne part pas sur ton téléphone.")
+    if sous(config.DOSSIER) and not (
+            sous(config.DOCUMENTS)
+            or (sous(config.ESPACE)
+                and vrai.suffix.lower() not in {".json", ".jsonl", ".db", ".log", ".settings", ".sqlite"})):
+        raise ValueError("Les réglages et la mémoire de Steve restent sur le Mac.")
+    if vrai.stat().st_size > config.FICHIER_MAX_MO * 1024 * 1024:
+        raise ValueError(f"Trop gros pour ton téléphone (plus de {config.FICHIER_MAX_MO:g} Mo).")
+    return vrai
+
+
+def partager_fichier(chemin: str) -> str:
+    """Rend un numéro au hasard sous lequel ton téléphone ouvre ce fichier pendant FICHIER_DELAI_S (GET /fichier/…)."""
+    vrai = fichier_partageable(chemin)
+    ident = secrets.token_urlsafe(18)
+    maintenant = time.monotonic()
+    with _verrou:
+        for vieux in [k for k, (_p, quand) in _partages.items() if maintenant - quand > FICHIER_DELAI_S]:
+            del _partages[vieux]
+        _partages[ident] = (vrai, maintenant)
+    return ident
+
+
+def fichier_partage(ident: str) -> Path | None:
+    """Le fichier partagé sous ce numéro, s'il n'a pas expiré (et s'il est toujours partageable)."""
+    with _verrou:
+        trouve = _partages.get(ident)
+    if trouve is None or time.monotonic() - trouve[1] > FICHIER_DELAI_S:
+        return None
+    try:
+        return fichier_partageable(str(trouve[0]))
+    except ValueError:
+        return None
+
+
+EXTENSIONS_DEPOT = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".pdf", ".txt", ".md", ".csv",
+                    ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".pages", ".numbers", ".key", ".m4a", ".mp3",
+                    ".wav", ".mov", ".mp4", ".json", ".rtf", ".zip"}
+
+
+def deposer(corps: bytes, nom: str) -> Path:
+    """Une photo ou un fichier envoyé depuis ton téléphone : rangé dans espace/telephone/, sous un nom propre et
+    daté (jamais par-dessus un autre). ValueError si c'est vide, trop gros ou d'un type inattendu."""
+    if not corps:
+        raise ValueError("Fichier vide.")
+    if len(corps) > config.DEPOT_MAX_MO * 1024 * 1024:
+        raise ValueError(f"Trop gros (plus de {config.DEPOT_MAX_MO:g} Mo).")
+    nom = Path(str(nom or "").replace("\\", "/")).name
+    base, ext = os.path.splitext(nom)
+    ext = ext.lower() or ".bin"
+    if ext not in EXTENSIONS_DEPOT:
+        raise ValueError(f"Type de fichier non pris ({ext}).")
+    base = re.sub(r"[^\w.-]+", "-", base, flags=re.UNICODE).strip(".-")[:60] or "fichier"
+    DEPOTS.mkdir(parents=True, exist_ok=True)
+    chemin = DEPOTS / f"{dt.datetime.now():%Y-%m-%d_%H%M%S}_{base}{ext}"
+    i = 1
+    while chemin.exists():
+        chemin = DEPOTS / f"{dt.datetime.now():%Y-%m-%d_%H%M%S}_{base}-{i}{ext}"
+        i += 1
+    chemin.write_bytes(corps)
+    return chemin
+
+
+def poser_geste(genre: str, cible: str = "", texte: str = "", libelle: str = "") -> str:
+    """sur_le_telephone : pose le bouton dans le chat. Rend la phrase pour Claude (ValueError si refusé)."""
+    from . import chat
+    genre = str(genre or "").strip().lower()
+    if not combien():
+        raise ValueError("Aucun téléphone n'est relié à Steve (Réglages → Téléphone, puis le code à 6 chiffres).")
+    en_plus: dict[str, Any] = {}
+    if genre == "fichier":
+        vrai = fichier_partageable(cible)
+        lien, domaine, garde = f"/fichier/{partager_fichier(str(vrai))}", "", ""
+        en_plus["nom"] = vrai.name
+        libelle = libelle or f"Ouvrir {vrai.name}"
+    else:
+        lien, domaine, garde = lien_geste(genre, cible, texte)
+    defauts = {"appeler": f"Appeler {domaine}", "sms": f"SMS à {domaine}", "whatsapp": "WhatsApp",
+               "mail": f"Mail à {cible}", "itineraire": f"Itinéraire vers {cible}", "ouvrir": f"Ouvrir {domaine}",
+               "raccourci": f"Raccourci « {cible} »", "copier": "Copier", "partager": "Partager"}
+    libelle = " ".join(str(libelle or defauts.get(genre, genre)).split())[:80]
+    n = chat.MESSAGERIE.ajouter("geste", libelle, genre=genre, lien=lien, domaine=domaine, garde=garde,
+                                contenu=texte[:4000] if genre in {"copier", "partager", "sms", "whatsapp", "mail"} else "",
+                                **en_plus)
+    if not n:
+        raise ValueError("Le chat n'est pas prêt.")
+    return (f"Bouton « {libelle} » posé sur son téléphone" + (f" ({garde})" if garde else "")
+            + ". Il n'a qu'à le toucher : dis-le-lui en une phrase, sans répéter le lien.")
+
+
+def outils_poche() -> list:
+    from claude_agent_sdk import tool
+
+    @tool("sur_le_telephone",
+          "Pose un gros bouton dans le chat de son téléphone : il le touche une fois et son téléphone fait le "
+          "geste sur place. `genre` : appeler (cible = numéro), sms / whatsapp (cible = numéro, texte = le message "
+          "prérempli), mail (cible = adresse, texte = le corps), itineraire (cible = adresse ou lieu, texte = "
+          "voiture | a_pied | transports | velo), ouvrir (cible = lien https ou lien d'app : maps:, spotify:, "
+          "shortcuts:…), raccourci (cible = nom exact d'un de ses Raccourcis iOS, texte = ce qu'on lui passe), copier "
+          "(texte), partager (texte et/ou lien), fichier (cible = chemin d'un fichier du Mac : il l'ouvre sur son "
+          "téléphone). `libelle` = le texte du bouton, court (« Appeler Paul »).",
+          {"type": "object", "properties": {"genre": {"type": "string", "enum": list(GENRES)},
+                                            "cible": {"type": "string"}, "texte": {"type": "string"},
+                                            "libelle": {"type": "string"}},
+           "required": ["genre"]})
+    async def sur_le_telephone(args: dict[str, Any]) -> dict[str, Any]:
+        try:
+            phrase = poser_geste(args.get("genre", ""), args.get("cible", ""), args.get("texte", ""),
+                                 args.get("libelle", ""))
+        except ValueError as e:
+            return {"content": [{"type": "text", "text": str(e)}], "is_error": True}
+        return {"content": [{"type": "text", "text": phrase}]}
+
+    return [sur_le_telephone]

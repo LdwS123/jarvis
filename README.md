@@ -66,7 +66,7 @@ Le code vit dans le paquet Python `jervis`.
 | | Un assistant vocal classique | Steve |
 |---|---|---|
 | Agir dans **n'importe quelle app** du Mac (cliquer, taper, lire l'écran) | quelques gestes prévus | ✅ |
-| Faire **plusieurs grosses tâches à la fois**, en arrière-plan, pendant que tu lui parles | ❌ | ✅ jusqu'à 5 agents |
+| Faire **plusieurs grosses tâches à la fois**, en arrière-plan, pendant que tu lui parles | ❌ | ✅ jusqu'à 8 agents |
 | Mails, agenda, Drive, navigateur, GitHub, ton code | en partie | ✅ |
 | **Apprendre de tes corrections** et s'en souvenir | ❌ | ✅ son carnet 📌 |
 | **Se taire pendant tes appels** (Zoom, Meet, FaceTime…) | ❌ | ✅ |
@@ -97,7 +97,7 @@ flowchart LR
     Appel[📞 Zoom · Meet · FaceTime] -. il se tait .-> Oreilles
     Oreilles --> Cerveau[Claude Agent SDK<br/>+ ses consignes, sa mémoire, son carnet 📌]
     Cerveau --> Outils[Outils du Mac<br/>fenêtres · modes · fichiers · Notes · Messages]
-    Cerveau --> Fond[Agents de fond<br/>jusqu'à 5 en parallèle]
+    Cerveau --> Fond[Agents de fond<br/>jusqu'à 8 en parallèle]
     Cerveau --> Voix[🔊 Voix locale]
     Reunion[📝 Compte rendu<br/>Whisper, 99 langues] --> Cerveau
 ```
@@ -308,9 +308,13 @@ Son nom se change avec `JERVIS_PRENOM` (voir les réglages) ; `JERVIS_PRENOM=Jar
   choisit, ou un bout de son nom (`JERVIS_MICRO=Yeti`) pour un micro précis.
 - Il fait presque tout sans demander : ouvrir, créer, modifier, ranger, cliquer, coder. Il ne pose la question
   que pour ce qui ne se rattrape pas (voir « Ce qu'il te demande encore » plus bas). Réponds « oui » ou « non ».
-- **Il travaille en fond pendant que vous parlez** : jusqu'à 5 agents à la fois (des tâches indépendantes
-  tournent en parallèle). Tu continues de lui parler normalement pendant ce temps, et une nouvelle demande est
-  traitée tout de suite, sans attendre qu'une tâche finisse.
+- **Il travaille en fond pendant que vous parlez** : jusqu'à 8 agents à la fois (des tâches indépendantes
+  tournent en parallèle, et il découpe un gros travail en parts). Chaque agent peut à son tour confier ses
+  morceaux indépendants à des **sous-agents** (`JERVIS_SOUS_AGENTS=non` : chacun travaille seul). Ils **font** le
+  travail et te rendent le résultat (la liste, le texte, le fichier, l'action faite), jamais un audit, une relecture
+  ou des « recommandations » à la place, sauf si tu en demandes un. « Dis à l'agent des vols : pas de low cost » :
+  il le lit à sa prochaine étape, sans repartir de zéro. Tu continues de lui parler normalement pendant ce temps,
+  et une nouvelle demande est traitée tout de suite, sans attendre qu'une tâche finisse.
 - **Ce qu'il a à te dire de lui-même** (tâche finie, annonce programmée, question d'un agent) attend un blanc :
   1,2 seconde sans que personne parle. Si tu parles, ta phrase passe d'abord, et en pleine conversation il te le
   dit entre deux échanges, sans y mettre fin : tu enchaînes ensuite sans redire son nom. En veille, les gens qui
@@ -486,7 +490,7 @@ Ce que ça coûte :
 | « Appelle maman », « appelle le resto » | il trouve le numéro (Contacts, ou la fiche du lieu) et appelle avec ton iPhone, depuis le Mac. Toi tu parles, lui se tait. « Raccroche » (voir « Appeler avec ton iPhone ») |
 | (depuis ton iPhone) « Dis Siri, Steve » → « mets un rappel demain 9 h » | tu lui écris dans ta conversation avec toi-même ; il le fait sur le Mac et te répond dans le même fil, lu par Siri dans tes AirPods (voir « Steve depuis ton iPhone ») |
 | « Tu te souviens du resto qu'on a cherché la semaine dernière ? » | il fouille vos conversations passées (`espace/conversations.jsonl`) |
-| « Fais une recherche sur les vols pour Lisbonne en mars, et compare » | il lance un **agent de fond** (Opus, qui réfléchit longtemps) et te rend la main tout de suite. Tu peux lui demander autre chose ; quand c'est fini, il te prévient et te résume le résultat. Plusieurs travaux d'un coup (« ajoute des fondateurs sur LinkedIn et trouve-moi des vols ») = un agent chacun, jusqu'à 5 en parallèle. « Où en sont mes agents ? » (il dit ce que chacun fait là, tout de suite), « annule la tâche 2 ». Les agents ont leur propre Chrome, vide : pas connectés à tes comptes |
+| « Fais une recherche sur les vols pour Lisbonne en mars, et compare » | il lance un **agent de fond** (Opus, qui réfléchit longtemps) et te rend la main tout de suite. Tu peux lui demander autre chose ; quand c'est fini, il te prévient et te résume le résultat. Plusieurs travaux d'un coup (« ajoute des fondateurs sur LinkedIn et trouve-moi des vols ») = un agent chacun, jusqu'à 8 en parallèle. « Où en sont mes agents ? » (il dit ce que chacun fait là, tout de suite), « annule la tâche 2 ». Les agents ont leur propre Chrome, vide : pas connectés à tes comptes |
 | « À 18 h 30, dis-moi de partir à la gare » | une annonce programmée : à l'heure dite, il te le dit à voix haute (et une notification s'affiche) |
 | « Tous les jours à 9 h, regarde si mon train a du retard » | il le fera lui-même chaque jour à 9 h, puis te dira le résultat. « Qu'est-ce que tu as de programmé ? », « annule le 3 » |
 | « Qu'est-ce que je faisais hier vers 15 h ? », « retrouve l'article sur l'IA que j'ai lu ce matin » | avec screenpipe (voir plus bas), il retrouve ce qui est passé sur ton écran |
@@ -840,6 +844,44 @@ l'appel** : il compose, c'est toi qui parles.
   un mail ou le rapport d'un agent, même en mode autonome. « Appelle maman » sur ta demande part sans question.
 - `JERVIS_APPELS=non` coupe les appels ; `JERVIS_APPEL_AUTO=non` : il compose, et c'est toi qui cliques.
 
+### Ton iPhone, piloté depuis le Mac (Recopie de l'iPhone)
+
+iOS ne laisse aucune app en piloter une autre. La **Recopie de l'iPhone** (« iPhone Mirroring », l'app d'Apple
+dans `/System/Applications`) contourne cette limite : c'est Apple qui donne au Mac l'écran et les touches de ton
+iPhone. Steve s'en sert comme de n'importe quelle app du Mac. « Commande-moi un Uber pour la gare », « regarde ma
+dernière notif Instagram », « coupe le Bluetooth de mon tel », « quel est mon solde dans l'app de ma banque » :
+
+1. il ouvre la Recopie (`open -a "iPhone Mirroring"`) et regarde l'écran de ton iPhone ;
+2. l'écran y est une **image** (pas de boutons lisibles comme sur le Mac) : il touche par coordonnées sur sa capture,
+   tape, glisse, fait défiler, et passe par ⌘1 (écran d'accueil), ⌘2 (apps ouvertes) et ⌘3 (recherche, le plus
+   sûr pour ouvrir une app) ;
+3. il regarde de nouveau après chaque geste, jusqu'au bout.
+
+Ce que le Mac sait faire seul (le web, tes mails, ton agenda, iMessage, WhatsApp, les appels) reste sur le Mac :
+c'est plus rapide et moins cher. L'iPhone, c'est pour ce qui n'existe que là-bas.
+
+- **Ton oui, une fois par demande** : « Je prends la main sur ton iPhone… Je peux ? ». Le Gardien ne voit pas quelle
+  app est ouverte sur l'iPhone (ta banque, tes messages) : c'est donc toi qui ouvres la porte, pour cette demande
+  seulement, et jamais par une règle 📌. Regarder l'écran passe seul.
+- **Après une page ou un mail lus** dans la conversation, la question le dit (« J'ai lu autre chose que l'écran de ton
+  iPhone… ») : ton oui d'avant ne vaut pas pour après.
+- **Jamais pendant un appel ni à la demande d'un agent** : refusé d'office.
+- **Rien de payé, commandé, supprimé ni changé dans tes réglages** sans `demander_accord` (le montant ou ce qui
+  change). Un message ou une publication ne part seul que si tu lui en as dicté le texte ; pour écrire à
+  quelqu'un, il passe d'abord par `envoyer_imessage` ou `envoyer_whatsapp`. Face ID et ton code, c'est toi (le Mac
+  te demande Touch ID ou ton mot de passe).
+- **Les conditions d'Apple** : macOS 15 ou plus, l'iPhone sous iOS 18 ou plus, **verrouillé** et près du Mac, le même
+  compte Apple, Bluetooth et Wi-Fi allumés. Apple la **bloque pour les comptes Apple de l'Union européenne** : là,
+  l'app s'ouvre mais dit qu'elle n'est pas disponible, et Steve te le dit en une phrase. Teste chez toi :
+  `open -a "iPhone Mirroring"`.
+- **Depuis ton téléphone** : la Recopie s'arrête tant que tu tiens ton iPhone. Il te dit « Verrouille ton iPhone, je
+  m'en occupe », travaille, et sa réponse t'attend dans le chat.
+- `JERVIS_IPHONE_ECRAN=libre` : plus de question (sauf après une page ou un mail lus). `JERVIS_IPHONE_ECRAN=non` :
+  il ne touche plus à ton iPhone (il peut encore regarder son écran si tu le lui demandes).
+
+Tests : `PYTHONPATH=. .venv/bin/python tests/test_recopie_iphone.py` (ton oui, la page lue, l'appel, l'agent, les
+réglages, ses consignes ; sans iPhone ni Claude).
+
 ### Ce qu'il retient tout seul
 
 Après chaque conversation, un petit modèle (Haiku) relit l'échange et garde ce qui sera encore utile dans un mois :
@@ -1085,7 +1127,7 @@ Dis-lui « améliore-toi », « t'as le droit, change ton code pour… » : il m
 `tests/`, `Jervis.app`, ses outils, ses scripts, sa doc) avec Read et Edit, puis lance ses tests. Comme toi seul as
 le Mac, **c'est macOS qui vérifie que c'est toi** : à sa première modification, la fenêtre de macOS « Steve veut
 modifier son propre code » te demande le mot de passe de ta session. Steve ne le voit jamais, Claude non plus :
-macOS répond seulement oui ou non. Ensuite l'accord reste ouvert 30 minutes (`JERVIS_CODE_ACCES_MIN`).
+macOS répond seulement oui ou non. Ensuite l'accord reste ouvert 60 minutes (`JERVIS_CODE_ACCES_MIN`).
 
 - Un « oui » dit ou écrit ne suffit pas (une voix s'imite, un message se glisse) : c'est le mot de passe ou rien.
 - Juste après une page, un mail ou le compte rendu d'un agent, et pendant un appel, il est redemandé à chaque
@@ -1463,6 +1505,7 @@ retrouve.
 | « Redémarre le Mac », « éteins-le », « ferme ma session » | il te le demande, puis attend 10 s : « annule » l'arrête. Les apps se ferment proprement, sans `sudo` (`alimentation`) |
 | « Relance le son du Mac », « change le DNS », « installe ce .pkg » (ce qui demande d'être administrateur) | il te dit en une phrase ce qu'il lance, puis **macOS** t'affiche la commande et te demande **ton mot de passe**, à chaque fois (Steve et Claude ne le voient jamais). Refusé depuis ton téléphone, pendant un appel, après une page ou un mail lus, et pour effacer, formater ou désarmer le Mac (`commande_admin`) |
 | (tout seul) | il te **prévient** quand le disque passe sous 15 Go, la batterie sous 10 %, ou qu'une app mange le processeur depuis 10 min, une fois par jour et par souci |
+| (tout seul) | il te **prévient quand la mémoire coince** : regardée toutes les 5 min, quand plus de 8 Go débordent sur le disque ou que macOS dit « tendue », avec les apps les plus gourmandes ; il le redit toutes les 3 h tant que ça dure |
 | « Retrouve le PDF du devis de mars » | il cherche **dans le contenu** de tes fichiers avec Spotlight, en local (`chercher_fichiers`), puis l'ouvre si tu veux (`ouvrir_fichier`) |
 
 Ranger ne touche qu'à ton dossier perso, et jamais à `~/Library`, aux dossiers cachés, aux apps ni au code (`.git`) ; chaque rangement garde de quoi être
@@ -1724,6 +1767,7 @@ chaque fois. Si tu veux qu'il te redemande, choisis un mode plus prudent (tablea
 | Éteindre, redémarrer le Mac, fermer ta session (outil `alimentation`) | tes apps se ferment. Après ton oui, il attend encore `JERVIS_ALIMENTATION_DELAI_S` secondes (10) : « annule » l'arrête. La veille, l'écran noir et le verrouillage, eux, partent tout de suite. `JERVIS_ALIMENTATION_LIBRE=oui` : sans question (le délai et « annule » restent) |
 | Une commande en administrateur (`commande_admin`) | c'est macOS qui demande : il te montre la commande et veut ton mot de passe, à chaque fois |
 | Ses gestes à l'écran dans WhatsApp (ajouter quelqu'un à un groupe…) | une fois par demande ; jamais Entrée, coller ni Envoyer (voir « Écrire dans un groupe »). Après une page ou un mail lus dans la conversation, la question le dit (« J'ai lu autre chose que WhatsApp… ») au lieu d'un refus d'office |
+| Ses gestes sur ton iPhone (Recopie de l'iPhone) | une fois par demande, jamais une règle 📌 ; la question le dit après une page ou un mail lus ; jamais pendant un appel ni pour un agent. `JERVIS_IPHONE_ECRAN=libre` : sans question (sauf après une page lue) |
 | Après une page ou un mail lus : du code dans ton Chrome qui pourrait parler à un autre site (fetch, une image, `location`, un formulaire envoyé, un lien réécrit), toucher aux cookies, au stockage, à la fenêtre ou à un mot de passe, ou fabriquer un nom en douce (`eval`, un accès calculé comme `x['fe'+'tch']`) | il pourrait lire tes sessions (cookies, identifiants) et les emporter vers un autre site. Il te montre le code. Le code qui ne fait que lire la page, y cliquer, cocher ou remplir un champ (relever les liens d'un mail, compter des lignes) passe seul, comme le reste de Chrome |
 
 | Ce qui est refusé d'office, sans question | Pourquoi |
@@ -1856,7 +1900,8 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
   t'a posé une question) et son nombre d'étapes ; les derniers finis restent
   quelques minutes, grisés (✓ fini, ✕ échec) avec ce qu'ils ont consommé chez Claude, en jetons. Un **×** à droite d'un
   agent en cours l'arrête. Au-dessus, le bilan depuis son démarrage : « 5 lancés · 1 en cours · 2 finis · 1 échec ·
-  1 annulé ». Ni prix ni dollars : ce qui compte, c'est ta part d'abonnement, pas la facture API.
+  1 annulé ». Ni prix ni dollars : ce qui compte, c'est ta part d'abonnement, pas la facture API. **Lui dire…**
+  sous un agent en cours : un mot pour lui (« prends aussi la MAAF »), qu'il lit entre deux étapes sans s'arrêter.
 - **Lui écrire** (sous vos échanges) : tape ta demande et Entrée (Maj+Entrée pour aller à la ligne). Il te
   répond par écrit, sans un mot à voix haute, et sa réponse s'affiche au fur et à mesure, mise en forme : gras,
   italique, listes, titres, citations, tableaux, blocs de code (avec un bouton **Copier**) et liens cliquables,
@@ -1869,6 +1914,17 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
   revenir), à corriger avant de renvoyer. Une capture d'écran copiée (**⌘V** dans la case) ou un fichier glissé
   n'importe où sur la page part en pièce jointe, comme avec le trombone (six au plus) : la zone d'envoi s'entoure
   de pointillés quand tu survoles la page avec un fichier.
+- **Pendant qu'il travaille**, quatre boutons au-dessus de la saisie disent ce que devient ton message :
+
+  | Bouton | Ce qu'il en fait |
+  |---|---|
+  | **＋ Précise** | il l'ajoute à ce qu'il fait : Claude le lit dès la fin de l'outil en cours, sans repartir de zéro (« prends le moins cher »). S'il finit avant de le lire, ça devient ta demande suivante |
+  | **↻ Plutôt ça** | il lâche ce qu'il fait et passe à ça, avant les messages qui attendaient |
+  | **⚡ En parallèle** | un agent de fond s'en charge à côté ; lui continue. Si aucun agent n'est libre, il le fait à la suite et te le dit |
+  | **Après** | il le lit quand il a fini (comme avant) |
+
+  Ces boutons n'apparaissent que pendant qu'il travaille ; **＋ Précise** est choisi d'office, et ton choix vaut
+  pour ce message. Un « stop » reste un stop, quel que soit le bouton.
 - **STOP** (au centre de l'anneau, sous l'heure) : il se tait et lâche ce qu'il fait, à voix haute comme par
   écrit, exactement comme un « stop » tapé, sans bulle dans le chat (le fil dit juste « Arrêté. »). Discret quand
   il ne fait rien, il s'allume en rouge et respire dès qu'il parle, réfléchit ou écrit une réponse. Quand des agents
@@ -2041,9 +2097,39 @@ C'est fait pour un an : le téléphone garde un cookie, et seule son empreinte e
 (`espace/telephones.json`, 8 appareils au plus). Le code vaut 5 minutes, une seule fois, et tombe après 5 erreurs.
 **Oublier mes téléphones** (au même endroit, deux clics) les déconnecte tous et retire la page de ton réseau.
 
+**Ton téléphone, ses mains là-bas.** Le travail lourd (chercher, écrire, trier, ses agents) reste sur le Mac ; le
+dernier geste se fait sur ton téléphone. Il pose dans le chat un gros bouton que tu touches une fois (outil
+`sur_le_telephone`) :
+
+| Tu dis | Le bouton |
+|---|---|
+| « Appelle Paul » | **Appeler** : il cherche le numéro, ton téléphone appelle avec ton forfait (pas le Mac) |
+| « Dis à Marc que j'arrive » | **SMS**, **WhatsApp** ou **Mail**, déjà écrit : tu n'as qu'à envoyer |
+| « Emmène-moi chez Marc » | **Itinéraire** dans Plans (à pied, en voiture, en transports) |
+| « Ouvre le site de la SNCF », « lance Spotify » | **Ouvrir** une page (https) ou une app |
+| « Mets le mode concentration » | **Raccourci** : un de tes Raccourcis iOS, avec un texte s'il en faut un |
+| « Envoie-moi le billet » | **Fichier** : un PDF, une photo, un billet du Mac, ouvert sur ton téléphone |
+| « Copie-moi l'adresse » | **Copier**, ou **Partager** un lien ou un texte |
+
+Un bouton touché reste coché. Il ne pose que des liens sûrs : `tel:`, `sms:`, `mailto:`, https, les apps connues,
+jamais `javascript:`, `file:` ni `data:`. Un fichier du Mac s'ouvre sous un numéro au hasard, une heure, s'il fait
+au plus `JERVIS_FICHIER_MAX_MO` Mo, et seulement s'il est dans ton dossier perso : jamais un dossier caché
+(`~/.ssh`…), `~/Library`, un `.env` ou un fichier à secrets (comparé sans la casse : le disque du Mac ouvre
+`~/LIBRARY` comme `~/Library`), ni ses réglages et sa mémoire. Pour qu'il connaisse tes Raccourcis :
+`JERVIS_RACCOURCIS_TELEPHONE="Mode concentration, Trajet maison"`.
+
+**Ce que tu lui envoies.** Le trombone joint des photos ou des fichiers (6 au plus par message, `JERVIS_DEPOT_MAX_MO`
+Mo chacun), rangés sur le Mac dans `espace/telephone/` sous un nom daté, jamais par-dessus un autre ; il les lit
+avant de répondre (« c'est quoi cette plante ? », « résume ce PDF »). La punaise lui envoie où tu es, une fois,
+pour ce message (la météo, un trajet, ce qu'il y a autour). Les programmes (`.exe`, scripts…) sont refusés.
+
+Sur le téléphone, tout est fait pour le pouce : des boutons d'au moins 44 points, la saisie en pleine largeur avec
+ses boutons dessous, les quatre choix « pendant qu'il travaille » sur deux rangées, et rien ne déborde sur le côté.
+
 Depuis le téléphone, il sait que tu n'es pas devant le Mac : pas de commande en administrateur (la fenêtre du mot
 de passe s'ouvrirait là-bas), pas de bouton qui ouvre un fichier sur l'écran du Mac, ni les Réglages ni ton compte
-Claude. Test : `PYTHONPATH=. .venv/bin/python tests/test_poche.py`.
+Claude. Tests : `PYTHONPATH=. .venv/bin/python tests/test_poche.py` et `tests/test_mobile.py` (ses boutons, ce
+que tu lui envoies, les quatre choix et « Lui dire… », sans Claude ni réseau).
 
 ## Réglages
 
@@ -2167,6 +2253,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_RECHERCHE_OUTILS` | (vide) | passé à Claude Code (`ENABLE_TOOL_SEARCH`) : `true` = les extras toujours derrière ToolSearch, `false` = tout chargé, `auto:10` = le seuil ; vide = son réglage |
 | `JERVIS_MEFIANCE` | oui | `non` = plus de questions ni de cage juste après un texte venu d'ailleurs : seul l'argent (et un numéro d'urgence) passe encore par toi. À tes risques (voir « Ce qu'il te demande encore ») |
 | `JERVIS_WHATSAPP_GESTES` | oui | `non` = plus aucun geste à l'écran dans WhatsApp (il n'y reste que `envoyer_whatsapp` et le vocal) |
+| `JERVIS_IPHONE_ECRAN` | oui | Ses gestes sur ton iPhone par la Recopie de l'iPhone : `oui` = ton oui une fois par demande, `libre` = sans question (sauf après une page ou un mail lus), `non` = il n'y touche pas |
 | `JERVIS_ADMIN` | oui | `non` = plus de commande en administrateur (`commande_admin`) |
 | `JERVIS_ADMIN_DELAI_S` | 300 | le temps de taper ton mot de passe dans la fenêtre de macOS, puis que la commande finisse |
 | `JERVIS_ALIMENTATION_DELAI_S` | 10 | après ton oui pour éteindre ou redémarrer, le temps pendant lequel « annule » l'arrête |
@@ -2183,7 +2270,11 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_CONFIRMATIONS` | autonome | `autonome` = il fait tout seul, il ne demande que pour l'argent ; `confiance` = il confirme ce qui détruit, les secrets, le Terminal et ce qui ne vient pas de toi ; `essentielles` = en plus, chaque message envoyé ; `toutes` = avant chaque création ou modification |
 | `JERVIS_OUBLI_MIN` | 15 | après cette pause, conversation neuve (il garde sa mémoire et vos 3 derniers échanges) : moins cher et plus rapide. Elle est préparée en fond pendant la pause : ta phrase suivante n'attend plus les 2 s du /clear |
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |
-| `JERVIS_TACHES_MAX` | 5 | nombre d'agents de fond en même temps |
+| `JERVIS_TACHES_MAX` | 8 | nombre d'agents de fond en même temps |
+| `JERVIS_SOUS_AGENTS` | oui | chaque agent de fond peut confier ses morceaux indépendants à des sous-agents ; `non` = chacun travaille seul |
+| `JERVIS_RACCOURCIS_TELEPHONE` | (aucun) | tes Raccourcis iOS qu'il peut te proposer d'un toucher, séparés par des virgules |
+| `JERVIS_DEPOT_MAX_MO` | 25 | taille max d'une photo ou d'un fichier que ton téléphone lui envoie |
+| `JERVIS_FICHIER_MAX_MO` | 60 | taille max d'un fichier du Mac qu'il t'ouvre sur ton téléphone |
 | `JERVIS_ANNONCE_CALME_S` | 1.2 | le blanc qu'il attend (personne ne parle) pour te dire ce qu'il a à te dire : tâche finie, annonce, question |
 | `JERVIS_ANNONCE_ATTENTE_MAX_S` | 20 | au bout de ce temps de bavardage continu (une télé), il le dit quand même |
 | `JERVIS_QUESTION_FOND_S` | 1800 | une question d'un agent restée sans réponse ce temps-là : c'est non |
@@ -2327,6 +2418,9 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_SANTE_DISQUE_MIN_GO` | 15 | il te prévient sous cet espace libre |
 | `JERVIS_SANTE_BATTERIE_MIN` | 10 | … sous ce pourcentage de batterie (pas en charge) |
 | `JERVIS_SANTE_CPU_MAX` | 90 | … quand une app dépasse ce pourcentage du processeur pendant 10 min |
+| `JERVIS_SANTE_MEMOIRE_INTERVALLE_MIN` | 5 | tous les combien il regarde la mémoire (à part du reste) ; `0` = jamais |
+| `JERVIS_SANTE_SWAP_MAX_GO` | 8 | il te prévient quand autant de mémoire déborde sur le disque (ou quand macOS dit « tendue »), et nomme les apps les plus gourmandes |
+| `JERVIS_SANTE_MEMOIRE_RAPPEL_H` | 3 | tant que ça dure, il te le redit toutes les tant d'heures |
 | `JERVIS_RECHERCHE_MAX` | 15 | le nombre de fichiers que rend `chercher_fichiers` |
 | `JERVIS_PROJETS` | `~` | où il cherche tes projets git (plusieurs dossiers séparés par `:`, comme `~/code:~/work`) |
 | `JERVIS_PROJETS_PROFONDEUR` | 4 | jusqu'à combien de dossiers sous ceux-là il descend |
@@ -2355,6 +2449,7 @@ Internet : `PYTHONPATH=. .venv/bin/python tests/test_ligne.py`. Sa voix locale, 
 `tests/test_voix.py` (l'apprentissage de ta voix, ses empreintes et le diagnostic). Les chiffres écrits en mots : `tests/test_oral.py`.
 Cursor, la corbeille, effacer sa mémoire et les autorisations, sans rien ouvrir ni jeter : `tests/test_mac.py`.
 Les agents de fond (plusieurs en parallèle, leur état, leur histoire) : `tests/test_fond.py`.
+Ton téléphone (ses boutons, ce que tu lui envoies, ＋ Précise / ↻ Plutôt ça / ⚡ En parallèle, « Lui dire… ») : `tests/test_mobile.py`.
 Les serveurs MCP gratuits en plus, ton `mcp.json` et ce qu'en dit le Gardien (rien n'est lancé) : `tests/test_extras.py`.
 Le chat écrit, le carnet de leçons et la ronde (sans Claude ni réseau) : `tests/test_bras_droit.py`.
 Son lexique, ses savoir-faire et leurs garde-fous (dossier temporaire, faux client Claude) : `tests/test_apprendre.py`.
