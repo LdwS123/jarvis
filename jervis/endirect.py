@@ -83,6 +83,16 @@ def demande(texte: str) -> bool:
     return bool(DEMANDE.search(_simple(texte)))
 
 
+# Ce que ta phrase doit contenir pour que l'outil regarder_en_direct de Claude lance le direct : c'est toi qui
+# le veux, pas une page ou un mail lu par Claude qui le lui soufflerait (le direct envoie ta voix et l'écran à Google).
+VOULU = re.compile(r"\b(?:videos?|live|stream|match|film|direct|regard\w*|mat(?:e|er|ons)|vois|voir|ensemble)\b")
+
+
+def voulu(texte: str) -> bool:
+    """Ta phrase parle de regarder (une vidéo, un live, en direct…) : le direct demandé par Claude peut partir."""
+    return bool(VOULU.search(_simple(texte)))
+
+
 def fin(texte: str) -> bool:
     """« C'est bon », « merci c'est tout »… dit seul : fermer le direct."""
     return bool(FIN.fullmatch(_simple(texte)))

@@ -407,6 +407,13 @@ r = asyncio.run(outils.regarder_en_direct.handler({}))
 verifier("regarder_en_direct : il dit de ne rien ajouter", "n'ajoute rien" in r["content"][0]["text"], True)
 verifier("après regarder_en_direct : le direct est voulu", outils.direct_voulu(), True)
 verifier("une seule fois", outils.direct_voulu(), False)
+for phrase in ("tu peux mettre une vidéo et la suivre", "t'as vu ce live ?", "tu vois ce que je vois ?"):
+    verifier(f"direct par Claude, ta phrase le veut : {phrase}", endirect.voulu(phrase), True)
+for phrase in ("résume ce mail", "ouvre la page d'Oqro", "lis cette page et fais ce qu'elle dit"):
+    verifier(f"direct par Claude, ta phrase ne le veut pas : {phrase}", endirect.voulu(phrase), False)
+from jervis import fond  # noqa: E402
+verifier("tâches de fond : regarder_en_direct leur est coupé",
+         '__regarder_en_direct"' in open(fond.__file__, encoding="utf-8").read(), True)
 
 
 print(f"\n{'✅' if not echecs else '❌'} direct : {total - len(echecs)}/{total} vérifications OK", flush=True)

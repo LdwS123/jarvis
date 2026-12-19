@@ -1199,7 +1199,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             await repondre_questions()
             ajout = ajout or prendre_ajout()  # ce que tu as répondu à la place d'un oui ou d'un non
             # Claude a appelé regarder_en_direct (« tu vois la vidéo en direct ? ») : le direct, comme « regarde avec moi »
-            if outils.direct_voulu() and config.ENDIRECT and not oreilles.au_telephone:
+            # Seulement si ta phrase parlait de regarder : pas sur la foi d'une page ou d'un mail lu par Claude.
+            if outils.direct_voulu() and config.ENDIRECT and not oreilles.au_telephone and endirect.voulu(commande):
                 await en_direct()
                 commande = await ecouter_suite()
                 continue

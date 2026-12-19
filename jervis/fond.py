@@ -655,7 +655,9 @@ class Taches:
             # Pas de carnet, de lexique ni de recettes pour eux : ils lisent seuls des pages et des mails, qu'un piège
             # ne s'y inscrive pas pour toujours. Ce qu'ils ont appris revient par leur compte rendu : Steve en fait
             # une leçon ou une recette (ils peuvent relire les recettes, chercher_savoir_faire).
+            # Ni le direct avec Gemini : il n'est lancé que par ta voix, jamais par une tâche de fond.
             disallowed_tools=[*outils.OUTILS_MAC_COUPES, *outils.OUTILS_ECRAN_COUPES,
+                              f"mcp__{outils.NOM_SERVEUR}__regarder_en_direct",
                               *(f"mcp__{outils.NOM_SERVEUR}__{n}" for n in (*ECRIT_PAR_STEVE, *COLLE_PAR_STEVE))],
             can_use_tool=boucle.gardien(tache.titre) if tache.boucle else Gardien(confirmer),
             max_turns=config.BOUCLE_TOURS if tache.boucle else None,
