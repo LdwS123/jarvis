@@ -267,6 +267,13 @@ verifier("…périmée : les zones venaient d'un texte d'avant",
          vision.reponse_image('{"image": "/t/a.jpg", "ok": false, "perime": true}'), ("/t/a.jpg", False, False, True))
 verifier("le numéro d'envoi lu avec la vue", vision.lire_ligne('{"t": 1, "n": 42, "app": "Notes", "textes": []}').numero, 42)
 verifier("…sans numéro : 0", vision.lire_ligne('{"t": 1, "app": "Notes", "textes": []}').numero, 0)
+verifier("l'écran filmé lu avec la vue",
+         vision.lire_ligne('{"t": 1, "app": "Notes", "textes": [], "ecran": [0, 0, 1512, 982]}').ecran,
+         (0.0, 0.0, 1512.0, 982.0))
+verifier("…sans écran : None", vision.lire_ligne('{"t": 1, "app": "Notes", "textes": []}').ecran, None)
+verifier("…écran vide ou faux : None", [vision.lire_ligne('{"t": 1, "textes": [], "ecran": %s}' % e).ecran
+                                        for e in ('[0, 0, 0, 0]', '[1, 2]', '"x"', '[1, 2, "a", 4]')],
+         [None, None, None, None])
 verifier("…ce n'est pas une vue", vision.lire_ligne('{"image": "/t/a.jpg", "ok": true}'), None)
 verifier("une vue n'est pas une réponse à « image »", vision.reponse_image('{"t": 1, "app": "Notes", "textes": []}'), None)
 

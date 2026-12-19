@@ -17,7 +17,7 @@ import time
 import unicodedata
 
 from . import (bureau, chat, compteur, config, dev, langues, oral, poche, reunion, telephone, touche, tts, vocal,
-               voix_locale, vitesse, instantane, vision)
+               voix_locale, vitesse, instantane, vision, endirect)
 from .brain import Cerveau
 from .naturel import corriger_transcription, decoder_epellation, epellation_en_cours, hesite, hors_alphabet, recoller
 from .fond import (BILAN_SOIR_LOIN, BILAN_SOIR_TELEPHONE, Evenement, Programmateur, Standard, Taches, notifier,
@@ -1085,6 +1085,34 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         entiere = await completer(decoder_epellation(entiere), encore=coupure["encore"])
         return f"{MARQUE_SUITE} {entiere}"
 
+    async def regarder_ensemble() -> str | None:
+        """Le direct avec Gemini (endirect.py), le micro pour lui seul. Rend ce qu'il confie à Claude (avec ce qui
+        s'est dit pendant le direct), ou None."""
+        if oreilles.haut_parleur is None:  # sans le flux duplex, pas d'anti-écho : il s'entendrait parler
+            await parler("Pour regarder avec toi en direct, il me faut le micro avec l'anti-écho, et il n'est pas "
+                         "actif là.", interruptible=False)
+            return None
+        if not await endirect.cle():
+            await parler(endirect.SANS_CLE, interruptible=False)
+            return None
+        await parler("Je regarde avec toi.", interruptible=False)
+        etat("parle")
+        async with micro:
+            bilan = await endirect.regarder_avec_moi(oreilles, journal=lambda texte: print(texte, flush=True))
+        oreilles.vider()  # ce qui restait de sa voix et de la tienne pendant le direct
+        if bilan.raison in {"panne", "coupe"} and not bilan.echanges:
+            await parler("Le direct n'a pas marché. Le détail est dans mon journal ; je reprends normalement.",
+                         interruptible=False)
+        elif bilan.raison == "silence":
+            await parler("Je ne regarde plus, personne ne parlait.", interruptible=False)
+        elif bilan.raison == "duree":
+            await parler(f"Ça fait {config.ENDIRECT_MAX_MIN:g} minutes, j'arrête le direct.", interruptible=False)
+        if not bilan.consigne:
+            return None
+        print(f"🎥 → Claude : {bilan.consigne}", flush=True)
+        return (f"{bilan.consigne}\n\n[Tu viens de le confier depuis le direct « regarde avec moi » (une autre voix, "
+                f"qui voyait l'écran). Ce qui s'y est dit :\n{bilan.resume()}]")
+
     async def converser(commande: str | None) -> None:
         """Après chaque réponse, tu peux enchaîner sans redire son nom."""
         while commande:
@@ -1106,6 +1134,15 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             if sens := vitesse.demande(_sans_nom(commande)):  # « parle plus vite » : sans Claude, tout de suite
                 await parler(vitesse.changer(sens), interruptible=False)
                 print(f"   🗣 Vitesse de sa voix : {config.VITESSE}", flush=True)
+                commande = await ecouter_suite()
+                continue
+            # « Regarde avec moi » : le direct avec Gemini, qui voit l'écran en continu (endirect.py). « C'est bon » :
+            # retour ici. Ce qu'il confie à Steve (écrire, envoyer, chercher…) part chez Claude, avec ses vérifications.
+            if config.ENDIRECT and not oreilles.au_telephone and endirect.demande(_sans_nom(commande)):
+                if consigne := await regarder_ensemble():
+                    etat("reflechit")
+                    await demander(consigne, fusion=False)
+                    await repondre_questions()
                 commande = await ecouter_suite()
                 continue
             # « descends », « ouvre Safari » : sans Claude, tout de suite. Pas au téléphone : sa voix n'y est pas

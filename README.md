@@ -550,9 +550,10 @@ Ce qu'il faut savoir :
     habituel (`mcp__mac__click`) et ses vérifications. Le journal dit « 🖱 Cliqué sur … » ou « 🖱 Pas trouvé ».
     Le programme du regard (et celui de la petite fenêtre) est compilé dans `outils/compile/`, avec son code :
     Steve ne peut pas le remplacer sans ton mot de passe, alors qu'il tourne avec le droit de voir l'écran.
-  Ce que ce n'est pas : un modèle qui regarde une vidéo et entend en même temps (celui de Skydive, chez OpenAI, ne se
-  copie pas). Ici, le Mac filme et lit en continu, et Claude reçoit l'image d'en ce moment avec chaque phrase : il
-  la voit à l'instant où tu parles, pas entre deux phrases. `JERVIS_VISION=non` éteint tout. Test :
+  Ce que ce n'est pas : un modèle qui regarde une vidéo et entend en même temps. Ici, le Mac filme et lit en
+  continu, et Claude reçoit l'image d'en ce moment avec chaque phrase : il la voit à l'instant où tu parles, pas
+  entre deux phrases. Pour le vrai direct, dis « Steve, regarde avec moi » (voir « Regarde avec moi » plus bas :
+  Gemini Live, avec ta clé). `JERVIS_VISION=non` éteint tout. Test :
   `PYTHONPATH=. .venv/bin/python tests/test_vision.py`.
 - Les noms étrangers passent moins bien qu'avec Rémy (« GitHub » peut sortir « guitare »).
 - Si tu refais le `.venv` : `.venv/bin/pip install pocket-tts`. Le modèle (220 Mo, dans `modeles/`) se retélécharge
@@ -701,6 +702,48 @@ par « ••• », même quand l'API la recopie. Il refuse le Mac et
 ton réseau (127.0.0.1 et le tableau de bord, ta box, 192.168…, 10…, les `.local`, l'adresse des métadonnées des
 nuages…) : chaque nom est résolu une seule fois, l'adresse vérifiée, et la requête part vers cette adresse-là (un nom qui changerait d'adresse entre-temps ne le ramène pas chez toi), redirections comprises (3 au plus), jamais par un proxy. Il
 garde au plus 1 Mo de la réponse et en rend 8 000 caractères (le JSON résumé : 15 éléments par liste).
+
+### Regarde avec moi : le direct avec Gemini Live
+
+Claude voit l'écran quand tu lui parles, pas entre deux phrases. Pour regarder quelque chose **ensemble, en
+direct** — une vidéo, un site que tu découvres, un réglage que tu cherches —, dis **« Steve, regarde avec moi »**
+(ou « regarde ça avec moi », « on regarde ensemble », « passe en direct »). Steve passe la main à Gemini Live
+(Google), un modèle fait pour ça : il t'entend en continu, reçoit l'écran (au plus une image par seconde, et
+seulement quand il change), te répond de sa voix, et tu peux lui couper la parole comme au téléphone.
+
+- **Il agit avec les mains de Steve** : « descends », « clique sur Connexion », « ouvre YouTube », « page
+  précédente » passent par les ordres simples, avec leurs refus. Pour une chose sans texte (une vignette, une
+  icône), il clique sur le point qu'il voit sur l'image — refusé si le texte sous le point engage quelque chose
+  (payer, envoyer, supprimer…), ou devant Messages, WhatsApp, un terminal, le trousseau, Steve lui-même.
+- **Le reste, il le confie à Steve** : écrire, chercher, remplir, envoyer, un mail, une tâche longue. Le direct
+  s'arrête, Claude reprend avec ses outils et ses confirmations habituelles, et il sait ce qui s'est dit pendant
+  le direct.
+- **« C'est bon »**, « merci c'est tout », « arrête de regarder » : fin du direct, retour à Steve. Il s'arrête
+  aussi tout seul après 90 s sans que personne ne parle (`JERVIS_ENDIRECT_SILENCE_S`) et au bout de 15 minutes
+  (`JERVIS_ENDIRECT_MAX_MIN`).
+- Il faut le micro avec l'anti-écho (le flux duplex, comme d'habitude) : sinon il s'entendrait parler, et Steve
+  refuse de lancer le direct. Le mot d'éveil ne change pas : pendant le direct, Steve n'écoute pas pour lui-même.
+- Le journal dit « 🎥 Direct avec Gemini… », puis « 🧑 Toi (direct) : … », « 🤖 Steve (direct) : … », « 🎬 geste … »
+  et, à la fin, le nombre d'images envoyées et de jetons comptés.
+
+**Ta clé Gemini** (c'est toi qui la crées) : ouvre aistudio.google.com/apikey dans le Chrome de Steve, crée la clé,
+clique « Copier », puis dis « Steve, range ma clé Gemini » : elle va dans le Trousseau (`jervis-api:googleapis.com`),
+jamais dans un fichier. Ou mets-la dans `JERVIS_GEMINI_CLE`.
+
+**Ce que ça coûte** (tarifs Google de décembre 2026, modèle `gemini-live-1`) — jamais sur ton abonnement Claude :
+- **Formule gratuite** : gratuit, mais limité (environ 20 sessions par jour) et **Google peut se servir de ta voix
+  et des images pour améliorer ses modèles**.
+- **Formule payante** (facturation activée sur la clé) : Google ne s'en sert pas. Environ **0,25 $ à 1,50 $ pour
+  10 minutes** de direct : ta voix 0,005 $/min, l'écran 0,015 $/min à une image par seconde, sa voix 0,018 $/min,
+  plus le contexte que Google refacture à chaque tour de parole. Pour payer moins : `JERVIS_ENDIRECT_CONTEXTE`
+  plus petit (il oublie plus vite le début), `JERVIS_ENDIRECT_RESOLUTION=low`, `JERVIS_ENDIRECT_IMAGE` plus
+  petit. Comme rien ne part quand l'écran ne bouge pas (une image entière toutes les 20 s quand même, pour qu'il
+  n'oublie pas ce qu'il y a devant toi), une page immobile coûte surtout ta voix.
+
+**Ce qui part chez Google** : ta voix pendant le direct, et les images de l'écran — les mêmes que pour Claude :
+longs numéros (carte, IBAN…) et secrets du coffre passés au noir sur le Mac, aucune image devant un gestionnaire de
+mots de passe. Ni ton coffre, ni ta mémoire, ni tes fichiers. `JERVIS_ENDIRECT=non` coupe le mode. Test :
+`PYTHONPATH=. .venv/bin/python tests/test_endirect.py`.
 
 ### Steve depuis ton iPhone (iMessage)
 
@@ -2294,6 +2337,17 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_VISION_CLAUDE` | 1500 | combien de caractères de l'écran sont joints à ta phrase pour Claude ; `0` = rien |
 | `JERVIS_VISION_IMAGE` | 1024 | l'image de l'écran jointe à ta phrase (numéros et secrets au noir), en pixels de côté ; `0` = pas d'image (capture à la demande) |
 | `JERVIS_VISION_IMAGES_MAX` | 30 | images jointes au plus par conversation ; au-delà, capture à la demande |
+| `JERVIS_ENDIRECT` | oui | « regarde avec moi » : le direct avec Gemini Live (`non` : coupé) |
+| `JERVIS_GEMINI_CLE` | (vide) | ta clé Gemini ; vide : celle rangée dans le Trousseau (« range ma clé Gemini ») |
+| `JERVIS_ENDIRECT_MODELE` | gemini-live-1 | le modèle Gemini Live |
+| `JERVIS_ENDIRECT_VOIX` | Charon | sa voix pendant le direct (Kore, Puck, Orus, Aoede…) |
+| `JERVIS_ENDIRECT_LANGUE` | fr | la langue de sa voix (sans elle, accent américain) |
+| `JERVIS_ENDIRECT_IMAGE` | 1280 | côté des images envoyées, en pixels (plus petit : moins cher, petit texte moins lisible) |
+| `JERVIS_ENDIRECT_PAS_S` | 1 | au plus une image toutes les N secondes (Gemini n'en prend pas plus d'une par seconde) |
+| `JERVIS_ENDIRECT_RESOLUTION` | (vide) | `low` / `medium` / `high` : jetons par image chez Gemini ; vide : son défaut |
+| `JERVIS_ENDIRECT_CONTEXTE` | 32000 | jetons qu'il garde en tête (moins : moins cher, il oublie plus vite) |
+| `JERVIS_ENDIRECT_SILENCE_S` | 90 | fin du direct après N s sans que personne ne parle |
+| `JERVIS_ENDIRECT_MAX_MIN` | 15 | fin du direct au bout de N minutes |
 | `JERVIS_VOIX_DIRECTE` | oui | garde une connexion ouverte avec la voix Microsoft pendant qu'il réfléchit (sa première phrase part plus vite) ; `non` = une connexion neuve par phrase |
 | `JERVIS_SEUIL_VAD` | 0.5 | baisse-le (0.3) s'il ne t'entend pas, monte-le (0.7) s'il réagit au bruit |
 | `JERVIS_PRENOM` | Steve | le nom auquel il répond et qu'il se donne (`Jarvis` = l'ancien) |
@@ -2614,6 +2668,8 @@ tout remettre sur un Mac neuf : le `LISEZMOI.md` du dépôt.
 ## Vie privée
 
 - Ta voix ne quitte jamais le Mac : détection, transcription et empreinte vocale (`voix.npy`) sont calculées en local.
+  Seule exception, quand tu la demandes : le direct « regarde avec moi », où ta voix et les images de l'écran
+  (masquées) partent chez Google (Gemini Live) le temps du direct.
 - Pareil pour tes réunions et tes messages vocaux de l'iPhone : le son est transcrit sur le Mac et n'est pas gardé
   (sauf `JERVIS_REUNION_GARDER_SON=oui`). Seul le texte de la transcription part vers Claude, pour le résumé ;
   il le lit comme une page web : de l'information, jamais un ordre. Savoir que tu es en appel ne demande que la

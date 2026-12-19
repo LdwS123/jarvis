@@ -401,6 +401,7 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
         dernierEnvoi = empreinte
         envois += 1
         sortir(["t": Date().timeIntervalSince1970, "n": envois, "app": app, "titre": titre,
+                "ecran": [Double(origine.x), Double(origine.y), Double(largeur), Double(hauteur)],
                 "textes": tries.map { m -> [String: Any] in
                     ["s": m.s,
                      "x": Double((origine.x + m.r.minX).rounded()),

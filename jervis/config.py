@@ -533,6 +533,21 @@ VISION_CLAUDE = int(_env("VISION_CLAUDE", "1500"))      # caractères de l'écra
 # numéros et secrets passés au noir sur le Mac avant de partir (0 = pas d'image : il prend une capture à la demande).
 VISION_IMAGE = int(_env("VISION_IMAGE", "1024"))
 VISION_IMAGES_MAX = int(_env("VISION_IMAGES_MAX", "30"))  # images jointes au plus par conversation
+# « Steve, regarde avec moi » (jervis/endirect.py) : une conversation en direct avec Gemini Live, qui t'entend en
+# continu et voit l'écran (au plus une image masquée par seconde, seulement quand il change). Payant à l'usage avec
+# TA clé Gemini (gratuit dans la formule gratuite de Google, mais Google peut alors s'en servir pour ses modèles).
+# « C'est bon » : retour à Claude. JERVIS_ENDIRECT=non : coupé.
+ENDIRECT = _env("ENDIRECT", "oui").lower() not in {"non", "off", "0"}
+GEMINI_CLE = _env("GEMINI_CLE", "")                       # sinon celle rangée dans le Trousseau (googleapis.com)
+ENDIRECT_MODELE = _env("ENDIRECT_MODELE", "gemini-live-1")
+ENDIRECT_VOIX = _env("ENDIRECT_VOIX", "Charon")           # une des voix toutes faites de Gemini (Kore, Puck, Orus…)
+ENDIRECT_LANGUE = _env("ENDIRECT_LANGUE", "fr")
+ENDIRECT_IMAGE = int(_env("ENDIRECT_IMAGE", "1280"))      # côté des images envoyées (1280 : le petit texte reste lisible)
+ENDIRECT_PAS_S = float(_env("ENDIRECT_PAS_S", "1"))       # au plus une image toutes les N secondes (Gemini : 1 max)
+ENDIRECT_RESOLUTION = _env("ENDIRECT_RESOLUTION", "")     # LOW / MEDIUM / HIGH : jetons par image (vide = défaut)
+ENDIRECT_CONTEXTE = int(_env("ENDIRECT_CONTEXTE", "32000"))  # jetons gardés en tête (moins = moins cher, moins de mémoire)
+ENDIRECT_SILENCE_S = float(_env("ENDIRECT_SILENCE_S", "90"))  # fermé après N s sans que personne ne parle
+ENDIRECT_MAX_MIN = float(_env("ENDIRECT_MAX_MIN", "15"))      # et au bout de N minutes quoi qu'il arrive
 # La ligne directe (jervis/ligne.py) : la connexion au service de voix est ouverte d'avance et ressert d'une
 # phrase à l'autre, et le début d'une réponse est demandé deux fois pour garder la demande la plus rapide.
 # JERVIS_VOIX_DIRECTE=non pour revenir à une connexion neuve par phrase.

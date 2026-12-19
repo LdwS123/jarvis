@@ -80,6 +80,7 @@ class Vue:
     textes: list[Texte] = field(default_factory=list)
     titre: str = ""                  # le titre de la fenêtre (« Mon PEA – Boursorama »)
     numero: int = 0                  # le numéro d'envoi du programme : l'image n'est écrite que sur ce texte-là
+    ecran: tuple[float, float, float, float] | None = None  # l'écran filmé (x, y, largeur, hauteur), en points
 
     @property
     def moment(self) -> str:
@@ -164,8 +165,13 @@ def lire_ligne(ligne: str) -> Vue | str | None:
         numero = int(donnees.get("n") or 0)
     except (TypeError, ValueError):
         numero = 0
+    try:
+        x, y, l, h = (float(c) for c in donnees.get("ecran") or ())
+        ecran = (x, y, l, h) if l > 0 and h > 0 else None
+    except (TypeError, ValueError):
+        ecran = None
     return Vue(float(donnees.get("t") or time.time()), str(donnees.get("app") or ""), textes,
-               str(donnees.get("titre") or ""), numero)
+               str(donnees.get("titre") or ""), numero, ecran)
 
 
 def reponse_image(ligne: str) -> tuple[str, bool, bool, bool] | None:
