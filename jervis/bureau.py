@@ -589,23 +589,7 @@ def mesurer_memoire() -> dict[str, Any]:
 def alerte_memoire(m: dict[str, Any], deja: dict[str, str], maintenant: datetime | None = None) -> str | None:
     """La phrase à dire quand le Mac manque de mémoire (sinon None). Elle se redit toutes les
     SANTE_MEMOIRE_RAPPEL_H heures tant que ça dure : un souci de mémoire ne se règle pas en le disant une fois."""
-    swap, pression = m.get("swap_go"), m.get("pression")
-    if not (pression in ("tendue", "critique") or (swap is not None and swap >= config.SANTE_SWAP_MAX_GO)):
-        deja.pop("memoire_saturee", None)   # c'est passé : la prochaine fois, il le redit tout de suite
-        return None
-    maintenant = maintenant or datetime.now()
-    periode = f"{maintenant:%Y-%m-%d} {int(maintenant.hour // max(config.SANTE_MEMOIRE_RAPPEL_H, 1))}"
-    if deja.get("memoire_saturee") == periode:
-        return None
-    deja["memoire_saturee"] = periode
-    texte = "Le Mac manque de mémoire"
-    if swap is not None:
-        texte += f" : {swap:.1f} Go débordent sur le disque".replace(".", ",")
-    texte += ", il va ramer."
-    if m.get("memoire_apps"):
-        texte += " Ce qui en prend le plus : " + ", ".join(
-            f"{nom} {go:.1f} Go".replace(".", ",") for nom, go in m["memoire_apps"]) + "."
-    return texte + " Ferme ce que tu n'utilises pas, ou je m'en occupe si tu me le dis."
+    return None   # alerte mémoire supprimée à sa demande (15/12/2026)
 
 
 def mesurer() -> dict[str, Any]:

@@ -1103,7 +1103,48 @@ h2::after, .j-carte h3::after { background: none; }
     <div class="faits">
       <p><b id="nb-faits">–</b> <span id="mot-faits">choses retenues sur toi</span></p>
       <p><b id="nb-echanges">–</b> <span id="mot-echanges">échanges aujourd'hui</span></p>
+      <p><b id="nb-abonnes">–</b> <span>abonnés Instagram</span></p>
     </div>
+    <script nonce="__NONCE__">
+      (function () {
+        const el = document.getElementById("nb-abonnes");
+        el.style.display = "inline-flex";
+        let longueur = 0;
+        function rouleau(txt) {
+          const neuf = txt.length !== longueur;
+          if (neuf) {
+            el.textContent = "";
+            for (const c of txt) {
+              const w = document.createElement("span");
+              w.className = "ch"; w.style.cssText = "display:inline-block;height:1.2em;line-height:1.2em;overflow:hidden;vertical-align:bottom";
+              if (/\d/.test(c)) {
+                const ru = document.createElement("div");
+                ru.className = "ru"; ru.style.cssText = "display:flex;flex-direction:column;transition:transform 1.8s cubic-bezier(.15,.7,.2,1)";
+                for (let i = 0; i < 10; i++) { const s = document.createElement("span"); s.textContent = i; s.style.cssText = "display:block;height:1.2em;line-height:1.2em;text-align:center"; ru.appendChild(s); }
+                w.appendChild(ru);
+              } else { w.textContent = c; w.style.padding = "0 .1em"; }
+              el.appendChild(w);
+            }
+            longueur = txt.length;
+          }
+          const go = () => [...el.children].forEach((w, i) => {
+            const ru = w.firstElementChild;
+            if (ru && ru.className === "ru") ru.style.transform = "translateY(" + (-1.2 * txt[i]) + "em)";
+          });
+          if (neuf) requestAnimationFrame(() => requestAnimationFrame(go)); else go();
+        }
+        async function abonnes() {
+          try {
+            const r = await fetch("https://build-dm-bot.gugunava-konstantine.workers.dev/recent-posts?limit=1");
+            const d = await r.json();
+            if (typeof d.followers === "number")
+              rouleau(d.followers.toLocaleString("fr-FR"));
+          } catch (e) {}
+        }
+        abonnes();
+        setInterval(abonnes, 5000);
+      })();
+    </script>
     <section>
       <h2>Le Mac</h2>
       <div class="jauges" id="jauges"></div>
@@ -1151,6 +1192,10 @@ h2::after, .j-carte h3::after { background: none; }
       <button type="button" id="b-pause" data-action="pause">
         <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/><path class="barre-oblique" d="M4 3.5l16 17"/></svg></span>
         <span id="l-pause">Couper le micro</span>
+      </button>
+      <button type="button" data-action="relancer" title="Relance Steve de force">
+        <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4"/></svg></span>
+        <span>Relancer</span>
       </button>
       <button type="button" data-action="memoire">
         <span class="pastille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg></span>
@@ -1544,7 +1589,7 @@ function avecBulle(cible, lignes, large = false) {   // `lignes` : une liste, ou
 // --- La date et la réglette ---------------------------------------------------------------------------
 // L'heure ailleurs, dans le coin : [nom, abrégé, fuseau]. Le navigateur connaît les heures d'été de chacun.
 const FUSEAUX = [["Géorgie", "GE", "Asia/Tbilisi"], ["San Francisco", "SF", "America/Los_Angeles"],
-                 ["New York", "NY", "America/New_York"]];
+                 ["New York", "NY", "America/New_York"], ["Inde", "IN", "Asia/Kolkata"]];
 const jourIci = (d, fuseau) => new Intl.DateTimeFormat("en-CA", { timeZone: fuseau, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 function peindreFuseaux(d) {
   const ici = jourIci(d), boite = $("fuseaux");

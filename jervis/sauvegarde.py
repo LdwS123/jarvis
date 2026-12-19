@@ -33,6 +33,7 @@ FICHIERS = ["reglages.json", "voix_choisie.txt", "modes.json", "rangement.json",
             "initiative.md", "voix.npy", "voix_depart.npy", "voix_centres.npy",
             "espace/coffre.json", "espace/comptes.jsonl", "espace/apis_connues.json", "espace/programmes.json",
             "espace/limites_sites.json"]
+MEMOIRES = {"memoire.md", "lecons.md", "lexique.md", "objectifs.md"}
 DOSSIERS = ["espace/savoir-faire", "espace/outils_fiches"]
 MOT_D_EVEIL = "modeles/voix/hey_*"     # ton mot d'éveil entraîné (les autres modèles se retéléchargent)
 LAUNCH_AGENT = Path.home() / "Library" / "LaunchAgents" / "local.jervis.assistant.plist"
@@ -68,7 +69,10 @@ def a_sauver(dossier: Path | None = None, agent: Path | None = None) -> list[tup
     """(fichier sur le Mac, chemin dans la sauvegarde), pour ce qui existe."""
     dossier = dossier or config.DOSSIER
     agent = LAUNCH_AGENT if agent is None else agent
-    liste = [(dossier / f, f) for f in FICHIERS if (dossier / f).is_file()]
+    # Avec Obsidian (JERVIS_OBSIDIAN), la mémoire et le carnet sont dans le coffre : c'est cet exemplaire qu'on sauve.
+    def ou(f: str) -> Path:
+        return (config.DOSSIER_MEMOIRE if dossier == config.DOSSIER and f in MEMOIRES else dossier) / f
+    liste = [(ou(f), f) for f in FICHIERS if ou(f).is_file()]
     for d in DOSSIERS:
         liste += [(p, p.relative_to(dossier).as_posix()) for p in sorted((dossier / d).rglob("*"))
                   if p.is_file() and not p.name.startswith(".")]

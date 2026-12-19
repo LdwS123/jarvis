@@ -41,7 +41,7 @@ FENETRE = Path(__file__).with_name("fenetre.html")   # la petite fenêtre flotta
 # Des adresses qu'on a pu lui donner pour « la carte » d'un agent : elles mènent à la fenêtre au lieu d'un 404.
 ALIAS_FENETRE = {"/card", "/card.html", "/fenetre.html", "/agent", "/agents"}
 APPAIRAGE = Path(__file__).with_name("appairage.html")
-REGLES = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self'; media-src 'self' blob:; img-src 'self' blob:; "
+REGLES = ("default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self' https://build-dm-bot.gugunava-konstantine.workers.dev; media-src 'self' blob:; img-src 'self' blob:; "
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 _PROXY = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Tailscale-User-Login", "Tailscale-Funnel-Request")
 # Depuis ton téléphone : le micro en pause, une conversation neuve, « Ton Mac » (rester éveillé, verrouiller, éteindre

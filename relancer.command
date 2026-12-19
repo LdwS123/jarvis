@@ -1,2 +1,2 @@
 #!/bin/zsh
-pkill -f "Jervis.app/Contents"; pkill -f "python -m jervis"; sleep 2; open -a ~/Jervis/Jervis.app
+pkill -9 -f "Jervis.app/Contents"; pkill -9 -f "python -m jervis"; sleep 2; open -a ~/Jervis/Jervis.app

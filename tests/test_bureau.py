@@ -241,20 +241,12 @@ config.SANTE_SWAP_MAX_GO, config.SANTE_MEMOIRE_RAPPEL_H = 8, 3
 saturee = {"swap_go": 20.9, "pression": "normale", "memoire_apps": [("Cursor", 2.0), ("Claude", 1.6), ("Steve", 0.4)]}
 deja_m: dict = {}
 t0 = datetime(2026, 12, 6, 21, 0)
-dit = bureau.alerte_memoire(saturee, deja_m, t0)
-verifier("mémoire : 20,9 Go de swap → il prévient, avec le chiffre", dit is not None and "20,9 Go" in dit, True)
-verifier("mémoire : il nomme ce qui en prend le plus", "Cursor 2,0 Go, Claude 1,6 Go, Steve 0,4 Go" in dit, True)
-verifier("mémoire : pas deux fois dans la même tranche", bureau.alerte_memoire(saturee, deja_m, t0.replace(minute=40)), None)
-verifier("mémoire : il le redit trois heures après, si ça dure",
-         bureau.alerte_memoire(saturee, deja_m, t0.replace(hour=0, day=7)) is not None, True)
-verifier("mémoire : 5 Go de swap, pression normale → rien",
-         bureau.alerte_memoire({"swap_go": 5.2, "pression": "normale"}, {}, t0), None)
-verifier("mémoire : pression « tendue » même avec peu de swap → il prévient",
-         bureau.alerte_memoire({"swap_go": 1.0, "pression": "tendue"}, {}, t0) is not None, True)
+# Plus d'alerte spontanée sur la mémoire (supprimée à sa demande le 15/12/2026) : même saturée, même « tendue », il se tait.
+# La mesure et le bilan, eux, restent : il en parle quand on le lui demande.
+verifier("mémoire : saturée, il ne prévient plus tout seul", bureau.alerte_memoire(saturee, deja_m, t0), None)
+verifier("mémoire : pression « tendue », il se tait aussi",
+         bureau.alerte_memoire({"swap_go": 1.0, "pression": "tendue"}, {}, t0), None)
 verifier("mémoire : mesure vide → rien", bureau.alerte_memoire({}, {}, t0), None)
-deja_m = {"memoire_saturee": "2026-12-06 7"}
-bureau.alerte_memoire({"swap_go": 2.0, "pression": "normale"}, deja_m, t0)
-verifier("mémoire : une fois revenu à la normale, il oublie (la prochaine fois, il redit tout de suite)", deja_m, {})
 vraie_sortie = bureau._sortie
 sorties = {"vm.swapusage": "total = 21504.00M  used = 20912.94M  free = 591.06M  (encrypted)",
            "kern.memorystatus_vm_pressure_level": "2\n",
