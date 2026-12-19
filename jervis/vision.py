@@ -525,14 +525,33 @@ def _fenetres_api():
         cf.CFNumberGetValue.argtypes = [p, ctypes.c_long, p]
         cf.CFNumberGetValue.restype = ctypes.c_bool
         cles = {n: cf.CFStringCreateWithCString(None, n.encode(), utf8)  # gardées pour toute la vie du processus
-                for n in ("kCGWindowLayer", "kCGWindowBounds", "kCGWindowOwnerName", "kCGWindowAlpha")}
+                for n in ("kCGWindowLayer", "kCGWindowBounds", "kCGWindowOwnerName", "kCGWindowAlpha",
+                          "kCGWindowOwnerPID", "kCGWindowName")}
         _fenetres = (cg, cf, cles, utf8)
     return _fenetres
 
 
+def _chaine(cf, valeur, utf8: int) -> str:
+    tampon = ctypes.create_string_buffer(512)
+    return tampon.value.decode(errors="replace") if valeur and cf.CFStringGetCString(valeur, tampon, 512, utf8) else ""
+
+
+def _nombre(cf, valeur, genre: int, ctype):
+    n = ctype()
+    return n.value if valeur and cf.CFNumberGetValue(valeur, genre, ctypes.byref(n)) else None
+
+
+def _lui_meme(app: str, pid: int | None, titre: str) -> bool:
+    """Ses propres fenêtres : ce processus, la petite fenêtre (« Steve agent »), le tableau (onglet « Steve »)."""
+    prenom = config.PRENOM.casefold()
+    return (pid == os.getpid() or app.casefold() in {f"{prenom} agent", "fenetre agent", "fenetre"}
+            or titre.casefold().strip() == prenom)
+
+
 def app_au_point(x: float, y: float) -> str:
     """L'app de la fenêtre qui recevra un clic en (x, y) : la plus en avant qui couvre ce point, voiles transparents
-    mis à part (une fenêtre de dialogue du système compte, elle). "" si macOS ne répond pas (écran fermé…)."""
+    mis à part. Une de ses propres fenêtres → « Jervis ». Une fenêtre flottante d'une autre sorte (dialogue du
+    système, panneau, bulle) ou macOS qui ne répond pas (écran fermé…) → "" : on ne sait pas, donc pas de clic."""
     try:
         cg, cf, cles, utf8 = _fenetres_api()
         liste = cg.CGWindowListCopyWindowInfo(1 | 16, 0)  # à l'écran seulement, sans le bureau ; de l'avant vers l'arrière
@@ -543,21 +562,20 @@ def app_au_point(x: float, y: float) -> str:
     try:
         for i in range(cf.CFArrayGetCount(liste)):
             d = cf.CFArrayGetValueAtIndex(liste, i)
-            nom, cadre = ctypes.create_string_buffer(256), _Cadre()
-            proprio = cf.CFDictionaryGetValue(d, cles["kCGWindowOwnerName"])
-            bornes = cf.CFDictionaryGetValue(d, cles["kCGWindowBounds"])
-            if not (proprio and bornes and cf.CFStringGetCString(proprio, nom, 256, utf8)
-                    and cg.CGRectMakeWithDictionaryRepresentation(bornes, ctypes.byref(cadre))):
+            valeur = lambda cle: cf.CFDictionaryGetValue(d, cles[cle])  # noqa: E731
+            cadre, bornes = _Cadre(), valeur("kCGWindowBounds")
+            if not (bornes and cg.CGRectMakeWithDictionaryRepresentation(bornes, ctypes.byref(cadre))):
                 continue
             if not (cadre.x <= x < cadre.x + cadre.l and cadre.y <= y < cadre.y + cadre.h):
                 continue
-            alpha = ctypes.c_double(1.0)
-            if (a := cf.CFDictionaryGetValue(d, cles["kCGWindowAlpha"])):
-                cf.CFNumberGetValue(a, 13, ctypes.byref(alpha))  # kCFNumberDoubleType
-            app = nom.value.decode(errors="replace")
-            if alpha.value <= 0.01 or app.casefold() in VOILES:
+            app = _chaine(cf, valeur("kCGWindowOwnerName"), utf8)
+            alpha = _nombre(cf, valeur("kCGWindowAlpha"), 13, ctypes.c_double)  # kCFNumberDoubleType
+            if (alpha is not None and alpha <= 0.01) or app.casefold() in VOILES:
                 continue
-            return app
+            if _lui_meme(app, _nombre(cf, valeur("kCGWindowOwnerPID"), 3, ctypes.c_int32),  # kCFNumberSInt32Type
+                         _chaine(cf, valeur("kCGWindowName"), utf8)):
+                return "Jervis"
+            return app if _nombre(cf, valeur("kCGWindowLayer"), 3, ctypes.c_int32) == 0 else ""
         return ""
     finally:
         cf.CFRelease(liste)

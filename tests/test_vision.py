@@ -217,6 +217,10 @@ verifier("…dans une app permise : cliqué", vision.cliquer_sur("connexion", pa
                                                               app_interdite=lambda a: a == "Messages").s, "Connexion")
 vision.app_au_point = vrai_app_au_point
 verifier("app_au_point hors de tout écran : rien", vision.app_au_point(-99999, -99999), "")
+verifier("ses propres fenêtres : ce processus, la petite fenêtre, le tableau (onglet à son prénom)",
+         [vision._lui_meme("Python", os.getpid(), ""), vision._lui_meme(f"{config.PRENOM} agent", 1, ""),
+          vision._lui_meme("Google Chrome", 1, config.PRENOM), vision._lui_meme("Google Chrome", 1, "YouTube")],
+         [True, True, True, False])
 
 # ── les allures : grand ouvert quand tu parles, au calme après ──
 vision.reveiller = vrai_reveiller

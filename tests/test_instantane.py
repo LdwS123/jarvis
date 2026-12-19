@@ -237,6 +237,9 @@ verifier("mot introuvable : Claude reprend", instantane.executer(reconnaitre("cl
 verifier("le bouton trouvé engage (« Continuer et payer ») : Claude reprend",
          instantane.executer(reconnaitre("clique sur continuer")), None)
 verifier("engage : le texte du bouton compte", instantane.engage("Continuer et payer"), True)
+verifier("engage : dire oui à une demande aussi (Autoriser, OK, Oui)",
+         [instantane.engage(b) for b in ("Autoriser", "Allow", "OK", "Oui", "Approuver", "Facebook", "Okinawa")],
+         [True, True, True, True, True, False, False])
 verifier("le texte est dans Messages (pas l'app devant) : Claude reprend",
          instantane.executer(reconnaitre("clique sur conversation")), None)
 vrai_cliquer, vision.cliquer = vision.cliquer, lambda x, y: clics.append(("ici", x, y)) or True

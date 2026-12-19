@@ -514,8 +514,10 @@ Ce qu'il faut savoir :
   - **« Clique là »**, « clique ici » : un clic là où est ta souris, tout de suite.
   - **Il regarde où tombe le clic** : juste avant de cliquer, il demande à macOS quelle fenêtre est sous ce point
     (le regard lit tout l'écran, une conversation Messages derrière Safari comprise). Messages, WhatsApp, un
-    terminal, le trousseau, ton iPhone, une fenêtre de mot de passe ou d'autorisation, les Réglages : pas de clic
-    rapide, Claude reprend avec ses vérifications.
+    terminal, le trousseau, ton iPhone, une fenêtre de mot de passe ou d'autorisation, les Réglages, ses propres
+    fenêtres (le tableau, la petite fenêtre), ou une fenêtre flottante qu'il ne reconnaît pas : pas de clic rapide,
+    Claude reprend avec ses vérifications. Pareil pour un bouton qui dit oui à quelque chose (« Autoriser », « OK »,
+    « Oui »).
   - **Ta main a la priorité** : si tu bouges la souris pendant un enchaînement, il s'arrête (« Je te laisse la
     main. »).
   - **Claude voit ce que tu vois** : le texte de l'écran (1 500 caractères au plus, `JERVIS_VISION_CLAUDE`), l'app

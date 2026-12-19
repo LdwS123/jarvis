@@ -188,7 +188,8 @@ CLIC_ICI = re.compile(r"(?:clique|cliquer|clic|appuie|appuyer) (?:la|ici|la dess
 TOUCHES_NOMMEES = {"entree", "espace", "echap", "echappe", "tab", "tabulation", "retour", "la touche", "le clavier"}
 IRREVERSIBLE = re.compile(r"\b(?:envoy\w*|send|pay\w*|achet\w*|buy|command\w*|order|supprim\w*|delete|effac\w*|"
                           r"virement|vir\w*|transf\w*|valid\w*|confirm\w*|publi\w*|post\w*|sign\w*|souscri\w*|"
-                          r"abonn\w*|subscribe|accept\w*|install\w*|desinstall\w*|vider|retir\w*|rembours\w*)\b")
+                          r"abonn\w*|subscribe|accept\w*|install\w*|desinstall\w*|vider|retir\w*|rembours\w*|"
+                          r"autoris\w*|allow|oui|yes|ok|approuv\w*|approve)\b")  # dire oui à une demande
 CIBLE_MOTS_MAX = 6
 
 
