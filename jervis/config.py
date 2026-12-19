@@ -296,17 +296,25 @@ MODELE_INITIATIVE = _env("MODELE_INITIATIVE", "sonnet")   # un modèle léger : 
 PROCESSUS_MAX = int(_env("PROCESSUS_MAX", "8"))
 PROCESSUS_RELANCES_MAX = int(_env("PROCESSUS_RELANCES_MAX", "5"))
 
+# --- Obsidian : la même mémoire, lisible et corrigeable dans tes notes -----------------------------------------------
+# JERVIS_OBSIDIAN=/chemin/de/ton/coffre : sa mémoire (memoire.md), son carnet (lecons.md), son lexique et ses
+# objectifs vivent alors DANS ce coffre Obsidian, dans le dossier « Steve » (ce sont de simples fichiers Markdown). Un
+# seul exemplaire, donc rien à synchroniser, rien qui se perde entre les deux : ce que tu corriges dans Obsidian, il
+# le lit au tour suivant ; ce qu'il retient, tu le vois tout de suite. Vide = les fichiers restent dans ~/Jervis.
+OBSIDIAN = _env("OBSIDIAN", "")
+DOSSIER_MEMOIRE = (Path(OBSIDIAN).expanduser() / "Steve") if OBSIDIAN else DOSSIER
+
 # --- Son carnet de leçons ----------------------------------------------------------
 # Ce qu'il apprend en travaillant (une correction, une façon de faire qui a marché) va dans lecons.md, relu à
 # chaque session par lui et ses agents. Au-delà de LECONS_MAX lignes, les plus anciennes s'en vont.
-FICHIER_LECONS = DOSSIER / "lecons.md"
+FICHIER_LECONS = DOSSIER_MEMOIRE / "lecons.md"
 LECONS_MAX = int(_env("LECONS_MAX", "60"))
 
 # --- Ce qu'il apprend de toi en plus du carnet ---------------------------------------
 # Son lexique (lexique.md) : les mots que la reconnaissance vocale écorche chez toi (« au crow » → « Oqro »). Il les
 # corrige avant de lire ta phrase. LEXIQUE=non pour ne plus corriger (le fichier reste).
 LEXIQUE = _env("LEXIQUE", "oui").lower() not in {"non", "off", "0"}
-FICHIER_LEXIQUE = DOSSIER / "lexique.md"
+FICHIER_LEXIQUE = DOSSIER_MEMOIRE / "lexique.md"
 LEXIQUE_MAX = int(_env("LEXIQUE_MAX", "80"))
 # Ses savoir-faire (espace/savoir-faire/) : la marche à suivre d'une tâche en plusieurs étapes qui a fini par marcher,
 # relue la fois suivante au lieu de tout redécouvrir.
@@ -317,7 +325,7 @@ SAVOIR_FAIRE_MAX = int(_env("SAVOIR_FAIRE_MAX", "40"))
 RECETTE_ETAPES = int(_env("RECETTE_ETAPES", "12"))
 # Ses chantiers en cours (objectifs.md) : ce que tu lui as confié pour plus tard (« il faut qu'on fasse connaître
 # Oko »), où il en est et la prochaine étape. Relus à chaque session, par lui et ses agents ; au plus OBJECTIFS_MAX.
-FICHIER_OBJECTIFS = DOSSIER / "objectifs.md"
+FICHIER_OBJECTIFS = DOSSIER_MEMOIRE / "objectifs.md"
 OBJECTIFS_MAX = int(_env("OBJECTIFS_MAX", "12"))
 # Ses boucles (boucle.py) : tu lui donnes un objectif, il s'y remet tout seul, passe après passe (un agent de fond par
 # passe, qui choisit lui-même quand repasser), jusqu'à ce que ce soit fini, bloqué ou que tu dises stop. Au plus
@@ -506,6 +514,20 @@ VOIX_LOCALE_VOLUME = float(_env("VOIX_LOCALE_VOLUME", "1.0"))
 VOIX_NEURONALE = _env("VOIX_NEURONALE", _langues.LANGUES[LANGUE].neuronale if LANGUE in _langues.LANGUES else
                       "fr-FR-RemyMultilingualNeural")
 VITESSE = _env("VITESSE", "+8%")
+# Les ordres simples (« descends », « ouvre Safari », « nouvel onglet », « monte le volume », « quelle heure est-il »)
+# partent sans Claude, tout de suite. JERVIS_INSTANTANE=non : tout passe par Claude, comme avant.
+INSTANTANE = _env("INSTANTANE", "oui").lower() not in {"non", "off", "0"}
+# Son regard (jervis/vision.py) : pendant que vous parlez, l'écran en vidéo continue, lu par l'OCR d'Apple sur le
+# Mac. Aucune image gardée, seul le texte de la dernière, en mémoire vive. Il sert à « clique sur Connexion » sans
+# Claude, et Claude reçoit ce texte avec ta phrase au lieu de prendre une capture. JERVIS_VISION=non : coupé.
+VISION = _env("VISION", "oui").lower() not in {"non", "off", "0"}
+# oui : il garde les yeux ouverts au calme entre deux conversations (il sait ce que tu faisais) ; non : il les ferme.
+VISION_CONTINU = _env("VISION_CONTINU", "oui").lower() not in {"non", "off", "0"}
+VISION_ECHELLE = float(_env("VISION_ECHELLE", "1.5"))   # finesse de l'image lue (1 = un pixel par point d'écran)
+VISION_PAS_S = float(_env("VISION_PAS_S", "0.5"))       # au plus une image lue toutes les N secondes
+VISION_VEILLE_S = float(_env("VISION_VEILLE_S", "120"))  # au calme N secondes après ta dernière phrase
+VISION_PRECIS = _env("VISION_PRECIS", "oui").lower() not in {"non", "off", "0"}  # non : OCR rapide, moins juste
+VISION_CLAUDE = int(_env("VISION_CLAUDE", "1500"))      # caractères de l'écran joints à ta phrase (0 = aucun)
 # La ligne directe (jervis/ligne.py) : la connexion au service de voix est ouverte d'avance et ressert d'une
 # phrase à l'autre, et le début d'une réponse est demandé deux fois pour garder la demande la plus rapide.
 # JERVIS_VOIX_DIRECTE=non pour revenir à une connexion neuve par phrase.

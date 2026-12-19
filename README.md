@@ -439,6 +439,91 @@ Ce qu'il faut savoir :
 - **Sa vitesse** (`JERVIS_VITESSE`, « parle plus vite », ou la page Réglages) vaut pour toutes ses voix. Pocket TTS
   n'a pas de bouton de vitesse : chaque phrase est resserrée ou étirée sur le Mac, sans changer la hauteur de la
   voix (WSOLA, `jervis/vitesse.py`, ~2 ms pour 3 s de voix). À `+8%`, le défaut, rien ne change.
+- **Les ordres simples, sans Claude** (`jervis/instantane.py`, `JERVIS_INSTANTANE`, oui par défaut). Le plus gros
+  du temps de réponse, c'est Claude (1,3 à 3 s par tour). Pour un geste qu'on dit en deux mots, ça ne sert à rien :
+  ces ordres partent dès la fin de ta phrase, en quelques millisecondes (mesuré : 0,07 ms pour comprendre, ~2 ms
+  pour la molette), sans modèle, sans capture d'écran, sans rien envoyer hors du Mac.
+  - **Défiler** : « descends », « remonte », « descends un peu », « descends beaucoup », « remonte d'une page »,
+    « va tout en bas », « tout en haut ». Puis « encore » (dans les 25 s) refait le même geste.
+  - **Raccourcis** : « copie », « colle », « annule la dernière action », « refais », « sélectionne tout »,
+    « nouvel onglet », « onglet suivant / précédent », « recharge la page », « page précédente », « zoome »,
+    « dézoome », « plein écran », « app suivante », « bureau suivant ».
+  - **Ouvrir une app** : « ouvre Safari », « lance Spotify », « ouvre Chrome » (les noms courants sont connus,
+    les autres sont essayés tels quels : si l'app n'existe pas, Claude prend la phrase).
+  - **Volume** : « monte le volume », « baisse le son », « volume à 40 », « volume au maximum ».
+  - **Heure et date** : « quelle heure est-il », « on est quel jour ».
+  - **Sites connus** : « va sur YouTube », « ouvre Gmail », « navigue sur GitHub » : l'adresse s'ouvre d'un coup
+    dans ton navigateur (YouTube, Google, Gmail, GitHub, LinkedIn, Instagram, X, ChatGPT, Claude, Netflix, Amazon,
+    Wikipédia, Maps, Drive, Agenda, Reddit, Hacker News). Seulement cette liste : une adresse dite à voix haute
+    n'est jamais ouverte, et un autre site va chez Claude.
+  - **Comme tu parles** : « est-ce que tu peux m'ouvrir Chrome ? », « alors descends », « ok monte un peu » marchent
+    pareil que « ouvre Chrome », « descends », « monte un peu ».
+  - **Enchaînements** : « ouvre Safari, puis descends, puis nouvel onglet » (séparés par « puis », « ensuite »,
+    « et puis », « et ensuite », « après ça » ; 5 étapes au plus). **Tout ou rien** : si un seul morceau n'est pas
+    un ordre simple, toute la phrase va chez Claude. Les étapes se jouent dans l'ordre, avec une courte pause
+    (0,7 s après une ouverture d'app, 0,15 s sinon) ; si une étape rate, il s'arrête là et te dit à laquelle.
+    Un simple « et » ne coupe pas (« ouvre Safari et Chrome » reste pour Claude), et « encore » ne marche pas
+    au milieu d'une suite.
+  Prudence : la phrase doit être **exactement** un de ces ordres. « Descends dans la cave voir la chaudière »,
+  « ouvre mon mail », « colle ça dans le mail à Paul » vont chez Claude comme avant. Rien de destructif (pas de
+  fermeture, de suppression ni d'envoi), et « annule » ou « enregistre » tout seuls ne sont pas pris (pour lui,
+  ça veut dire « annule la tâche » ou « retiens ça »). Si le geste échoue, Claude prend la main. `JERVIS_INSTANTANE=non`
+  remet tout chez Claude. Test : `PYTHONPATH=. .venv/bin/python tests/test_instantane.py`. L'idée d'un chemin court
+  sans modèle pour le simple vient d'opensky (MIT, © 2026 Saad Kamal et les contributeurs) ; le code est réécrit.
+- **Sa mémoire dans Obsidian** (`jervis/obsidian.py`, `JERVIS_OBSIDIAN`). Mets le chemin de ton coffre Obsidian
+  (un simple dossier : `JERVIS_OBSIDIAN=~/Obsidian/Perso`) et sa mémoire (`memoire.md`), son carnet (`lecons.md`), son
+  lexique et ses objectifs vivent dans le dossier « Steve » de ce coffre, avec une note d'accueil `Steve.md`. **Un
+  seul exemplaire** : rien à synchroniser, donc rien qui se perde entre deux copies. Ce qu'il retient, tu le vois
+  tout de suite dans Obsidian ; ce que tu corriges ou supprimes dans Obsidian (une ligne = un fait), il le sait à la
+  conversation suivante. Au premier démarrage, ses fichiers sont **copiés** dans le coffre (les originaux restent
+  dans `~/Jervis`) ; si le coffre avait déjà un fichier du même nom, il n'est jamais écrasé (l'ancien est mis de
+  côté dans `sauvegardes/avant-obsidian/`). La sauvegarde GitHub prend l'exemplaire du coffre. Pas de mot de passe
+  ni de numéro de carte dans les notes : ils restent dans son coffre (Trousseau), masqués avant tout envoi.
+- **Sa mémoire ne se vide plus par accident.** Avant de réécrire `memoire.md`, il en garde une copie dans
+  `sauvegardes/memoire/` : la première de chaque jour, et une « avant-perte » chaque fois qu'une écriture ferait
+  disparaître plus de 3 lignes d'un coup (30 copies gardées). Et « remplace » (quand une info en remplace une autre)
+  refuse de mettre de côté plus de 4 infos à la fois : un mot trop courant (« prêt », « Léa ») ne peut plus emporter
+  la moitié de la mémoire ; il demande un bout de phrase plus précis.
+- **Son regard : il voit ton écran en continu** (`jervis/vision.py`, `outils/regard.swift`, `JERVIS_VISION`, oui
+  par défaut). Dès que Steve démarre, un petit programme du Mac (ScreenCaptureKit) regarde l'écran et lit son texte
+  sur place (Vision, la même lecture que « Texte en direct » des photos). Il n'en **garde aucune image** : seul le
+  dernier texte lu reste en mémoire vive. Pour pouvoir rester allumé toute la journée, il est **léger** (environ 4 %
+  d'un cœur en moyenne quand tu travailles, rien quand l'écran est immobile, contre 40 % pour la première version) :
+  - macOS ne lui livre une image que quand l'écran **change**, avec les rectangles qui ont changé : il ne relit que
+    ces bandes-là, pas tout l'écran (tout l'écran au changement d'app, après un grand changement, ou une fois par
+    minute) ;
+  - une lettre tapée, un curseur qui clignote : il attend d'en avoir un peu plus (1,5 s au plus) ;
+  - une zone qui bouge sans que son texte change (une vidéo, une animation) est ignorée 20 s ;
+  - deux allures : **grand ouvert** pendant que vous parlez (une lecture toutes les 0,5 s au plus), **au calme**
+    2 minutes après ta dernière phrase (toutes les 2 s au plus). `JERVIS_VISION_CONTINU=non` : il ferme les yeux à
+    la place, et ne les rouvre qu'à ta phrase suivante (il ne sait alors pas ce que tu faisais avant).
+  Écran verrouillé ou éteint : il attend que tu reviennes. Le point violet d'enregistrement d'écran de macOS reste
+  allumé tant qu'il regarde : c'est lui. Il faut l'autorisation Réglages → Confidentialité → Enregistrement de
+  l'écran (Steve l'a déjà pour ses captures). Le journal dit « 👁 Regard ouvert : N textes lus » quand il voit, et
+  « 👁 écran joint » à chaque phrase où Claude reçoit l'écran. Ce que ça donne :
+  - **« clique sur Connexion »**, « appuie sur le bouton Plus tard », « sélectionne l'onglet Réglages » : il trouve
+    le mot à l'écran et clique dessus **sans Claude**, en une fraction de seconde. Ça marche aussi dans un
+    enchaînement : « va sur YouTube puis clique sur Connexion » (il attend que la page affiche le mot, 3 s au plus).
+    Jamais sur ce qui engage (envoyer, payer, acheter, supprimer, confirmer, valider, s'abonner, publier,
+    installer…) : ces phrases-là vont chez Claude, qui demande comme d'habitude. Si le mot n'est pas visible,
+    Claude prend la phrase (après avoir relu tout l'écran une fois).
+  - **Ta main a la priorité** : si tu bouges la souris pendant un enchaînement, il s'arrête (« Je te laisse la
+    main. »).
+  - **Claude voit ce que tu vois** : le texte de l'écran (1 500 caractères au plus, `JERVIS_VISION_CLAUDE`), l'app
+    et le titre de la fenêtre sont joints à ta phrase, marqués comme des données et jamais des ordres. « Tu vois ce
+    que je fais ? », « résume ce mail », « c'est quoi cette erreur » se répondent sans capture (une étape de moins,
+    donc plus rapide). Si rien n'a changé depuis ta phrase d'avant, une ligne courte le dit à la place du texte
+    (moins à relire pour Claude, donc moins d'usage de ton abonnement).
+  - **Il sait ce que tu faisais** : le fil des derniers moments (« 11:02 Safari — Mon PEA ; 11:05 Notes —
+    Courses »), un quart d'heure, en mémoire vive seulement, est joint aussi. « Je faisais quoi tout à l'heure ? »
+    marche. Une fenêtre vue moins de 2 s (un passage par Cmd-Tab) n'y entre pas. Avant de partir, les
+    secrets de son coffre sont masqués et les longs numéros (carte, IBAN, téléphone : 8 chiffres ou plus) remplacés
+    par « ••• ». Rien n'est joint quand la demande vient de loin (iMessage, WhatsApp, téléphone). Claude a aussi un
+    outil `cliquer_texte` pour cliquer sur un mot en un seul appel.
+  Ce que ce n'est pas : un modèle qui regarde une vidéo et entend en même temps (celui de Skydive, chez OpenAI, ne se
+  copie pas). C'est de la lecture de texte : il ne « comprend » pas une image, un graphique ou une icône sans mot
+  (pour ça, Claude prend toujours une capture). `JERVIS_VISION=non` éteint tout. Test :
+  `PYTHONPATH=. .venv/bin/python tests/test_vision.py`.
 - Les noms étrangers passent moins bien qu'avec Rémy (« GitHub » peut sortir « guitare »).
 - Si tu refais le `.venv` : `.venv/bin/pip install pocket-tts`. Le modèle (220 Mo, dans `modeles/`) se retélécharge
   tout seul au premier démarrage s'il manque.
@@ -2168,6 +2253,15 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_VOIX_LOCALE_LANGUE` | french | le modèle de sa voix locale |
 | `JERVIS_VOIX_NEURONALE` | fr-FR-RemyMultilingualNeural | voix Microsoft, en secours ou si la voix locale est coupée : `fr-FR-HenriNeural`, `fr-FR-VivienneMultilingualNeural` (femme)… ; `non` = voix macOS |
 | `JERVIS_VITESSE` | +8% | sa vitesse de parole, pour toutes ses voix (de `-30%` à `+60%`, ou `lente`, `normale`, `rapide`, `tres_rapide`). « Parle plus vite », « ralentis », « parle normalement » la changent à la voix, et Steve lui-même peut la changer (`changer_reglage`) |
+| `JERVIS_OBSIDIAN` | (vide) | le chemin de ton coffre Obsidian : sa mémoire, son carnet, son lexique et ses objectifs y vivent (dossier « Steve ») ; vide = fichiers dans `~/Jervis` |
+| `JERVIS_INSTANTANE` | oui | les ordres simples (défiler, raccourcis, ouvrir une app ou un site connu, cliquer sur un mot vu à l'écran, volume, heure, et leurs enchaînements) partent sans Claude ; `non` = tout passe par Claude |
+| `JERVIS_VISION` | oui | son regard : il lit l'écran en continu (aucune image gardée) ; `non` = éteint |
+| `JERVIS_VISION_CONTINU` | oui | il garde les yeux ouverts au calme entre deux conversations (il sait ce que tu faisais) ; `non` = fermés après `JERVIS_VISION_VEILLE_S` |
+| `JERVIS_VISION_PAS_S` | 0.5 | pendant que vous parlez, l'écart minimum entre deux lectures, en secondes (au calme : 4 fois plus, 2 s au moins) |
+| `JERVIS_VISION_VEILLE_S` | 120 | il passe au calme (ou ferme les yeux) ce nombre de secondes après ta dernière phrase |
+| `JERVIS_VISION_ECHELLE` | 1.5 | finesse de l'image lue (1 = un pixel par point d'écran, plus léger mais moins juste sur les petits textes ; 2 au plus) |
+| `JERVIS_VISION_PRECIS` | oui | lecture précise (un peu plus lente) ; `non` = lecture rapide, moins juste sur les petits textes |
+| `JERVIS_VISION_CLAUDE` | 1500 | combien de caractères de l'écran sont joints à ta phrase pour Claude ; `0` = rien |
 | `JERVIS_VOIX_DIRECTE` | oui | garde une connexion ouverte avec la voix Microsoft pendant qu'il réfléchit (sa première phrase part plus vite) ; `non` = une connexion neuve par phrase |
 | `JERVIS_SEUIL_VAD` | 0.5 | baisse-le (0.3) s'il ne t'entend pas, monte-le (0.7) s'il réagit au bruit |
 | `JERVIS_PRENOM` | Steve | le nom auquel il répond et qu'il se donne (`Jarvis` = l'ancien) |
@@ -2418,9 +2512,9 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_SANTE_DISQUE_MIN_GO` | 15 | il te prévient sous cet espace libre |
 | `JERVIS_SANTE_BATTERIE_MIN` | 10 | … sous ce pourcentage de batterie (pas en charge) |
 | `JERVIS_SANTE_CPU_MAX` | 90 | … quand une app dépasse ce pourcentage du processeur pendant 10 min |
-| `JERVIS_SANTE_MEMOIRE_INTERVALLE_MIN` | 5 | tous les combien il regarde la mémoire (à part du reste) ; `0` = jamais |
-| `JERVIS_SANTE_SWAP_MAX_GO` | 8 | il te prévient quand autant de mémoire déborde sur le disque (ou quand macOS dit « tendue »), et nomme les apps les plus gourmandes |
-| `JERVIS_SANTE_MEMOIRE_RAPPEL_H` | 3 | tant que ça dure, il te le redit toutes les tant d'heures |
+| `JERVIS_SANTE_MEMOIRE_INTERVALLE_MIN` | 5 | tous les combien il mesure la mémoire (à part du reste) ; `0` = jamais. Plus d'alerte parlée : tu l'as demandé, il ne te le dit que si tu lui demandes |
+| `JERVIS_SANTE_SWAP_MAX_GO` | 8 | le seuil de swap que le bilan signale quand tu demandes « comment va le Mac ? » (avec les apps les plus gourmandes) |
+| `JERVIS_SANTE_MEMOIRE_RAPPEL_H` | 3 | (inutilisé tant que l'alerte mémoire parlée est coupée) |
 | `JERVIS_RECHERCHE_MAX` | 15 | le nombre de fichiers que rend `chercher_fichiers` |
 | `JERVIS_PROJETS` | `~` | où il cherche tes projets git (plusieurs dossiers séparés par `:`, comme `~/code:~/work`) |
 | `JERVIS_PROJETS_PROFONDEUR` | 4 | jusqu'à combien de dossiers sous ceux-là il descend |

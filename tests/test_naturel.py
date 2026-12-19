@@ -18,6 +18,7 @@ from claude_agent_sdk import AssistantMessage, StreamEvent, TextBlock  # noqa: E
 
 from jervis import audio, brain, chat, config, fond, outils, reglages, reunion, stt, tts  # noqa: E402
 from jervis import __main__ as m  # noqa: E402
+config.VISION = False  # son vrai regard (vision.py) ne s'ouvre pas pendant les tests
 from jervis.naturel import (avis_limite, corriger_transcription, decoder_epellation, epellation_en_cours,  # noqa: E402
                             hesite, hors_alphabet, nettoyer, recoller)
 
@@ -540,7 +541,7 @@ config.SUITE_HESITATION_S = 2.5
 
 print("\n🧵 Deux tâches de fond finissent pendant que vous parlez : un seul compte rendu, et la conversation continue")
 jouer([
-    (0.3, "Steve, quelle heure il est ?"),
+    (0.3, "Steve, il fait quel temps ?"),   # (l'heure, elle, part sans Claude : instantane.py)
     (2.4, "et mets du jazz"),                        # sans son nom : la conversation continue après le compte rendu
     (3.8, "merci"),
 ], 5.5, evenements=[(0.8, "fini", "Tâche « mails » finie : 3 mails importants."),
@@ -549,13 +550,13 @@ rapports = [r for r in recu if "tâches de fond viennent de finir" in r]
 verifier("tâches finies : un seul compte rendu pour les deux", len(rapports), 1)
 verifier("tâches finies : avec les deux résultats", rapports and ("mails" in rapports[0] and "budget" in rapports[0]), True)
 verifier("tâches finies : d'abord ta question, puis le compte rendu, puis ta suite",
-         [r[:20] for r in recu], ["quelle heure il est", "(2 tâches de fond vi", "et mets du jazz"])
+         [r[:20] for r in recu], ["il fait quel temps", "(2 tâches de fond vi", "et mets du jazz"])
 verifier("tâches finies : la conversation continue sans redire son nom", dit_par_steve[-1:], ["À plus tard."])
 
 print("\n📣 Une annonce arrive pendant qu'on parle à côté : elle attend un blanc, ta question passe d'abord")
 jouer([
     (0.6, "tu as vu le match hier", 0.4),            # des gens qui parlent à côté (pas à lui)
-    (0.9, "Steve, quelle heure il est ?", 0.7),      # … puis toi
+    (0.9, "Steve, il fait quel temps ?", 0.7),     # … puis toi
     (2.6, "décale de dix minutes"),                  # ta réponse à l'annonce
     (4.0, "merci"),
 ], 5.5, evenements=[(0.3, "annonce", "Ta réunion commence dans dix minutes.")])
@@ -565,7 +566,7 @@ verifier("annonce : dite une fois", len(annonces), 1)
 verifier("annonce : pas pendant qu'on parlait, après ta réponse",
          bool(annonces) and dit_par_steve.index(annonces[0]) > dit_par_steve.index("C'est fait.")
          and quand[annonces[0]] >= 0.9, True)
-verifier("annonce : ta question est passée d'abord", recu[:1], ["quelle heure il est"])
+verifier("annonce : ta question est passée d'abord", recu[:1], ["il fait quel temps"])
 verifier("annonce : il sait à quoi tu réponds",
          recu[1:2], ["(Tu viens de lui annoncer : « Ta réunion commence dans dix minutes. ».) décale de dix minutes"])
 

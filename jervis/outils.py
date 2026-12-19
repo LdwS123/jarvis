@@ -23,10 +23,11 @@ from urllib.parse import quote
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
 from . import (apis, appels, attente, bureau, coffre, comptes, compteur, config, dev, distance, graphe, gratuit, infos, infos2, lecons,
-               lecture, lexique, limites, noms, objectifs, permissions, proactif, processus, reponses, reunion, savoir_faire,
+               lecture, lexique, limites, noms, objectifs, obsidian, permissions, proactif, processus, reponses, reunion, savoir_faire,
                vocal)
 
-MEMOIRE = config.DOSSIER / "memoire.md"
+MEMOIRE = config.DOSSIER_MEMOIRE / "memoire.md"
+obsidian.FAITS[:] = obsidian.preparer()  # avant toute lecture : la mémoire est dans le coffre dès le premier tour
 _TEMP = Path(tempfile.mkdtemp(prefix="jervis-outils-"))
 
 
@@ -89,6 +90,7 @@ async def _applescript(script: str, *args: str) -> tuple[int, str]:
 
 RUBRIQUES = ["Toi", "Proches", "Travail", "Habitudes et préférences", "Lieux", "Autre"]
 PERIME = "Ce qui n'est plus vrai"
+REMPLACE_MAX = 4     # « remplace » ne met de côté que 4 infos au plus d'un coup
 HISTORIQUE_LU = 10  # les dernières lignes de l'historique qu'il garde en tête
 
 
@@ -110,9 +112,37 @@ def _lire_rubriques() -> dict[str, list[str]]:
     return rubriques
 
 
+DOSSIER_COPIES = config.DOSSIER / "sauvegardes" / "memoire"
+COPIES_MEMOIRE = 30        # les derniers états gardés (un par jour, plus un avant chaque grosse perte)
+PERTE_MAX = 3              # au-delà de tant de lignes en moins d'un coup, on garde d'abord une copie
+
+
+def _copie_avant(ancien: str, nouveau: str) -> None:
+    """Une copie de la mémoire AVANT de la réécrire : la première écriture de chaque jour, et chaque fois qu'une
+    écriture fait disparaître plus de PERTE_MAX lignes d'un coup. Si une info a sauté, elle est dans sauvegardes/."""
+    if not ancien.strip():
+        return
+    perdues = sum(l.startswith("- ") for l in ancien.splitlines()) - sum(l.startswith("- ") for l in nouveau.splitlines())
+    jour = f"{datetime.now():%Y-%m-%d}"
+    dossier = DOSSIER_COPIES
+    try:
+        dossier.mkdir(parents=True, exist_ok=True)
+        if not (premiere := not (dossier / f"memoire-{jour}.md").exists()) and perdues <= PERTE_MAX:
+            return
+        nom = f"memoire-{jour}.md" if premiere else f"memoire-{datetime.now():%Y-%m-%d-%H%M%S}-avant-perte.md"
+        (dossier / nom).write_text(ancien, encoding="utf-8")
+        for vieille in sorted(dossier.glob("memoire-*.md"))[:-COPIES_MEMOIRE]:
+            vieille.unlink()
+    except OSError:  # une copie ratée ne doit jamais empêcher de retenir
+        pass
+
+
 def _ecrire_rubriques(rubriques: dict[str, list[str]]) -> None:
     morceaux = [f"## {r}\n" + "".join(f"{l}\n" for l in lignes) for r, lignes in rubriques.items() if lignes]
-    MEMOIRE.write_text("\n".join(morceaux), encoding="utf-8")
+    nouveau = "\n".join(morceaux)
+    _copie_avant(MEMOIRE.read_text(encoding="utf-8") if MEMOIRE.exists() else "", nouveau)
+    MEMOIRE.parent.mkdir(parents=True, exist_ok=True)
+    MEMOIRE.write_text(nouveau, encoding="utf-8")
 
 
 def _rubrique(categorie: str | None) -> str:
@@ -173,6 +203,10 @@ def memoriser(fait: str, categorie: str | None = None, remplace: str | None = No
     aujourd_hui = f"{datetime.now():%d/%m/%Y}"
     remplacees = 0
     if remplace and (cible := _sans_accents(remplace.strip())):
+        touchees = sum(cible in _sans_accents(l) for r, lignes in rubriques.items() if r != PERIME for l in lignes)
+        if touchees > REMPLACE_MAX:  # un mot trop courant (« prêt », « Léa ») viderait la mémoire : on n'y touche pas
+            return (f"Pas retenu : « {remplace} » correspond à {touchees} infos, trop pour toutes les remplacer. "
+                    f"Redonne un bout de phrase plus précis de l'ancienne info.")
         for r in rubriques:
             if r == PERIME:
                 continue
@@ -1138,8 +1172,29 @@ async def verifier_autorisations(_args: dict[str, Any]) -> dict[str, Any]:
     return _texte("\n".join(lignes))
 
 
+@tool("cliquer_texte", "Clique sur un mot ou un bouton visible à l'écran, trouvé par son texte (« Connexion », "
+      "« Paramètres », « S'abonner »). Un seul appel, sans capture : le plus rapide pour cliquer sur ce qui est "
+      "écrit. Rien d'irréversible (envoyer, payer, supprimer…) : pour ça, mcp__mac__click comme d'habitude.",
+      {"texte": str})
+async def cliquer_texte(args: dict[str, Any]) -> dict[str, Any]:
+    from . import instantane, vision
+    cible = str(args.get("texte", "")).strip()
+    if not cible:
+        return _erreur("Donne le texte du bouton ou du lien.")
+    if instantane.IRREVERSIBLE.search(instantane.normaliser(cible)):
+        return _erreur(f"« {cible} » engage quelque chose (envoi, paiement, suppression…) : passe par mcp__mac__click, "
+                       "avec ses vérifications habituelles.")
+    if await attente.ecran_verrouille():
+        return _erreur("Le Mac est verrouillé : rien n'est visible à l'écran.")
+    touche = await asyncio.to_thread(vision.cliquer_sur, cible, None, 2.0)
+    if touche is None:
+        raison = vision.erreur() or f"« {cible} » n'est pas visible à l'écran en ce moment"
+        return _erreur(f"{raison}. Regarde avec mcp__mac__see ou regarder_ecran.")
+    return _texte(f"Cliqué sur « {touche.s} ».")
+
+
 NOM_SERVEUR = "jervis"
-OUTILS = [retenir, oublier, chercher_souvenirs, regarder_ecran, chercher_contact, envoyer_imessage,
+OUTILS = [cliquer_texte,retenir, oublier, chercher_souvenirs, regarder_ecran, chercher_contact, envoyer_imessage,
           creer_rappel, lister_rappels, creer_note, lister_raccourcis, lancer_raccourci,
           onglet_chrome, demander_accord, ecrire_dans_cursor]
 

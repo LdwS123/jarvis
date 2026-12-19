@@ -17,7 +17,7 @@ import time
 import unicodedata
 
 from . import (bureau, chat, compteur, config, dev, langues, oral, poche, reunion, telephone, touche, tts, vocal,
-               voix_locale, vitesse)
+               voix_locale, vitesse, instantane, vision)
 from .brain import Cerveau
 from .naturel import corriger_transcription, decoder_epellation, epellation_en_cours, hesite, hors_alphabet, recoller
 from .fond import (BILAN_SOIR_LOIN, BILAN_SOIR_TELEPHONE, Evenement, Programmateur, Standard, Taches, notifier,
@@ -478,6 +478,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     from .audio import Oreilles
 
     etat = etat or Etat()
+    if config.VISION:  # son regard (vision.py) se compile et s'ouvre au calme pendant que le micro démarre
+        threading.Thread(target=vision.demarrer, daemon=True, name="regard").start()
     motcle = f", « {config.PHRASE_MOTCLE} »" if config.MOTCLE_MODELE and config.DETECTION != "whisper" else ""
     if await asyncio.to_thread(telephone.remettre_le_micro):  # il s'était arrêté en plein appel (telephone.py)
         print("   📞 J'ai remis ton micro d'avant mon dernier appel.", flush=True)
@@ -1086,6 +1088,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     async def converser(commande: str | None) -> None:
         """Après chaque réponse, tu peux enchaîner sans redire son nom."""
         while commande:
+            if config.VISION:  # il ouvre grand les yeux pendant que tu lui parles, puis repasse au calme (vision.py)
+                threading.Thread(target=vision.reveiller, daemon=True, name="regard").start()
             if fin_de_conversation(commande):
                 discussion["active"] = False
                 await parler("Je me mets en veille." if veille_demandee(commande) else "À plus tard.",
@@ -1104,6 +1108,15 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                 print(f"   🗣 Vitesse de sa voix : {config.VITESSE}", flush=True)
                 commande = await ecouter_suite()
                 continue
+            if action := instantane.demande(_sans_nom(commande)):  # « descends », « ouvre Safari » : sans Claude, tout de suite
+                debut = time.monotonic()
+                dit = await asyncio.to_thread(instantane.executer, action)
+                if dit is not None:  # None : le geste a échoué, Claude prend la phrase comme avant
+                    print(f"   ⚡ Instantané ({action.genre}) en {(time.monotonic() - debut) * 1000:.0f} ms", flush=True)
+                    if dit:
+                        await parler(dit, interruptible=False)
+                    commande = await ecouter_suite()
+                    continue
             if m := DISCUSSION.match(commande):
                 discussion["active"] = True
                 if len(commande[m.end():].strip(" ,.!?")) < 3:  # juste « on discute » : pas besoin de Claude
@@ -1634,6 +1647,8 @@ def mode_barre() -> None:
     ecran = tableau.Tableau(etat, {
         "pause": basculer_pause,
         "memoire": lambda: ouvrir(outils.MEMOIRE),
+        "relancer": lambda: subprocess.Popen(["/bin/zsh", str(config.DOSSIER / "relancer.command")], start_new_session=True,
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
         "conversations": lambda: ouvrir(outils.JOURNAL),
         "briefing": lambda: (fond.lire_briefing(), ouvrir(config.FICHIER_BRIEFING)),
         "ronde": lambda: (fond.lire_initiative(), ouvrir(config.FICHIER_INITIATIVE)),
