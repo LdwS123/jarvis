@@ -713,11 +713,16 @@ seulement quand il change), te répond de sa voix, et tu peux lui couper la paro
 
 - **Il agit avec les mains de Steve** : « descends », « clique sur Connexion », « ouvre YouTube », « page
   précédente » passent par les ordres simples, avec leurs refus. Pour une chose sans texte (une vignette, une
-  icône), il clique sur le point qu'il voit sur l'image — refusé si le texte sous le point engage quelque chose
-  (payer, envoyer, supprimer…), ou devant Messages, WhatsApp, un terminal, le trousseau, Steve lui-même.
+  icône), il clique sur le point qu'il voit sur l'image — refusé si le texte près du point ou le nom du bouton
+  sous le point (lu par l'accessibilité de macOS, même pour une icône) engage quelque chose (payer, envoyer,
+  supprimer…), si l'écran a changé depuis l'image qu'il a vue, ou devant Messages, WhatsApp, un terminal, le
+  trousseau, Steve lui-même. Et jamais de geste ni de clic si personne ne lui a parlé dans les 20 dernières
+  secondes : une page qui lui dicterait « clique ici » ne le fait pas bouger tout seul.
 - **Le reste, il le confie à Steve** : écrire, chercher, remplir, envoyer, un mail, une tâche longue. Le direct
-  s'arrête, Claude reprend avec ses outils et ses confirmations habituelles, et il sait ce qui s'est dit pendant
-  le direct.
+  s'arrête et Steve te demande « Je m'occupe de ça : … ? » : ton oui, de ta voix (pendant le direct, ta voix n'est
+  pas vérifiée, et la demande est reformulée par Gemini). Puis Claude reprend avec ses outils et ses
+  confirmations habituelles, et il sait ce qui s'est dit pendant le direct. `JERVIS_ENDIRECT_CONFIRMER=non` :
+  plus de question.
 - **« C'est bon »**, « merci c'est tout », « arrête de regarder » : fin du direct, retour à Steve. Il s'arrête
   aussi tout seul après 90 s sans que personne ne parle (`JERVIS_ENDIRECT_SILENCE_S`) et au bout de 15 minutes
   (`JERVIS_ENDIRECT_MAX_MIN`).
@@ -2348,6 +2353,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_ENDIRECT_CONTEXTE` | 32000 | jetons qu'il garde en tête (moins : moins cher, il oublie plus vite) |
 | `JERVIS_ENDIRECT_SILENCE_S` | 90 | fin du direct après N s sans que personne ne parle |
 | `JERVIS_ENDIRECT_MAX_MIN` | 15 | fin du direct au bout de N minutes |
+| `JERVIS_ENDIRECT_CONFIRMER` | oui | ce que Gemini confie à Claude attend ton oui de vive voix (`non` : plus de question) |
 | `JERVIS_VOIX_DIRECTE` | oui | garde une connexion ouverte avec la voix Microsoft pendant qu'il réfléchit (sa première phrase part plus vite) ; `non` = une connexion neuve par phrase |
 | `JERVIS_SEUIL_VAD` | 0.5 | baisse-le (0.3) s'il ne t'entend pas, monte-le (0.7) s'il réagit au bruit |
 | `JERVIS_PRENOM` | Steve | le nom auquel il répond et qu'il se donne (`Jarvis` = l'ancien) |

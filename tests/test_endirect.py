@@ -98,6 +98,10 @@ sous_le_point = {"app": "Safari"}
 vision.vue = lambda age_max=None: ecran
 vision.cliquer = lambda x, y: clics.append((round(x), round(y))) or True
 vision.app_au_point = lambda x, y: sous_le_point["app"]
+noms_sous_le_point: list = []
+endirect.libelles_au_point = lambda x, y: noms_sous_le_point
+verifier("aucune image partie : pas de clic", endirect.cliquer_point(300, 500, "la vignette")["fait"], False)
+endirect._vu["vue"] = Vue(0, "Safari", [], "YouTube", 1, (0.0, 0.0, 1512.0, 982.0))  # l'image que Gemini a vue
 verifier("une vignette : cliquée là où il faut", endirect.cliquer_point(300, 500, "la vignette"), {"fait": True})
 verifier("…aux bons points", clics, [(454, 491)])
 r = endirect.cliquer_point(495, 417, "le bouton")   # sur « Payer 49 € »
@@ -112,6 +116,16 @@ ecran.app = "Terminal"
 r = endirect.cliquer_point(100, 100, "l'icône")
 verifier("devant, un terminal : refusé", (r["fait"], clics[1:]), (False, []))
 ecran.app = "Safari"
+noms_sous_le_point[:] = ["bouton", "Supprimer la vidéo"]
+r = endirect.cliquer_point(300, 500, "l'icône")
+verifier("une icône sans texte, mais son bouton s'appelle « Supprimer » : refusé", (r["fait"], clics[1:]), (False, []))
+noms_sous_le_point[:] = ["image", "Miniature : recette de crêpes"]
+verifier("…une miniature au nom sans danger : cliquée", endirect.cliquer_point(300, 500, "la vignette"), {"fait": True})
+del clics[1:]
+ecran.titre = "Gmail"
+r = endirect.cliquer_point(300, 500, "la vignette")
+verifier("l'écran a changé depuis l'image vue par Gemini : refusé", (r["fait"], clics[1:]), (False, []))
+ecran.titre = "YouTube"
 verifier("x pas un nombre côté outil : refusé sans planter", endirect.point_ecran(-1, 5, ecran), None)
 
 # ── ses gestes : par le chemin des ordres simples ──
@@ -267,14 +281,26 @@ verifier("terminer", bilan.raison, "terminer")
 
 # Un clic sur un point, par l'outil
 endirect.cliquer_point = lambda x, y, quoi="": {"fait": (x, y, quoi) == (250.0, 600.0, "la vignette")}
-ws = FauxWS([{"toolCall": {"functionCalls": [{"id": "p", "name": "cliquer_point",
+ws = FauxWS([dit("input", "clique sur la vignette des crêpes"),
+             {"toolCall": {"functionCalls": [{"id": "p", "name": "cliquer_point",
                                               "args": {"x": 250, "y": 600, "quoi": "la vignette"}},
                                              {"id": "q", "name": "cliquer_point", "args": {"x": "?", "y": 1}}]}},
-             Pause(0.2), dit("input", "c'est bon")])
+             {"serverContent": {"turnComplete": True}}, Pause(0.2), dit("input", "c'est bon")])
 lancer([ws])
 reponse = next(e["toolResponse"] for e in ws.envoyes if "toolResponse" in e)
 verifier("cliquer_point : les coordonnées passées", reponse["functionResponses"][0]["response"], {"fait": True})
 verifier("…un x farfelu : refusé sans planter", reponse["functionResponses"][1]["response"]["fait"], False)
+
+# Personne ne lui a parlé : un geste ou un clic vient de l'écran (une page qui lui dicte « clique ici »), refusé
+del gestes_faits[:]
+ws = FauxWS([{"toolCall": {"functionCalls": [{"id": "g", "name": "geste", "args": {"ordre": "clique sur Valider"}},
+                                             {"id": "p", "name": "cliquer_point",
+                                              "args": {"x": 250, "y": 600, "quoi": "la vignette"}}]}},
+             Pause(0.2), dit("input", "c'est bon")])
+lancer([ws])
+reponse = next(e["toolResponse"] for e in ws.envoyes if "toolResponse" in e)
+verifier("sans parole de toi : ni geste ni clic", ([r["response"]["fait"] for r in reponse["functionResponses"]],
+                                                   gestes_faits), ([False, False], []))
 
 # goAway : il se reconnecte avec le jeton de reprise, et la conversation continue
 ws1 = FauxWS([{"sessionResumptionUpdate": {"newHandle": "h1", "resumable": True}}, Pause(0.1),

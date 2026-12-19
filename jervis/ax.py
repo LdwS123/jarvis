@@ -150,6 +150,11 @@ class Element:
         finally:
             _cf.CFRelease(ref)
 
+    def parent(self) -> "Element | None":
+        """L'élément qui le contient (l'icône → son bouton), ou None."""
+        ref = self._copier("AXParent")
+        return Element(ref) if ref else None
+
     def mettre(self, attribut: str, oui: bool) -> bool:
         ax, cf = _bibliotheques()
         cle = _cle(attribut)
@@ -219,6 +224,27 @@ def application(pid: int, patience: float = 2.0) -> Element | None:
         return None
     ax.AXUIElementSetMessagingTimeout(ref, patience)  # une app qui ne répond plus ne bloque pas Steve
     return Element(ref)
+
+
+def element_au_point(x: float, y: float, patience: float = 1.0) -> Element | None:
+    """L'élément d'interface sous le point (x, y) de l'écran, en points (None : pas d'autorisation, rien là)."""
+    try:
+        ax, _ = _bibliotheques()
+        p = ctypes.c_void_p
+        ax.AXUIElementCreateSystemWide.restype = p
+        ax.AXUIElementCopyElementAtPosition.argtypes = [p, ctypes.c_float, ctypes.c_float, ctypes.POINTER(p)]
+        ax.AXUIElementCopyElementAtPosition.restype = ctypes.c_int32
+    except Exception:
+        return None
+    systeme = ax.AXUIElementCreateSystemWide()
+    if not systeme:
+        return None
+    tout = Element(systeme)
+    ax.AXUIElementSetMessagingTimeout(tout.ref, patience)
+    trouve = ctypes.c_void_p()
+    if ax.AXUIElementCopyElementAtPosition(tout.ref, float(x), float(y), ctypes.byref(trouve)) != 0 or not trouve.value:
+        return None
+    return Element(trouve.value)
 
 
 ENTREE = 36  # kVK_Return

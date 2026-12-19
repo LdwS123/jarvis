@@ -18,8 +18,9 @@ de ENDIRECT_MAX_MIN minutes.
 Ce qui part chez Google : ta voix pendant le direct, et les images de l'écran (les mêmes que pour Claude : longs
 numéros et secrets du coffre passés au noir, rien devant un gestionnaire de mots de passe). Rien d'autre : ni le
 coffre, ni la mémoire, ni les fichiers. Ses gestes passent par les mêmes garde-fous que les ordres simples
-(instantane.py) : pas de clic sur « payer », « envoyer », « supprimer », pas dans Messages ni un terminal. Ce qui
-engage quelque chose, il le confie à Steve, qui demande comme d'habitude.
+(instantane.py) : pas de clic sur « payer », « envoyer », « supprimer », pas dans Messages ni un terminal, et aucun
+geste si personne ne lui a parlé juste avant. Ce qui engage quelque chose, il le confie à Steve, qui te demande ton
+oui de vive voix avant de passer la main à Claude.
 
 Payant à l'usage, avec TA clé Gemini (aistudio.google.com) : jamais sur ton abonnement Claude. Ouvre
 aistudio.google.com/apikey dans le Chrome de Steve, crée la clé, clique « Copier », puis dis « Steve, range ma clé
@@ -27,7 +28,7 @@ Gemini » : elle va dans le Trousseau (jervis-api:googleapis.com). Ou JERVIS_GEM
 
 Réglages : JERVIS_ENDIRECT (oui/non), JERVIS_ENDIRECT_MODELE, JERVIS_ENDIRECT_VOIX, JERVIS_ENDIRECT_IMAGE (côté
 des images, en pixels), JERVIS_ENDIRECT_PAS_S (une image toutes les N s au plus), JERVIS_ENDIRECT_SILENCE_S,
-JERVIS_ENDIRECT_MAX_MIN.
+JERVIS_ENDIRECT_MAX_MIN, JERVIS_ENDIRECT_CONFIRMER (ce qu'il confie à Claude attend ton oui de vive voix).
 Test : PYTHONPATH=. .venv/bin/python tests/test_endirect.py
 """
 
@@ -207,6 +208,27 @@ def faire_geste(ordre: str) -> dict[str, Any]:
 
 
 PRES_DU_POINT = 8.0  # points : un texte aussi près du clic compte comme « sous le doigt »
+PAROLE_RECENTE_S = 20.0  # un geste ou un clic seulement si quelqu'un lui a parlé dans les N dernières secondes
+LIBELLES = ("AXTitle", "AXDescription", "AXHelp", "AXValue", "AXRoleDescription")
+
+# L'écran tel que Gemini l'a vu sur la dernière image partie (app, titre, écran filmé) : ses coordonnées valent
+# pour celle-là. Si l'écran a changé depuis (autre app, autre fenêtre), son clic tomberait ailleurs : refusé.
+_vu: dict[str, Any] = {"vue": None}
+
+
+def libelles_au_point(x: float, y: float) -> list[str]:
+    """Les noms de l'élément sous le point et de ceux qui le contiennent (une icône → son bouton « Supprimer ») :
+    l'accessibilité de macOS, pour les boutons sans texte que la lecture de l'écran ne voit pas. [] : on ne sait
+    pas (pas d'autorisation, élément muet)."""
+    from . import ax
+    trouves: list[str] = []
+    element = ax.element_au_point(x, y)
+    for _ in range(4):  # l'élément, puis trois niveaux au-dessus au plus
+        if element is None:
+            break
+        trouves += [t for nom in LIBELLES if (t := (element.texte(nom) or "").strip()) and len(t) <= 200]
+        element = element.parent()
+    return trouves
 
 
 def point_ecran(x: float, y: float, v) -> tuple[float, float] | None:
@@ -218,16 +240,21 @@ def point_ecran(x: float, y: float, v) -> tuple[float, float] | None:
 
 
 def cliquer_point(x: float, y: float, quoi: str = "") -> dict[str, Any]:
-    """Un clic sur une chose sans texte, vue sur l'image. Refusé si le texte sous le point (ou ce que Gemini dit
-    viser) engage quelque chose, ou dans une app où un geste compte : les mêmes règles que « clique là »."""
+    """Un clic sur une chose sans texte, vue sur l'image. Refusé si l'écran a changé depuis l'image que Gemini a
+    vue, si le texte près du point, le nom du bouton sous le point (accessibilité) ou ce que Gemini dit viser engage
+    quelque chose, ou dans une app où un geste compte : les mêmes règles que « clique là ». Ce que dit Gemini ne
+    sert qu'à refuser, jamais à autoriser."""
     from . import instantane, permissions, vision
-    v = vision.vue()
-    if (ou := point_ecran(float(x), float(y), v)) is None:
+    v, vu = vision.vue(), _vu["vue"]
+    if v is None or vu is None or (v.app, v.titre, v.ecran) != (vu.app, vu.titre, vu.ecran):
+        return {"fait": False, "pourquoi": "l'écran a changé depuis ta dernière image : regarde la suivante"}
+    if (ou := point_ecran(float(x), float(y), vu)) is None:
         return {"fait": False, "pourquoi": "je ne sais pas où est ce point sur l'écran"}
     px, py = ou
     proches = [t.s for t in v.textes if t.x - PRES_DU_POINT <= px <= t.x + t.l + PRES_DU_POINT
                and t.y - PRES_DU_POINT <= py <= t.y + t.h + PRES_DU_POINT]
-    if instantane.engage(quoi) or any(instantane.engage(s) for s in proches):
+    if (instantane.engage(quoi) or any(instantane.engage(s) for s in proches)
+            or any(instantane.engage(s) for s in libelles_au_point(px, py))):
         return {"fait": False, "pourquoi": "ce bouton engage quelque chose : confier_a_steve"}
     if permissions.clic_rapide_interdit(v.app) or permissions.clic_rapide_interdit(vision.app_au_point(px, py)):
         return {"fait": False, "pourquoi": "pas de clic direct dans cette app : confier_a_steve"}
@@ -265,6 +292,7 @@ class Session:
         self._fini = asyncio.Event()
         self._arret_micro = threading.Event()
         self._dernier_signe = time.monotonic()   # la dernière parole entendue ou dite
+        self._derniere_parole = float("-inf")    # la dernière fois que quelqu'un lui a parlé (ses gestes en dépendent)
         self._handle: str | None = None
         self._toi: list[str] = []
         self._lui: list[str] = []
@@ -406,7 +434,7 @@ class Session:
             if contenu.get("interrupted"):
                 self._couper()
             if (t := (contenu.get("inputTranscription") or {}).get("text")):
-                self._dernier_signe = time.monotonic()
+                self._dernier_signe = self._derniere_parole = time.monotonic()
                 if self._lui:
                     self._noter_tours()
                 self._toi.append(t)
@@ -432,6 +460,11 @@ class Session:
                     self.fermer("terminer")
                 elif nom == "confier_a_steve":
                     self.fermer("confier", str(args.get("consigne") or "").strip() or None)
+                elif nom in {"geste", "cliquer_point"} and time.monotonic() - self._derniere_parole > PAROLE_RECENTE_S:
+                    # Personne ne lui a parlé depuis un moment : ce geste vient de l'écran (une page qui lui dicte
+                    # « clique ici »), pas de toi. Refusé.
+                    resultats.append((ident, nom, {"fait": False, "pourquoi": "un geste seulement quand on te le "
+                                                                             "demande de vive voix"}))
                 elif nom == "geste":
                     resultats.append((ident, nom, await asyncio.to_thread(faire_geste, str(args.get("ordre") or ""))))
                 elif nom == "cliquer_point":
@@ -496,7 +529,8 @@ async def regarder_avec_moi(oreilles, journal=print) -> Bilan:
     arret = threading.Event()
 
     async def ouvrir():
-        return await http.ws_connect(f"{ADRESSE}?key={secret}", heartbeat=20, max_msg_size=0)
+        # La clé dans un en-tête, pas dans l'adresse : une adresse finit dans les messages d'erreur et les journaux
+        return await http.ws_connect(ADRESSE, headers={"x-goog-api-key": secret}, heartbeat=20, max_msg_size=0)
 
     def micro():
         lu = oreilles._lire(arret)
@@ -511,9 +545,11 @@ async def regarder_avec_moi(oreilles, journal=print) -> Bilan:
         # Rien de neuf à l'écran : rien ne part (b""). Mais une image entière de temps en temps quand même : la
         # fenêtre de Gemini glisse, une image trop ancienne en sort et il ne saurait plus ce qu'il y a devant toi.
         deja = time.monotonic() - envoyee["quand"] < RAPPEL_S
-        jpeg = vision.image(cote=config.ENDIRECT_IMAGE, deja=deja)
+        v = vision.vue()
+        jpeg = vision.image(cote=config.ENDIRECT_IMAGE, deja=deja, v=v)
         if jpeg:
             envoyee["quand"] = time.monotonic()
+            _vu["vue"] = v  # ses coordonnées vaudront pour cet écran-là (cliquer_point)
         return jpeg
 
     session = Session(ouvrir, micro, hp.ajouter, hp.arreter, image_ecran, journal)
@@ -521,9 +557,11 @@ async def regarder_avec_moi(oreilles, journal=print) -> Bilan:
     oreilles.vider()
     journal(f"🎥 Direct avec Gemini ({config.ENDIRECT_MODELE}) : je regarde ton écran avec toi. « C'est bon » pour "
             "arrêter.")
+    _vu["vue"] = None
     try:
         bilan = await session.lancer()
     finally:
+        _vu["vue"] = None
         arret.set()
         await http.close()
         with vision._nouvelle:  # Claude n'a pas vu ce que Gemini a vu : sa prochaine image part entière

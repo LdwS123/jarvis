@@ -548,6 +548,9 @@ ENDIRECT_RESOLUTION = _env("ENDIRECT_RESOLUTION", "")     # LOW / MEDIUM / HIGH 
 ENDIRECT_CONTEXTE = int(_env("ENDIRECT_CONTEXTE", "32000"))  # jetons gardés en tête (moins = moins cher, moins de mémoire)
 ENDIRECT_SILENCE_S = float(_env("ENDIRECT_SILENCE_S", "90"))  # fermé après N s sans que personne ne parle
 ENDIRECT_MAX_MIN = float(_env("ENDIRECT_MAX_MIN", "15"))      # et au bout de N minutes quoi qu'il arrive
+# Ce qu'il confie à Claude (« réponds à ce mail ») : ton oui de vive voix d'abord, car pendant le direct ta voix
+# n'est pas vérifiée et la demande est reformulée par Gemini. JERVIS_ENDIRECT_CONFIRMER=non : plus de question.
+ENDIRECT_CONFIRMER = _env("ENDIRECT_CONFIRMER", "oui").lower() not in {"non", "off", "0"}
 # La ligne directe (jervis/ligne.py) : la connexion au service de voix est ouverte d'avance et ressert d'une
 # phrase à l'autre, et le début d'une réponse est demandé deux fois pour garder la demande la plus rapide.
 # JERVIS_VOIX_DIRECTE=non pour revenir à une connexion neuve par phrase.
