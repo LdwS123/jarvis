@@ -518,8 +518,9 @@ VITESSE = _env("VITESSE", "+8%")
 # partent sans Claude, tout de suite. JERVIS_INSTANTANE=non : tout passe par Claude, comme avant.
 INSTANTANE = _env("INSTANTANE", "oui").lower() not in {"non", "off", "0"}
 # Son regard (jervis/vision.py) : pendant que vous parlez, l'écran en vidéo continue, lu par l'OCR d'Apple sur le
-# Mac. Aucune image gardée, seul le texte de la dernière, en mémoire vive. Il sert à « clique sur Connexion » sans
-# Claude, et Claude reçoit ce texte avec ta phrase au lieu de prendre une capture. JERVIS_VISION=non : coupé.
+# Mac. Aucune image sur le disque : la dernière et son texte, en mémoire vive. Il sert à « clique sur Connexion »
+# sans Claude, et Claude reçoit ce texte (et l'image) avec ta phrase au lieu de prendre une capture.
+# JERVIS_VISION=non : coupé.
 VISION = _env("VISION", "oui").lower() not in {"non", "off", "0"}
 # oui : il garde les yeux ouverts au calme entre deux conversations (il sait ce que tu faisais) ; non : il les ferme.
 VISION_CONTINU = _env("VISION_CONTINU", "oui").lower() not in {"non", "off", "0"}
@@ -528,6 +529,10 @@ VISION_PAS_S = float(_env("VISION_PAS_S", "0.5"))       # au plus une image lue 
 VISION_VEILLE_S = float(_env("VISION_VEILLE_S", "120"))  # au calme N secondes après ta dernière phrase
 VISION_PRECIS = _env("VISION_PRECIS", "oui").lower() not in {"non", "off", "0"}  # non : OCR rapide, moins juste
 VISION_CLAUDE = int(_env("VISION_CLAUDE", "1500"))      # caractères de l'écran joints à ta phrase (0 = aucun)
+# L'image de l'écran jointe à ta phrase, comme Skydive : la dernière du flux, réduite à N pixels de côté, longs
+# numéros et secrets passés au noir sur le Mac avant de partir (0 = pas d'image : il prend une capture à la demande).
+VISION_IMAGE = int(_env("VISION_IMAGE", "1024"))
+VISION_IMAGES_MAX = int(_env("VISION_IMAGES_MAX", "30"))  # images jointes au plus par conversation
 # La ligne directe (jervis/ligne.py) : la connexion au service de voix est ouverte d'avance et ressert d'une
 # phrase à l'autre, et le début d'une réponse est demandé deux fois pour garder la demande la plus rapide.
 # JERVIS_VOIX_DIRECTE=non pour revenir à une connexion neuve par phrase.

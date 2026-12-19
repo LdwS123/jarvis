@@ -1,5 +1,6 @@
 """Son regard (vision.py) : lire les lignes du programme Swift, trouver un mot à l'écran, l'ordre de lecture, ce
-qui part chez Claude (secrets et longs numéros masqués) et le clic sur un mot, sans vrai écran ni vraie souris.
+qui part chez Claude (secrets et longs numéros masqués, texte et image) et le clic sur un mot, sans vrai écran ni
+vraie souris (l'image passe par un faux programme qui répond comme le vrai).
 
     cd ~/Jervis && PYTHONPATH=. .venv/bin/python tests/test_vision.py
 
@@ -256,6 +257,67 @@ config.VISION_CONTINU, vision._lancer, vision.verrouille = True, vrai_lancer, vr
 verifier("verrouillé ou pas : un oui ou un non", isinstance(vision.verrouille(), bool), True)
 vision._etat["proc"], vision._etat["vue"] = None, None
 
+# ── l'image de l'écran pour Claude : demandée au programme, masquée, jamais deux fois la même ──
+import subprocess  # noqa: E402
+import sys  # noqa: E402
+
+verifier("la réponse à « image »", vision.reponse_image('{"image": "/t/a.jpg", "ok": true, "pareil": false}'),
+         ("/t/a.jpg", True, False))
+verifier("…ce n'est pas une vue", vision.lire_ligne('{"image": "/t/a.jpg", "ok": true}'), None)
+verifier("une vue n'est pas une réponse à « image »", vision.reponse_image('{"t": 1, "app": "Notes", "textes": []}'), None)
+
+FAUX_REGARD = r"""
+import json, sys
+deja = 0
+for ligne in sys.stdin:
+    m = ligne.rstrip("\n").split("\t")
+    if m[0] != "image":
+        continue
+    deja += m[3] == "1"
+    pareil = m[3] == "1" and deja == 1  # la première demande « déjà » : la même image qu'avant
+    if not pareil:
+        open(m[1], "wb").write(("JPEG " + m[2] + " " + (m[4] if len(m) > 4 else "")).encode())
+    print(json.dumps({"image": m[1], "ok": True, "pareil": pareil}), flush=True)
+"""
+proc = subprocess.Popen([sys.executable, "-c", FAUX_REGARD], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                        text=True, bufsize=1)
+threading.Thread(target=vision._ecouter, args=(proc,), daemon=True).start()
+carte = Vue(time.time(), "Safari", [Texte("Bonjour", 10, 10, 70, 14), Texte("Carte 4970 1234 5678 9012", 10, 300, 250, 14)],
+            "Paiement")
+vision._etat["proc"], vision._etat["vue"], vision._etat["photos"] = proc, carte, None
+verifier("les zones à noircir : la carte, pas « Bonjour »", [t.s for t in vision.masques(carte)],
+         ["Carte 4970 1234 5678 9012"])
+en_cases = Vue(time.time(), "Safari", [Texte(s, 10 + 60 * i, 400, 50, 14) for i, s in
+                                       enumerate(["Carte", "4970", "1234", "5678", "9012", "12/27"])])
+verifier("une carte en quatre cases : les quatre au noir, pas « Carte » ni la date",
+         [t.s for t in vision.masques(en_cases)], ["4970", "1234", "5678", "9012"])
+verifier("…et masquée dans le texte aussi", vision._propre(vision.en_lignes(en_cases)[0]), "Carte · •••/27")
+verifier("deux petits nombres côte à côte : rien", vision.masques(vue_de(("12", 0, 0), ("34", 40, 0))), [])
+jpeg = vision.image(cote=800)
+verifier("l'image : la dernière du flux, à la taille voulue, la carte au noir", jpeg, b"JPEG 800 10,300,250,14")
+restes = list(Path(tempfile.gettempdir()).glob(f"jervis-regard-{os.getpid()}-*"))
+verifier("…et rien ne reste sur le disque", restes, [])
+cle = ("conversation", 1)
+config.VISION_IMAGE = 1024
+verifier("jointe à ta phrase", vision.image_pour_claude(cle), (b"JPEG 1024 10,300,250,14", ""))
+verifier("la même qu'avant : rien de plus, sans mot (Claude l'a déjà)", vision.image_pour_claude(cle), (None, ""))
+verifier("l'écran a bougé : la nouvelle", vision.image_pour_claude(cle)[0] is not None, True)
+config.VISION_IMAGES_MAX, max_avant = 2, config.VISION_IMAGES_MAX
+verifier("VISION_IMAGES_MAX atteint : plus d'image, et il le sait", vision.image_pour_claude(cle),
+         (None, vision.SANS_IMAGE))
+verifier("…une nouvelle conversation repart", vision.image_pour_claude(("conversation", 2))[0] is not None, True)
+config.VISION_IMAGES_MAX = max_avant
+vision._etat["vue"] = Vue(time.time(), "1Password", [Texte("Coffre", 10, 10, 60, 14)], "Tous les éléments")
+verifier("un gestionnaire de mots de passe devant : pas d'image", vision.image(), None)
+verifier("…et Claude le sait", vision.image_pour_claude(("conversation", 3)), (None, vision.SANS_IMAGE))
+vision._etat["vue"] = carte
+verifier("VISION_IMAGE=0 : pas d'image", vision.image(cote=0), None)
+proc.stdin.close()
+proc.wait(timeout=5)
+time.sleep(0.1)
+verifier("regard fermé : ni image ni mot", (vision.image(), vision.image_pour_claude(cle)), (None, (None, "")))
+vision._etat["proc"], vision._etat["vue"] = None, None
+
 # ── la souris : ta main a la priorité ──
 vision.souris = lambda: (500.0, 500.0)
 verifier("pas bougé", vision.a_bouge((498.0, 501.0)), False)
@@ -282,9 +344,23 @@ else:
 from jervis import brain  # noqa: E402
 
 consignes = brain._consignes(False)
-verifier("les consignes : il voit les images avec regarder_ecran, jamais « que le texte »",
-         ("Tu vois aussi les images : regarder_ecran" in consignes, "Ne dis jamais que tu ne vois que le texte" in consignes),
+verifier("les consignes : il voit les images en continu, jamais « que le texte »",
+         ("Tu vois aussi les images, en continu" in consignes, "Ne dis jamais que tu ne vois que le texte" in consignes),
          (True, True))
+
+
+async def _message(texte: str, jpeg: bytes) -> list:
+    return [m async for m in brain._avec_image(texte, jpeg)]
+
+
+import asyncio  # noqa: E402
+import base64  # noqa: E402
+
+message = asyncio.run(_message("[Écran…] tu vois qui ?", b"\xff\xd8jpeg"))
+verifier("ta phrase et l'image partent en un seul message",
+         [(b["type"], b.get("source", {}).get("media_type"), b.get("text")) for b in message[0]["message"]["content"]],
+         [("image", "image/jpeg", None), ("text", None, "[Écran…] tu vois qui ?")])
+verifier("…l'image en base64", base64.b64decode(message[0]["message"]["content"][0]["source"]["data"]), b"\xff\xd8jpeg")
 
 print(f"\n{'✅' if not echecs else '❌'} vision : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

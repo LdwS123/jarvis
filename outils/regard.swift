@@ -1,6 +1,6 @@
 // Le regard de Steve : l'écran principal en vidéo continue (ScreenCaptureKit), lu au fil de l'eau par l'OCR
-// d'Apple (Vision), sur le Mac. Aucune image n'est gardée : seule la dernière reste le temps d'être lue, et seul
-// son texte sort, une ligne JSON à chaque fois que le texte, l'app ou le titre de la fenêtre change :
+// d'Apple (Vision), sur le Mac. Aucune image n'est gardée : seule la dernière reste en mémoire, et son texte sort,
+// une ligne JSON à chaque fois que le texte, l'app ou le titre de la fenêtre change :
 //   {"t": 1766100000.1, "app": "Safari", "titre": "Mon PEA", "textes": [{"s": "Rechercher", "x": 512, "y": 88, "l": 90, "h": 18}]}
 // x, y, l, h : en points de l'écran, depuis le coin en haut à gauche (ceux d'un clic).
 //
@@ -11,14 +11,19 @@
 // - une zone qui bouge sans que son texte change (une vidéo, une animation) est ignorée 20 s ;
 // - deux allures : « actif » (pendant que vous parlez, une lecture toutes les `pas` s au plus) et « calme »
 //   (le reste du temps, toutes les 2 s au plus).
-// Ce que Steve écrit sur son entrée : « actif », « calme », « lis » (relire tout l'écran tout de suite). Il
-// s'arrête tout seul quand Steve ferme son entrée.
+// Ce que Steve écrit sur son entrée : « actif », « calme », « lis » (relire tout l'écran tout de suite), et
+// « image<tab>chemin<tab>côté<tab>déjà<tab>x,y,l,h;… » : cette dernière image, réduite (côté max en pixels), les
+// longs numéros et les zones données passés au noir, écrite en JPEG dans `chemin` (déjà = 1 : rien n'est écrit si
+// elle ressemble à la précédente). Réponse : {"image": chemin, "ok": true|false, "pareil": true|false}.
+// Il s'arrête tout seul quand Steve ferme son entrée.
 // Usage : regard <pas en secondes> <precis 0|1> [échelle, 1 par défaut] [actif|calme]
 // Sans l'autorisation « Enregistrement de l'écran » : une ligne {"erreur": "…"} puis il s'arrête.
 
 import AppKit
+import CoreImage
 import CoreMedia
 import Foundation
+import ImageIO
 import ScreenCaptureKit
 import Vision
 
@@ -41,6 +46,8 @@ let calmeAuDepart = arguments.count > 4 && arguments[4] == "calme"
 let PETIT_CHANGEMENT: CGFloat = 300   // points² : un curseur, une lettre
 let ATTENTE_PETIT = 1.5               // secondes avant de relire un petit changement seul
 let COMPLETE_TOUTES = 60.0            // l'écran entier relu au moins une fois par minute (s'il bouge)
+let LONG_NUMERO = try! NSRegularExpression(pattern: "(?:\\d[ .\\-]?){8,}")  // carte, IBAN… (comme vision.py)
+let PAREIL_ECART = 3.0                // écart moyen (sur 255) sous lequel deux vignettes sont « la même image »
 
 extension CGRect {
     var aire: CGFloat { isNull ? 0 : width * height }
@@ -77,6 +84,8 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
     var dernierEnvoi = ""
     var prevu = false
     var bruit: [Bruit] = []
+    var vignette: [UInt8] = []          // la dernière image écrite, en tout petit : pour ne pas renvoyer la même
+    let contexte = CIContext()
 
     func demarrer() async {
         do {
@@ -172,8 +181,83 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
         case "lis":
             lire(forcee: true)
         default:
-            break
+            let morceaux = mot.components(separatedBy: "\t")
+            guard morceaux.first == "image", morceaux.count >= 4 else { break }
+            let masques = morceaux.count > 4 ? Regard.rectangles(morceaux[4]) : []
+            exporter(vers: morceaux[1], cote: CGFloat(Double(morceaux[2]) ?? 1024), deja: morceaux[3] == "1",
+                     masques: masques)
         }
+    }
+
+    /// « x,y,l,h;x,y,l,h » (en points de l'écran) → les rectangles.
+    static func rectangles(_ texte: String) -> [CGRect] {
+        texte.split(separator: ";").compactMap { r in
+            let n = r.split(separator: ",").compactMap { Double($0) }
+            return n.count == 4 ? CGRect(x: n[0], y: n[1], width: n[2], height: n[3]) : nil
+        }
+    }
+
+    static func sensible(_ mot: Mot) -> Bool {
+        LONG_NUMERO.firstMatch(in: mot.s, range: NSRange(mot.s.startIndex..., in: mot.s)) != nil
+    }
+
+    // ── l'image elle-même, pour Claude : prise dans le flux (aucune capture de plus), masquée, en JPEG ──
+    func exporter(vers chemin: String, cote: CGFloat, deja: Bool, masques: [CGRect]) {
+        guard let image, case let source = CIImage(cvPixelBuffer: image),
+              let brute = contexte.createCGImage(source, from: source.extent) else {
+            sortir(["image": chemin, "ok": false])
+            return
+        }
+        if !aRelire.isEmpty { lire(forcee: false) }  // le texte de CETTE image : un numéro tout juste affiché est masqué
+        let petite = Regard.vignette(brute)
+        if deja, petite.count == vignette.count, !petite.isEmpty {
+            let ecart = zip(petite, vignette).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+            if Double(ecart) / Double(petite.count) < PAREIL_ECART {
+                sortir(["image": chemin, "ok": true, "pareil": true])
+                return
+            }
+        }
+        let r = min(1, cote / max(largeur, hauteur))
+        let l = max(1, Int((largeur * r).rounded())), h = max(1, Int((hauteur * r).rounded()))
+        guard let dessin = CGContext(data: nil, width: l, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                     bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            sortir(["image": chemin, "ok": false])
+            return
+        }
+        dessin.interpolationQuality = .high
+        dessin.draw(brute, in: CGRect(x: 0, y: 0, width: l, height: h))
+        dessin.setFillColor(CGColor(gray: 0, alpha: 1))
+        let k = CGFloat(l) / largeur  // points → pixels de l'image écrite
+        let zones = masques.map { $0.offsetBy(dx: -origine.x, dy: -origine.y) } + mots.filter(Regard.sensible).map(\.r)
+        for zone in zones {
+            let z = zone.insetBy(dx: -4, dy: -3)
+            dessin.fill(CGRect(x: z.minX * k, y: (hauteur - z.maxY) * k, width: z.width * k, height: z.height * k))
+        }
+        guard let finale = dessin.makeImage(),
+              let sortie = CGImageDestinationCreateWithURL(URL(fileURLWithPath: chemin) as CFURL,
+                                                           "public.jpeg" as CFString, 1, nil) else {
+            sortir(["image": chemin, "ok": false])
+            return
+        }
+        CGImageDestinationAddImage(sortie, finale, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
+        let ok = CGImageDestinationFinalize(sortie)
+        if ok { vignette = petite }
+        sortir(["image": chemin, "ok": ok, "pareil": false])
+    }
+
+    /// L'image en 32 × 20 gris : de quoi voir si elle a changé (un curseur qui clignote ne compte pas).
+    static func vignette(_ image: CGImage) -> [UInt8] {
+        var gris = [UInt8](repeating: 0, count: 32 * 20)
+        let ok = gris.withUnsafeMutableBytes { octets -> Bool in
+            guard let c = CGContext(data: octets.baseAddress, width: 32, height: 20, bitsPerComponent: 8,
+                                    bytesPerRow: 32, space: CGColorSpaceCreateDeviceGray(),
+                                    bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            c.interpolationQuality = .medium
+            c.draw(image, in: CGRect(x: 0, y: 0, width: 32, height: 20))
+            return true
+        }
+        return ok ? gris : []
     }
 
     // ── lire : les bandes qui ont changé, ou tout l'écran ──

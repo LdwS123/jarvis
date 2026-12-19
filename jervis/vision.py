@@ -1,9 +1,9 @@
 """Son regard : l'écran en vidéo continue pendant que vous parlez, comme Skydive, mais tout sur le Mac.
 
 Un petit programme (outils/regard.swift, compilé une fois) filme l'écran principal avec ScreenCaptureKit et lit
-chaque nouvelle image avec l'OCR d'Apple (Vision). Aucune image n'est gardée, ni sur le disque ni en mémoire :
-il ne reste que le texte de la dernière image et sa place à l'écran (`Vue`), en mémoire vive, remplacé à chaque
-image. macOS ne livre une image que si l'écran a changé : écran immobile, rien ne tourne.
+chaque nouvelle image avec l'OCR d'Apple (Vision). Aucune image n'est gardée sur le disque : il ne reste que la
+dernière, en mémoire vive, avec son texte et sa place à l'écran (`Vue`), remplacés à chaque image. macOS ne livre
+une image que si l'écran a changé : écran immobile, rien ne tourne.
 
 À quoi il sert :
 - « clique sur Connexion », « appuie sur S'abonner » : instantane.py trouve le mot à l'écran et clique dessus, sans
@@ -11,6 +11,10 @@ image. macOS ne livre une image que si l'écran a changé : écran immobile, rie
 - Claude reçoit ce texte avec ta phrase (`pour_claude`) : il sait ce que tu as sous les yeux sans prendre de capture
   (des secondes de gagnées). Les secrets sont masqués avant (coffre.py), et les longs numéros (carte, IBAN,
   téléphone) remplacés par « ••• » : ils ne quittent jamais le Mac ;
+- Claude voit aussi l'image elle-même (`image_pour_claude`) : la dernière image du flux, réduite, jointe à ta phrase
+  quand tu lui parles (pas de capture à prendre : elle est déjà là). Les longs numéros et les secrets du
+  coffre y sont passés au noir avant qu'elle sorte du programme, rien pour un gestionnaire de mots de passe, et
+  pas deux fois la même image dans une conversation ;
 - ta main a toujours la priorité : bouger la souris pendant un enchaînement l'arrête (`souris`).
 
 - il sait ce que tu fais : le fil des derniers moments (« 11:02 Safari — Mon PEA ; 11:05 Notes — Courses »),
@@ -25,7 +29,8 @@ Réglages Système › Confidentialité › Enregistrement de l'écran.
 
 Réglages : JERVIS_VISION (oui), JERVIS_VISION_CONTINU (oui), JERVIS_VISION_PAS_S (0.5), JERVIS_VISION_VEILLE_S (120),
 JERVIS_VISION_PRECIS (oui), JERVIS_VISION_ECHELLE (1.5), JERVIS_VISION_CLAUDE (1500 caractères, 0 = rien n'est
-joint à ta phrase).
+joint à ta phrase), JERVIS_VISION_IMAGE (1024 pixels de côté, 0 = pas d'image jointe), JERVIS_VISION_IMAGES_MAX
+(30 images par conversation).
 Test : PYTHONPATH=. .venv/bin/python tests/test_vision.py
 """
 
@@ -33,11 +38,13 @@ from __future__ import annotations
 
 import ctypes
 import difflib
+import itertools
 import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import unicodedata
@@ -85,7 +92,7 @@ class Vue:
 _verrou = threading.Lock()
 _nouvelle = threading.Condition(_verrou)
 _etat: dict = {"proc": None, "vue": None, "erreur": None, "dernier": 0.0, "dit": set(), "allure": "calme",
-               "fil": [], "joint": None, "garde": None}
+               "fil": [], "joint": None, "garde": None, "image": None, "photos": None}
 _ecriture = threading.Lock()  # une commande à la fois sur l'entrée du programme
 
 FIL_MAX = 12          # moments gardés (en mémoire vive seulement)
@@ -122,7 +129,8 @@ def _construire(source: Path, binaire: Path) -> Path | None:
         fait = subprocess.run(["swiftc", "-O", "-swift-version", "5", "-module-cache-path",
                                str(binaire.parent / "cache"), "-target", f"{os.uname().machine}-apple-macos14.0",
                                "-framework", "AppKit", "-framework", "ScreenCaptureKit", "-framework", "Vision",
-                               "-framework", "CoreMedia", "-o", str(binaire), str(source)],
+                               "-framework", "CoreMedia", "-framework", "CoreImage", "-framework", "ImageIO",
+                               "-o", str(binaire), str(source)],
                               capture_output=True, timeout=300)
         if fait.returncode != 0:
             _journal(f"   ⚠️  Regard : la compilation a raté ({fait.stderr.decode(errors='replace')[-300:]})")
@@ -153,6 +161,17 @@ def lire_ligne(ligne: str) -> Vue | str | None:
             continue
     return Vue(float(donnees.get("t") or time.time()), str(donnees.get("app") or ""), textes,
                str(donnees.get("titre") or ""))
+
+
+def reponse_image(ligne: str) -> tuple[str, bool, bool] | None:
+    """La réponse à « image… » : (chemin, écrite, pareille à la précédente), ou None si ce n'en est pas une."""
+    try:
+        donnees = json.loads(ligne)
+    except ValueError:
+        return None
+    if not isinstance(donnees, dict) or "image" not in donnees:
+        return None
+    return str(donnees["image"]), bool(donnees.get("ok")), bool(donnees.get("pareil"))
 
 
 def _noter(v: Vue) -> None:
@@ -192,6 +211,10 @@ def _ecouter(proc: subprocess.Popen) -> None:
         elif isinstance(lu, str):
             _etat["erreur"] = lu
             _journal(f"   ⚠️  Regard : {lu}")
+        elif (reponse := reponse_image(ligne)) is not None:
+            with _nouvelle:
+                _etat["image"] = reponse
+                _nouvelle.notify_all()
     with _nouvelle:
         if _etat["proc"] is proc:
             _etat["proc"], _etat["vue"] = None, None
@@ -634,19 +657,25 @@ def cliquer_sur(cible: str, depuis: float | None = None, patience: float = 1.5,
 
 # ───────────────────────────── pour Claude ─────────────────────────────
 
-LONGS_NUMEROS = re.compile(r"(?:\d[ .\-]?){8,}")   # carte, IBAN, téléphone : jamais envoyés
+# Carte, IBAN, téléphone : jamais envoyés. « · » : une carte en quatre cases (« 4970 · 1234 · 5678 · 9012 »).
+LONGS_NUMEROS = re.compile(r"(?:\d(?: · |[ .\-])?){8,}")
+QUE_DES_CHIFFRES = re.compile(r"[\d .\-•*]+")
 
 
-def en_lignes(v: Vue) -> list[str]:
-    """Les textes de l'écran dans l'ordre de lecture : de haut en bas, puis de gauche à droite (même rangée si
-    moins d'une demi-hauteur d'écart)."""
+def _rangs(v: Vue) -> list[list[Texte]]:
+    """Les textes par rangée (moins d'une demi-hauteur d'écart), de haut en bas, chacune de gauche à droite."""
     rangs: list[list[Texte]] = []
     for t in sorted(v.textes, key=lambda t: (t.y, t.x)):
         if rangs and abs(rangs[-1][0].y - t.y) < max(6.0, rangs[-1][0].h / 2):
             rangs[-1].append(t)
         else:
             rangs.append([t])
-    return [" · ".join(t.s for t in sorted(r, key=lambda t: t.x)) for r in rangs]
+    return [sorted(r, key=lambda t: t.x) for r in rangs]
+
+
+def en_lignes(v: Vue) -> list[str]:
+    """Les textes de l'écran dans l'ordre de lecture : de haut en bas, puis de gauche à droite."""
+    return [" · ".join(t.s for t in r) for r in _rangs(v)]
 
 
 def ouvert() -> bool:
@@ -658,6 +687,83 @@ def ouvert() -> bool:
 def _propre(texte: str) -> str:
     from . import coffre
     return LONGS_NUMEROS.sub("•••", coffre.masquer(texte))
+
+
+# Un gestionnaire de mots de passe ou le trousseau devant : pas d'image (le texte, lui, est masqué ligne à ligne).
+IMAGE_INTERDITE = re.compile(r"1password|bitwarden|dashlane|lastpass|keepass|enpass|proton ?pass|trousseau|keychain"
+                             r"|mots de passe|passwords|securityagent|loginwindow", re.IGNORECASE)
+_numeros = itertools.count(1)
+
+
+def masques(v: Vue | None) -> list[Texte]:
+    """Les textes à passer au noir sur l'image : secrets du coffre, longs numéros, et les cases d'un numéro coupé en
+    morceaux sur une même rangée (une carte en quatre cases). Le programme masque aussi, de son côté, les longs
+    numéros lus sur l'image même qu'il écrit."""
+    if v is None:
+        return []
+    noirs = [t for t in v.textes if _propre(t.s) != t.s]
+    for rang in _rangs(v):
+        suite: list[Texte] = []
+        for t in rang + [None]:
+            if t is not None and QUE_DES_CHIFFRES.fullmatch(t.s):
+                suite.append(t)
+                continue
+            if sum(c.isdigit() for x in suite for c in x.s) >= 8:
+                noirs += [x for x in suite if x not in noirs]
+            suite = []
+    return noirs
+
+
+def image(cote: int | None = None, deja: bool = False, v: Vue | None = None,
+          patience: float = 1.5) -> bytes | None:
+    """L'écran d'en ce moment en JPEG (`cote` pixels au plus sur le grand côté), pris dans le flux du regard : aucune
+    capture de plus. Longs numéros et secrets passés au noir. b"" : `deja`, et elle ressemble à la dernière écrite
+    (Claude l'a déjà). None : regard fermé, image interdite (gestionnaire de mots de passe…), pas de réponse à temps."""
+    cote = config.VISION_IMAGE if cote is None else cote
+    if cote <= 0 or not ouvert():
+        return None
+    v = vue() if v is None else v
+    if v is not None and IMAGE_INTERDITE.search(f"{v.app} {v.titre}"):
+        return None
+    zones = ";".join(f"{t.x:.0f},{t.y:.0f},{t.l:.0f},{t.h:.0f}" for t in masques(v))
+    chemin = Path(tempfile.gettempdir()) / f"jervis-regard-{os.getpid()}-{next(_numeros)}.jpg"
+    with _nouvelle:
+        _etat["image"] = None
+    try:
+        if not _ecrire(f"image\t{chemin}\t{int(cote)}\t{int(deja)}\t{zones}"):
+            return None
+        fin = time.monotonic() + patience
+        with _nouvelle:
+            while (r := _etat["image"]) is None or r[0] != str(chemin):
+                if (reste := fin - time.monotonic()) <= 0 or _etat["proc"] is None:
+                    return None
+                _nouvelle.wait(reste)
+        _, ecrite, pareille = r
+        return b"" if pareille else chemin.read_bytes() if ecrite else None
+    except OSError:
+        return None
+    finally:
+        chemin.unlink(missing_ok=True)
+
+
+SANS_IMAGE = "[Pas d'image de l'écran cette fois : regarder_ecran si tu dois la voir]\n"
+
+
+def image_pour_claude(cle) -> tuple[bytes | None, str]:
+    """L'image à joindre à ta phrase dans la conversation `cle` : (JPEG, "") ; (None, "") si Claude a déjà la même
+    (ou si le regard est fermé) ; (None, SANS_IMAGE) sinon, pour qu'il ne se fie pas à une image d'avant.
+    VISION_IMAGES_MAX au plus par conversation : au-delà, il reprend regarder_ecran à la demande."""
+    precedent = _etat["photos"]
+    n = precedent[1] if precedent and precedent[0] == cle else 0
+    if not ouvert():
+        return None, ""
+    if n >= config.VISION_IMAGES_MAX:
+        return None, SANS_IMAGE
+    donnees = image(deja=n > 0)
+    if donnees:
+        _etat["photos"] = (cle, n + 1)
+        return donnees, ""
+    return None, "" if donnees == b"" else SANS_IMAGE
 
 
 def pour_claude(maxi: int | None = None, v: Vue | None = None, cle=None) -> str:

@@ -486,8 +486,8 @@ Ce qu'il faut savoir :
   la moitié de la mémoire ; il demande un bout de phrase plus précis.
 - **Son regard : il voit ton écran en continu** (`jervis/vision.py`, `outils/regard.swift`, `JERVIS_VISION`, oui
   par défaut). Dès que Steve démarre, un petit programme du Mac (ScreenCaptureKit) regarde l'écran et lit son texte
-  sur place (Vision, la même lecture que « Texte en direct » des photos). Il n'en **garde aucune image** : seul le
-  dernier texte lu reste en mémoire vive. Pour pouvoir rester allumé toute la journée, il est **léger** (environ 4 %
+  sur place (Vision, la même lecture que « Texte en direct » des photos). Il n'en **garde aucune image** sur le disque :
+  seules la dernière image et son texte restent en mémoire vive. Pour pouvoir rester allumé toute la journée, il est **léger** (environ 4 %
   d'un cœur en moyenne quand tu travailles, rien quand l'écran est immobile, contre 40 % pour la première version) :
   - macOS ne lui livre une image que quand l'écran **change**, avec les rectangles qui ont changé : il ne relit que
     ces bandes-là, pas tout l'écran (tout l'écran au changement d'app, après un grand changement, ou une fois par
@@ -525,6 +525,17 @@ Ce qu'il faut savoir :
     que je fais ? », « résume ce mail », « c'est quoi cette erreur » se répondent sans capture (une étape de moins,
     donc plus rapide). Si rien n'a changé depuis ta phrase d'avant, une ligne courte le dit à la place du texte
     (moins à relire pour Claude, donc moins d'usage de ton abonnement).
+  - **Il voit aussi l'image, en continu** (comme Skydive) : à chaque phrase, la dernière image du flux (celle que
+    le regard filme déjà, sans capture de plus) part avec, réduite à 1 024 pixels de côté (`JERVIS_VISION_IMAGE`,
+    `0` = pas d'image). « Tu vois qui ? », « c'est quoi cette miniature », « il ressemble à quoi » se répondent
+    tout de suite, sans outil. Avant qu'elle sorte du programme, les longs numéros (carte, IBAN…) et les secrets du
+    coffre y sont **passés au noir** — le programme relit le texte de cette image-là juste avant, donc un numéro
+    qui vient de s'afficher est masqué aussi. Pas d'image devant un gestionnaire de mots de passe ou le trousseau,
+    ni quand la demande vient de loin. Pas deux fois la même : si l'écran n'a pas bougé depuis ta phrase d'avant
+    (un curseur qui clignote ne compte pas), rien ne repart, Claude garde la précédente. Au plus 30 images par
+    conversation (`JERVIS_VISION_IMAGES_MAX`) ; au-delà il reprend une capture quand il en a besoin. Une image
+    coûte environ 900 jetons la première fois, puis presque rien relue en cache : peu de chose à côté de ce qu'il
+    relit déjà à chaque phrase. Le journal dit « 👁 écran joint : … + image (90 ko) ».
   - **Il sait ce que tu faisais** : le fil des derniers moments (« 11:02 Safari — Mon PEA ; 11:05 Notes —
     Courses »), un quart d'heure, en mémoire vive seulement, est joint aussi. « Je faisais quoi tout à l'heure ? »
     marche. Une fenêtre vue moins de 2 s (un passage par Cmd-Tab) n'y entre pas. Avant de partir, les
@@ -537,8 +548,8 @@ Ce qu'il faut savoir :
     Le programme du regard (et celui de la petite fenêtre) est compilé dans `outils/compile/`, avec son code :
     Steve ne peut pas le remplacer sans ton mot de passe, alors qu'il tourne avec le droit de voir l'écran.
   Ce que ce n'est pas : un modèle qui regarde une vidéo et entend en même temps (celui de Skydive, chez OpenAI, ne se
-  copie pas). C'est de la lecture de texte : il ne « comprend » pas une image, un graphique ou une icône sans mot
-  (pour ça, Claude prend toujours une capture). `JERVIS_VISION=non` éteint tout. Test :
+  copie pas). Ici, le Mac filme et lit en continu, et Claude reçoit l'image d'en ce moment avec chaque phrase : il
+  la voit à l'instant où tu parles, pas entre deux phrases. `JERVIS_VISION=non` éteint tout. Test :
   `PYTHONPATH=. .venv/bin/python tests/test_vision.py`.
 - Les noms étrangers passent moins bien qu'avec Rémy (« GitHub » peut sortir « guitare »).
 - Si tu refais le `.venv` : `.venv/bin/pip install pocket-tts`. Le modèle (220 Mo, dans `modeles/`) se retélécharge
@@ -2271,13 +2282,15 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_VITESSE` | +8% | sa vitesse de parole, pour toutes ses voix (de `-30%` à `+60%`, ou `lente`, `normale`, `rapide`, `tres_rapide`). « Parle plus vite », « ralentis », « parle normalement » la changent à la voix, et Steve lui-même peut la changer (`changer_reglage`) |
 | `JERVIS_OBSIDIAN` | (vide) | le chemin de ton coffre Obsidian : sa mémoire, son carnet, son lexique et ses objectifs y vivent (dossier « Steve ») ; vide = fichiers dans `~/Jervis` |
 | `JERVIS_INSTANTANE` | oui | les ordres simples (défiler, raccourcis, ouvrir une app ou un site connu, cliquer sur un mot vu à l'écran, volume, heure, et leurs enchaînements) partent sans Claude ; `non` = tout passe par Claude |
-| `JERVIS_VISION` | oui | son regard : il lit l'écran en continu (aucune image gardée) ; `non` = éteint |
+| `JERVIS_VISION` | oui | son regard : il lit l'écran en continu (aucune image gardée sur le disque) ; `non` = éteint |
 | `JERVIS_VISION_CONTINU` | oui | il garde les yeux ouverts au calme entre deux conversations (il sait ce que tu faisais) ; `non` = fermés après `JERVIS_VISION_VEILLE_S` |
 | `JERVIS_VISION_PAS_S` | 0.5 | pendant que vous parlez, l'écart minimum entre deux lectures, en secondes (au calme : 4 fois plus, 2 s au moins) |
 | `JERVIS_VISION_VEILLE_S` | 120 | il passe au calme (ou ferme les yeux) ce nombre de secondes après ta dernière phrase |
 | `JERVIS_VISION_ECHELLE` | 1.5 | finesse de l'image lue (1 = un pixel par point d'écran, plus léger mais moins juste sur les petits textes ; 2 au plus) |
 | `JERVIS_VISION_PRECIS` | oui | lecture précise (un peu plus lente) ; `non` = lecture rapide, moins juste sur les petits textes |
 | `JERVIS_VISION_CLAUDE` | 1500 | combien de caractères de l'écran sont joints à ta phrase pour Claude ; `0` = rien |
+| `JERVIS_VISION_IMAGE` | 1024 | l'image de l'écran jointe à ta phrase (numéros et secrets au noir), en pixels de côté ; `0` = pas d'image (capture à la demande) |
+| `JERVIS_VISION_IMAGES_MAX` | 30 | images jointes au plus par conversation ; au-delà, capture à la demande |
 | `JERVIS_VOIX_DIRECTE` | oui | garde une connexion ouverte avec la voix Microsoft pendant qu'il réfléchit (sa première phrase part plus vite) ; `non` = une connexion neuve par phrase |
 | `JERVIS_SEUIL_VAD` | 0.5 | baisse-le (0.3) s'il ne t'entend pas, monte-le (0.7) s'il réagit au bruit |
 | `JERVIS_PRENOM` | Steve | le nom auquel il répond et qu'il se donne (`Jarvis` = l'ancien) |
