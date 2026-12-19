@@ -180,6 +180,23 @@ tout = brain.avec_extras({**siens, brain.NOM_EDITS: {"type": "http", "url": "htt
 verifier("Edits (370 outils) : à la demande, pas à chaque phrase", tout[brain.NOM_EDITS]["alwaysLoad"], False)
 verifier("Edits n'éteint pas les siens", tout["jervis"]["alwaysLoad"], True)
 verifier("ses consignes disent comment charger Edits", "« metapilot-native »" in brain._consignes(False), True)
+# Steve : les apps du Mac (Peekaboo) et, quand il pilote ton Chrome, son Chrome à lui, au premier besoin.
+vrai_chrome = config.CHROME_PERSO
+try:
+    config.CHROME_PERSO = True
+    tout = brain.avec_extras({**siens, "navigateur": {"type": "stdio", "command": "/x/npx", "args": []}},
+                             brain.a_la_demande_steve())
+    verifier("Steve : les apps du Mac au premier besoin", tout["mac"]["alwaysLoad"], False)
+    verifier("Steve : son Chrome à lui, secours de ton Chrome, au premier besoin", tout["navigateur"]["alwaysLoad"], False)
+    verifier("Steve : ses outils maison toujours là", tout["jervis"]["alwaysLoad"], True)
+    config.CHROME_PERSO = False
+    verifier("sans ton Chrome : son Chrome à lui reste chargé", "navigateur" in brain.a_la_demande_steve(), False)
+finally:
+    config.CHROME_PERSO = vrai_chrome
+verifier("Edits reste à la demande pour Steve", brain.NOM_EDITS in brain.a_la_demande_steve(), True)
+verifier("agents de fond : les apps du Mac toujours sous la main", brain.avec_extras(siens)["mac"]["alwaysLoad"], True)
+verifier("ses consignes disent comment charger les apps du Mac", "« select:mcp__mac__see," in brain._consignes(False),
+         True)
 verifier("RECHERCHE_OUTILS vide : le réglage de Claude Code", brain.env_outils(), {})
 verifier("ToolSearch dans ses outils : les connecteurs n'arrivent que par leur nom", "ToolSearch" in brain.OUTILS_INTEGRES,
          True)

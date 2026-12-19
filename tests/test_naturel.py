@@ -299,6 +299,40 @@ async def tester_plein():
     verifier("réponse normale : pas de remise à zéro", ("/clear" in c._client.envoye, dit), (False, ["Je lance Spotify."]))
 
 asyncio.run(tester_plein())
+
+
+# --- 5 quater. Mémoire de travail presque pleine : conversation neuve entre deux demandes, avant qu'elle déborde ----
+async def tester_presque_plein():
+    async def apres(relus):
+        async def parler(p): pass
+        async def confirmer(q): return True
+        c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None, patience=False)
+        usage = {"input_tokens": 10, "cache_read_input_tokens": relus, "cache_creation_input_tokens": 500}
+        c._client = FauxClaudePlein([AssistantMessage(content=[TextBlock("C'est fait.")], model="m",
+                                                      parent_tool_use_id=None, usage=usage)])
+        await c.demander("range mon bureau")
+        mesure = c._contexte
+        await asyncio.sleep(2.4)   # le ménage passe 2 s après la réponse
+        c._menage_en_cours.cancel()
+        return mesure, c
+
+    mesure, c = await apres(160_000)
+    verifier("presque pleine : il mesure ce que relit chaque appel", mesure, 160_510)
+    verifier("presque pleine : conversation neuve pendant le silence (/clear)", c._client.envoye[-1], "/clear")
+    verifier("presque pleine : le fil attend ta prochaine demande", (c._neuf_fait, c._contexte), (True, 0))
+    _, c = await apres(60_000)
+    verifier("loin du plafond : pas de remise à zéro", "/clear" in c._client.envoye, False)
+    vrai_max, config.CONTEXTE_MAX = config.CONTEXTE_MAX, 0
+    try:
+        _, c = await apres(190_000)
+        verifier("CONTEXTE_MAX=0 : jamais de remise à zéro", "/clear" in c._client.envoye, False)
+    finally:
+        config.CONTEXTE_MAX = vrai_max
+
+asyncio.run(tester_presque_plein())
+for usage, attendu in [(None, 0), ({}, 0), ({"input_tokens": 3, "cache_read_input_tokens": 7}, 10),
+                       ({"input_tokens": None, "cache_creation_input_tokens": 5}, 5)]:
+    verifier(f"jetons relus : {usage}", brain.contexte_de(usage), attendu)
 for vrai, attendu in [("Prompt is too long", True), ("Le prompt is too long, dit-il.", False),
                       ("Ton fichier est trop long pour moi.", False), ("", False)]:
     verifier(f"mémoire pleine ? « {vrai} »", brain.naturel.contexte_plein(vrai), attendu)

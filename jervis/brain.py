@@ -256,7 +256,10 @@ l'écran. Appelle cliquer_texte tout de suite avec 2 à 4 mots tels qu'ils sont 
 déforme les noms : « Pécaré » = « Picaré » s'il est à l'écran), sans rien dire avant. Ne relance jamais une
 recherche ni une adresse à la place d'un clic. Si cliquer_texte échoue, mcp__mac__see puis mcp__mac__click ;
 s'il ne trouve vraiment pas, demande lequel en citant deux titres vus à l'écran.
-Apps du Mac (mcp__mac__…) : pour agir dans une app qui n'est pas un site (Finder, Notes, Spotify, Réglages,
+Apps du Mac (mcp__mac__…) : ses outils ne sont pas chargés d'avance. La première fois dans la conversation,
+ToolSearch « select:mcp__mac__see,mcp__mac__click,mcp__mac__type,mcp__mac__press,mcp__mac__scroll,mcp__mac__app,
+mcp__mac__menu,mcp__mac__window,mcp__mac__set_value,mcp__mac__drag » (sans espace) les charge d'un coup, sans rien
+dire avant. Pour agir dans une app qui n'est pas un site (Finder, Notes, Spotify, Réglages,
 Pages, Calculette…), ouvre-la d'abord avec open -a, puis see avec app_target = le nom de l'app pour voir
 ses boutons et leurs identifiants, puis click, type, press, set_value ou scroll en passant le snapshot de see.
 Refais see après chaque changement d'écran. menu pour ses menus, window pour ses fenêtres, app action list
@@ -477,7 +480,8 @@ Son Chrome (mcp__claude-in-chrome__…) : tu pilotes SON navigateur à lui, avec
   avec la lecture qui suit ;
 Annonce en quelques mots ce que tu fais (« J'ouvre Doctolib. »). Si son Chrome ne répond toujours pas, fais
 la tâche avec ton Chrome à toi (mcp__navigateur__ : browser_navigate, browser_snapshot, browser_click,
-browser_type), et dis-lui en une phrase que l'extension Claude ne répondait pas.
+browser_type, pas chargés d'avance : ToolSearch « navigateur » les charge), et dis-lui en une phrase que
+l'extension Claude ne répondait pas.
 """
 
 IPHONE = """\
@@ -678,7 +682,7 @@ def _serveurs(outils_en_plus: list) -> dict:
         serveurs[outils.NOM_ECRAN] = ecran
     if edits := serveur_edits():
         serveurs[NOM_EDITS] = edits
-    return avec_extras(serveurs)
+    return avec_extras(serveurs, a_la_demande_steve())
 
 
 NOM_EDITS = "metapilot-native"   # l'app Edits (Instagram) : son serveur MCP local, déclaré dans la config de Claude Code
@@ -699,12 +703,27 @@ def serveur_edits() -> dict | None:
 A_LA_DEMANDE = {NOM_EDITS}
 
 
-def avec_extras(serveurs: dict) -> dict:
+def a_la_demande_steve() -> set[str]:
+    """Pour Steve (pas ses agents de fond, qui gardent tout sous la main), en plus d'Edits : les apps du Mac
+    (Peekaboo, 26 outils, ~57 000 caractères de description, relus à chaque appel alors que cliquer_texte fait le
+    clic ordinaire) et, quand il pilote ton Chrome, son Chrome à lui (Playwright, ~22 000 caractères), qui ne sert
+    plus que de secours. Comme Skydive : peu d'outils sous la main, le reste chargé au premier besoin."""
+    return A_LA_DEMANDE | {outils.NOM_MAC} | ({outils.NOM_NAVIGATEUR} if config.CHROME_PERSO else set())
+
+
+def avec_extras(serveurs: dict, a_la_demande: set[str] = A_LA_DEMANDE) -> dict:
     """Ses serveurs à lui toujours chargés (jamais derrière ToolSearch : il s'en sert à chaque phrase), sauf les gros
-    qu'il ne prend qu'au besoin (A_LA_DEMANDE), puis les extras, chargés à la demande quand il y a beaucoup
+    qu'il ne prend qu'au besoin (`a_la_demande`), puis les extras, chargés à la demande quand il y a beaucoup
     d'outils. Un extra ne prend jamais la place d'un des siens."""
-    siens = {nom: {**s, "alwaysLoad": nom not in A_LA_DEMANDE} for nom, s in serveurs.items()}
+    siens = {nom: {**s, "alwaysLoad": nom not in a_la_demande} for nom, s in serveurs.items()}
     return {**{n: s for n, s in extras.serveurs().items() if n not in siens}, **siens}
+
+
+def contexte_de(usage: dict | None) -> int:
+    """Ce qu'un appel à Claude a relu, en jetons (AssistantMessage.usage) : sa mémoire de travail à cet instant."""
+    if not isinstance(usage, dict):
+        return 0
+    return sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
 
 
 # Ses outils intégrés. ToolSearch en fait partie : sans lui, Claude Code charge en entier la description de chaque
@@ -1015,6 +1034,7 @@ class Cerveau:
         self._neuf: str | None = None               # le fil à lui redonner : la conversation a été remise à zéro en fond
         self._neuf_fait = False                     # … et elle l'a été depuis ta dernière demande
         self._ecran_cle = object()                  # la conversation à qui le texte de l'écran a été joint
+        self._contexte = 0                          # le plus gros appel depuis la dernière remise à zéro (jetons)
 
     def _brancher_cle(self) -> bool:
         """Limite d'abonnement atteinte : la clé API de ~/Jervis/.env prend le relais (crédits). Vrai la 1re fois."""
@@ -1091,6 +1111,13 @@ class Cerveau:
             async with self._verrou:
                 if self._client:
                     await couper_intrus(self._client)
+                if self._client and config.CONTEXTE_MAX and self._contexte >= config.CONTEXTE_MAX and not self._neuf_fait:
+                    # Sa mémoire de travail est presque pleine : on repart à neuf maintenant, pendant que tu ne dis
+                    # rien, plutôt que de laisser Claude Code résumer en boucle au milieu de ta prochaine demande.
+                    self._journal(f"   \033[2m(mémoire de travail à {self._contexte // 1000} k jetons : je repars sur "
+                                  f"une conversation neuve, avec le fil)\033[0m")
+                    self._neuf = await self._repartir_a_neuf("dans la conversation d'avant")
+                    self._neuf_fait = True
             await asyncio.sleep(max(0.0, config.OUBLI_MIN * 60 - 2) + 1)
             async with self._verrou:
                 if (self._client and self._recents and self._derniere_demande is not None
@@ -1280,6 +1307,7 @@ class Cerveau:
                             morceau, tampon = debut
                             dire(morceau)
                 elif isinstance(message, AssistantMessage) and not message.parent_tool_use_id:
+                    self._contexte = max(self._contexte, contexte_de(message.usage))
                     for bloc in message.content:
                         if isinstance(bloc, TextBlock) and (avant := naturel.avant_contexte_plein(bloc.text)) is not None:
                             # L'avis anglais « mémoire pleine » : seul ce qui le précède part. (Arrivé mot à mot, son
@@ -1413,6 +1441,7 @@ class Cerveau:
             self._journal(f"   ⚠️  Conversation pas remise à zéro : {e!r}")
             return ""
         self._totaux = compteur.Totaux()  # les totaux de Claude Code repartent de zéro
+        self._contexte = 0
         self._gardien.conversation_neuve()  # ce qu'une page avait dicté n'est plus dans sa tête
         self._journal("   \033[2m(conversation neuve : il garde sa mémoire)\033[0m")
         return self._rappel(quand)

@@ -1788,6 +1788,19 @@ il te dit « Ma mémoire de travail était pleine : je repars sur une conversati
 efface la conversation (/clear) et te redonne le fil de vos derniers échanges à ta demande suivante. Il ne
 refait rien de lui-même : une action ne part jamais deux fois.
 
+Pour Steve lui-même (pas ses agents de fond, qui gardent tout sous la main), deux autres serveurs passent au
+premier besoin : les apps du Mac (Peekaboo, 26 outils et environ 57 000 caractères de description relus à chaque
+appel, alors que `cliquer_texte` fait le clic ordinaire) et, quand il pilote ton Chrome, son Chrome à lui
+(Playwright), qui ne sert plus que de secours. La première fois qu'il en a besoin dans une conversation, il les
+charge d'un coup (ToolSearch), puis ils restent là. C'est l'idée de Skydive : peu d'outils sous la main, une
+mémoire de travail légère, donc des réponses rapides.
+
+Et il surveille ce que relit chaque appel. Dès qu'un appel dépasse `JERVIS_CONTEXTE_MAX` jetons (150 000 par
+défaut, Haiku et Sonnet en tiennent 200 000), il repart sur une conversation neuve deux secondes après sa réponse,
+pendant que tu ne dis rien, avec ta mémoire et le fil de vos derniers échanges. Avant, il attendait que Claude Code
+déborde et se mette à résumer en boucle au milieu de ta phrase suivante (« Autocompact is thrashing », 20 à 50 s
+de plus par réponse).
+
 **Ajouter les tiens.** Crée `~/Jervis/mcp.json` au format de Claude Code, puis relance Steve :
 
 ```json
@@ -2464,6 +2477,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_EVEIL_HEURES` | 0 | « Rester éveillé » se coupe tout seul au bout de N heures (0 = seulement quand tu l'éteins) |
 | `JERVIS_CONFIRMATIONS` | autonome | `autonome` = il fait tout seul, il ne demande que pour l'argent ; `confiance` = il confirme ce qui détruit, les secrets, le Terminal et ce qui ne vient pas de toi ; `essentielles` = en plus, chaque message envoyé ; `toutes` = avant chaque création ou modification |
 | `JERVIS_OUBLI_MIN` | 15 | après cette pause, conversation neuve (il garde sa mémoire et vos 3 derniers échanges) : moins cher et plus rapide. Elle est préparée en fond pendant la pause : ta phrase suivante n'attend plus les 2 s du /clear |
+| `JERVIS_CONTEXTE_MAX` | 150000 | au-delà de ce que relit un appel (en jetons), conversation neuve entre deux demandes, avec le fil, avant que sa mémoire de travail ne déborde. 0 = jamais |
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |
 | `JERVIS_TACHES_MAX` | 8 | nombre d'agents de fond en même temps |
 | `JERVIS_SOUS_AGENTS` | oui | chaque agent de fond peut confier ses morceaux indépendants à des sous-agents ; `non` = chacun travaille seul |

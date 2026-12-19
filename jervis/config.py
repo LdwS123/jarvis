@@ -144,6 +144,10 @@ OUBLI_MIN = float(_env("OUBLI_MIN", "15"))
 # dernières RAPPEL_HEURES heures, en entier (comptes rendus d'agents et brouillons compris), RAPPEL_CARACTERES au plus.
 RAPPEL_HEURES = float(_env("RAPPEL_HEURES", "4"))
 RAPPEL_CARACTERES = int(_env("RAPPEL_CARACTERES", "20000"))
+# Sa mémoire de travail (ce que Claude relit à chaque appel, en jetons) : dès qu'un appel en relit plus que ça, il
+# repart sur une conversation neuve entre deux demandes, avec le fil, avant que Claude Code ne se mette à résumer
+# en boucle (« Autocompact is thrashing » : 20 s de plus par phrase). Haiku et Sonnet en tiennent 200 k. 0 : jamais.
+CONTEXTE_MAX = int(_env("CONTEXTE_MAX", "150000"))
 # « 💰 2,1 cents · aujourd'hui 0,84 $ » après chaque réponse (équivalent prix API). JERVIS_COUT=non pour le masquer.
 AFFICHER_COUT = _env("COUT", "oui").lower() not in {"non", "off", "0"}
 
