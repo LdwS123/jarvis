@@ -79,6 +79,7 @@ class Vue:
     app: str = ""
     textes: list[Texte] = field(default_factory=list)
     titre: str = ""                  # le titre de la fenêtre (« Mon PEA – Boursorama »)
+    numero: int = 0                  # le numéro d'envoi du programme : l'image n'est écrite que sur ce texte-là
 
     @property
     def moment(self) -> str:
@@ -159,19 +160,24 @@ def lire_ligne(ligne: str) -> Vue | str | None:
                 textes.append(Texte(s, float(t["x"]), float(t["y"]), float(t["l"]), float(t["h"])))
         except (KeyError, TypeError, ValueError):
             continue
+    try:
+        numero = int(donnees.get("n") or 0)
+    except (TypeError, ValueError):
+        numero = 0
     return Vue(float(donnees.get("t") or time.time()), str(donnees.get("app") or ""), textes,
-               str(donnees.get("titre") or ""))
+               str(donnees.get("titre") or ""), numero)
 
 
-def reponse_image(ligne: str) -> tuple[str, bool, bool] | None:
-    """La réponse à « image… » : (chemin, écrite, pareille à la précédente), ou None si ce n'en est pas une."""
+def reponse_image(ligne: str) -> tuple[str, bool, bool, bool] | None:
+    """La réponse à « image… » : (chemin, écrite, pareille à la précédente, périmée : le texte a changé depuis la Vue
+    sur laquelle les zones à noircir ont été calculées), ou None si ce n'en est pas une."""
     try:
         donnees = json.loads(ligne)
     except ValueError:
         return None
     if not isinstance(donnees, dict) or "image" not in donnees:
         return None
-    return str(donnees["image"]), bool(donnees.get("ok")), bool(donnees.get("pareil"))
+    return str(donnees["image"]), bool(donnees.get("ok")), bool(donnees.get("pareil")), bool(donnees.get("perime"))
 
 
 def _noter(v: Vue) -> None:
@@ -718,32 +724,38 @@ def image(cote: int | None = None, deja: bool = False, v: Vue | None = None,
           patience: float = 1.5) -> bytes | None:
     """L'écran d'en ce moment en JPEG (`cote` pixels au plus sur le grand côté), pris dans le flux du regard : aucune
     capture de plus. Longs numéros et secrets passés au noir. b"" : `deja`, et elle ressemble à la dernière écrite
-    (Claude l'a déjà). None : regard fermé, image interdite (gestionnaire de mots de passe…), pas de réponse à temps."""
+    (Claude l'a déjà). None : regard fermé, rien de lu encore, image interdite (gestionnaire de mots de passe…), pas
+    de réponse à temps. Les zones à noircir viennent d'une Vue : si l'image a un texte plus récent, le programme
+    refuse (« périmée ») et on recommence une fois sur la nouvelle Vue, déjà arrivée ; jamais d'image sans masques à
+    jour. Le programme refuse aussi, de son côté, quand un gestionnaire de mots de passe est au premier plan."""
     cote = config.VISION_IMAGE if cote is None else cote
     if cote <= 0 or not ouvert():
         return None
-    v = vue() if v is None else v
-    if v is not None and IMAGE_INTERDITE.search(f"{v.app} {v.titre}"):
-        return None
-    zones = ";".join(f"{t.x:.0f},{t.y:.0f},{t.l:.0f},{t.h:.0f}" for t in masques(v))
-    chemin = Path(tempfile.gettempdir()) / f"jervis-regard-{os.getpid()}-{next(_numeros)}.jpg"
-    with _nouvelle:
-        _etat["image"] = None
-    try:
-        if not _ecrire(f"image\t{chemin}\t{int(cote)}\t{int(deja)}\t{zones}"):
-            return None
-        fin = time.monotonic() + patience
+    for essai in range(2):
+        v = vue() if v is None or essai else v
+        if v is None or IMAGE_INTERDITE.search(f"{v.app} {v.titre}"):
+            return None  # ni app connue ni masques calculés : pas d'image
+        zones = ";".join(f"{t.x:.0f},{t.y:.0f},{t.l:.0f},{t.h:.0f}" for t in masques(v))
+        chemin = Path(tempfile.gettempdir()) / f"jervis-regard-{os.getpid()}-{next(_numeros)}.jpg"
         with _nouvelle:
-            while (r := _etat["image"]) is None or r[0] != str(chemin):
-                if (reste := fin - time.monotonic()) <= 0 or _etat["proc"] is None:
-                    return None
-                _nouvelle.wait(reste)
-        _, ecrite, pareille = r
-        return b"" if pareille else chemin.read_bytes() if ecrite else None
-    except OSError:
-        return None
-    finally:
-        chemin.unlink(missing_ok=True)
+            _etat["image"] = None
+        try:
+            if not _ecrire(f"image\t{chemin}\t{int(cote)}\t{int(deja)}\t{v.numero}\t{zones}"):
+                return None
+            fin = time.monotonic() + patience
+            with _nouvelle:
+                while (r := _etat["image"]) is None or r[0] != str(chemin):
+                    if (reste := fin - time.monotonic()) <= 0 or _etat["proc"] is None:
+                        return None
+                    _nouvelle.wait(reste)
+            _, ecrite, pareille, perimee = r
+            if not perimee:
+                return b"" if pareille else chemin.read_bytes() if ecrite else None
+        except OSError:
+            return None
+        finally:
+            chemin.unlink(missing_ok=True)
+    return None
 
 
 SANS_IMAGE = "[Pas d'image de l'écran cette fois : regarder_ecran si tu dois la voir]\n"

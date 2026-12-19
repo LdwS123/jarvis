@@ -530,8 +530,11 @@ Ce qu'il faut savoir :
     `0` = pas d'image). « Tu vois qui ? », « c'est quoi cette miniature », « il ressemble à quoi » se répondent
     tout de suite, sans outil. Avant qu'elle sorte du programme, les longs numéros (carte, IBAN…) et les secrets du
     coffre y sont **passés au noir** — le programme relit le texte de cette image-là juste avant, donc un numéro
-    qui vient de s'afficher est masqué aussi. Pas d'image devant un gestionnaire de mots de passe ou le trousseau,
-    ni quand la demande vient de loin. Pas deux fois la même : si l'écran n'a pas bougé depuis ta phrase d'avant
+    qui vient de s'afficher est masqué aussi. Si ce texte a changé depuis celui sur lequel Steve a calculé ses
+    masques, le programme n'écrit rien et Steve redemande avec les masques à jour (sinon : pas d'image, jamais
+    une image à moitié masquée). Pas d'image devant un gestionnaire de mots de passe ou le trousseau — vérifié des
+    deux côtés, par Steve et par le programme au moment même de l'image —, ni avant que le regard ait lu quoi que
+    ce soit, ni quand la demande vient de loin. Pas deux fois la même : si l'écran n'a pas bougé depuis ta phrase d'avant
     (un curseur qui clignote ne compte pas), rien ne repart, Claude garde la précédente. Au plus 30 images par
     conversation (`JERVIS_VISION_IMAGES_MAX`) ; au-delà il reprend une capture quand il en a besoin. Une image
     coûte environ 900 jetons la première fois, puis presque rien relue en cache : peu de chose à côté de ce qu'il

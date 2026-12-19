@@ -262,7 +262,11 @@ import subprocess  # noqa: E402
 import sys  # noqa: E402
 
 verifier("la réponse à « image »", vision.reponse_image('{"image": "/t/a.jpg", "ok": true, "pareil": false}'),
-         ("/t/a.jpg", True, False))
+         ("/t/a.jpg", True, False, False))
+verifier("…périmée : les zones venaient d'un texte d'avant",
+         vision.reponse_image('{"image": "/t/a.jpg", "ok": false, "perime": true}'), ("/t/a.jpg", False, False, True))
+verifier("le numéro d'envoi lu avec la vue", vision.lire_ligne('{"t": 1, "n": 42, "app": "Notes", "textes": []}').numero, 42)
+verifier("…sans numéro : 0", vision.lire_ligne('{"t": 1, "app": "Notes", "textes": []}').numero, 0)
 verifier("…ce n'est pas une vue", vision.lire_ligne('{"image": "/t/a.jpg", "ok": true}'), None)
 verifier("une vue n'est pas une réponse à « image »", vision.reponse_image('{"t": 1, "app": "Notes", "textes": []}'), None)
 
@@ -273,10 +277,21 @@ for ligne in sys.stdin:
     m = ligne.rstrip("\n").split("\t")
     if m[0] != "image":
         continue
+    if m[4] == "7":  # des zones calculées sur un texte d'avant : le nouveau texte part d'abord, puis « périmée »
+        print(json.dumps({"t": 1, "n": 8, "app": "Safari", "titre": "Paiement",
+                          "textes": [{"s": "Code 4970 1234 5678", "x": 20, "y": 50, "l": 200, "h": 14}]}))
+        print(json.dumps({"image": m[1], "ok": False, "perime": True}), flush=True)
+        continue
+    if m[4] in ("6", "8") and m[5:] != ["20,50,200,14"]:  # un texte plus récent encore, ou les zones pas à jour
+        print(json.dumps({"image": m[1], "ok": False, "perime": True}), flush=True)
+        continue
+    if m[4] == "9":  # le programme voit lui-même un gestionnaire de mots de passe devant
+        print(json.dumps({"image": m[1], "ok": False, "interdite": True}), flush=True)
+        continue
     deja += m[3] == "1"
     pareil = m[3] == "1" and deja == 1  # la première demande « déjà » : la même image qu'avant
     if not pareil:
-        open(m[1], "wb").write(("JPEG " + m[2] + " " + (m[4] if len(m) > 4 else "")).encode())
+        open(m[1], "wb").write(("JPEG " + m[2] + " " + (m[5] if len(m) > 5 else "")).encode())
     print(json.dumps({"image": m[1], "ok": True, "pareil": pareil}), flush=True)
 """
 proc = subprocess.Popen([sys.executable, "-c", FAUX_REGARD], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -312,6 +327,17 @@ verifier("un gestionnaire de mots de passe devant : pas d'image", vision.image()
 verifier("…et Claude le sait", vision.image_pour_claude(("conversation", 3)), (None, vision.SANS_IMAGE))
 vision._etat["vue"] = carte
 verifier("VISION_IMAGE=0 : pas d'image", vision.image(cote=0), None)
+vision._etat["vue"] = None
+verifier("rien de lu encore : pas d'image (ni app connue ni masques)", vision.image(), None)
+vision._etat["vue"] = Vue(time.time(), "Safari", [Texte("Bonjour", 10, 10, 70, 14)], "Paiement", 7)
+verifier("le texte a changé depuis la vue : redemandée avec les masques du nouveau", vision.image(cote=800),
+         b"JPEG 800 20,50,200,14")
+vision._etat["vue"] = Vue(time.time(), "Safari", [Texte("Bonjour", 10, 10, 70, 14)], "Paiement", 6)
+verifier("…toujours périmée au second essai : pas d'image", vision.image(), None)
+vision._etat["vue"] = Vue(time.time(), "Safari", [Texte("Bonjour", 10, 10, 70, 14)], "Paiement", 9)
+verifier("le programme refuse (mots de passe devant) : pas d'image", vision.image(), None)
+verifier("…rien ne reste sur le disque", list(Path(tempfile.gettempdir()).glob(f"jervis-regard-{os.getpid()}-*")), [])
+vision._etat["vue"] = carte
 proc.stdin.close()
 proc.wait(timeout=5)
 time.sleep(0.1)

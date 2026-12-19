@@ -12,9 +12,12 @@
 // - deux allures : « actif » (pendant que vous parlez, une lecture toutes les `pas` s au plus) et « calme »
 //   (le reste du temps, toutes les 2 s au plus).
 // Ce que Steve écrit sur son entrée : « actif », « calme », « lis » (relire tout l'écran tout de suite), et
-// « image<tab>chemin<tab>côté<tab>déjà<tab>x,y,l,h;… » : cette dernière image, réduite (côté max en pixels), les
-// longs numéros et les zones données passés au noir, écrite en JPEG dans `chemin` (déjà = 1 : rien n'est écrit si
-// elle ressemble à la précédente). Réponse : {"image": chemin, "ok": true|false, "pareil": true|false}.
+// « image<tab>chemin<tab>côté<tab>déjà<tab>n<tab>x,y,l,h;… » : cette dernière image, réduite (côté max en pixels),
+// les longs numéros et les zones données passés au noir, écrite en JPEG dans `chemin` (déjà = 1 : rien n'est écrit
+// si elle ressemble à la précédente). Réponse : {"image": chemin, "ok": true|false, "pareil": true|false}.
+// `n` : le numéro du texte envoyé sur lequel Steve a calculé ses zones (chaque envoi porte le sien). Si le texte de
+// l'image a changé depuis, rien n'est écrit et la réponse dit "perime": true (Steve recalcule et redemande) ; un
+// gestionnaire de mots de passe au premier plan : rien n'est écrit, "interdite": true.
 // Il s'arrête tout seul quand Steve ferme son entrée.
 // Usage : regard <pas en secondes> <precis 0|1> [échelle, 1 par défaut] [actif|calme]
 // Sans l'autorisation « Enregistrement de l'écran » : une ligne {"erreur": "…"} puis il s'arrête.
@@ -47,6 +50,9 @@ let PETIT_CHANGEMENT: CGFloat = 300   // points² : un curseur, une lettre
 let ATTENTE_PETIT = 1.5               // secondes avant de relire un petit changement seul
 let COMPLETE_TOUTES = 60.0            // l'écran entier relu au moins une fois par minute (s'il bouge)
 let LONG_NUMERO = try! NSRegularExpression(pattern: "(?:\\d[ .\\-]?){8,}")  // carte, IBAN… (comme vision.py)
+let IMAGE_INTERDITE = try! NSRegularExpression(  // pas d'image de ces fenêtres (comme vision.py)
+    pattern: "1password|bitwarden|dashlane|lastpass|keepass|enpass|proton ?pass|trousseau|keychain|mots de passe"
+        + "|passwords|securityagent|loginwindow", options: .caseInsensitive)
 let PAREIL_ECART = 3.0                // écart moyen (sur 255) sous lequel deux vignettes sont « la même image »
 
 extension CGRect {
@@ -82,6 +88,7 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
     var app = ""
     var titre = ""
     var dernierEnvoi = ""
+    var envois = 0                      // le numéro du dernier texte envoyé à Steve
     var prevu = false
     var bruit: [Bruit] = []
     var vignette: [UInt8] = []          // la dernière image écrite, en tout petit : pour ne pas renvoyer la même
@@ -182,10 +189,10 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
             lire(forcee: true)
         default:
             let morceaux = mot.components(separatedBy: "\t")
-            guard morceaux.first == "image", morceaux.count >= 4 else { break }
-            let masques = morceaux.count > 4 ? Regard.rectangles(morceaux[4]) : []
+            guard morceaux.first == "image", morceaux.count >= 5 else { break }
+            let masques = morceaux.count > 5 ? Regard.rectangles(morceaux[5]) : []
             exporter(vers: morceaux[1], cote: CGFloat(Double(morceaux[2]) ?? 1024), deja: morceaux[3] == "1",
-                     masques: masques)
+                     texte: Int(morceaux[4]) ?? -1, masques: masques)
         }
     }
 
@@ -197,18 +204,33 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
+    static func interdite(_ devant: (String, String)) -> Bool {
+        let s = "\(devant.0) \(devant.1)"
+        return IMAGE_INTERDITE.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
+    }
+
     static func sensible(_ mot: Mot) -> Bool {
         LONG_NUMERO.firstMatch(in: mot.s, range: NSRange(mot.s.startIndex..., in: mot.s)) != nil
     }
 
     // ── l'image elle-même, pour Claude : prise dans le flux (aucune capture de plus), masquée, en JPEG ──
-    func exporter(vers chemin: String, cote: CGFloat, deja: Bool, masques: [CGRect]) {
+    func exporter(vers chemin: String, cote: CGFloat, deja: Bool, texte: Int, masques: [CGRect]) {
         guard let image, case let source = CIImage(cvPixelBuffer: image),
               let brute = contexte.createCGImage(source, from: source.extent) else {
             sortir(["image": chemin, "ok": false])
             return
         }
         if !aRelire.isEmpty { lire(forcee: false) }  // le texte de CETTE image : un numéro tout juste affiché est masqué
+        var devant = ("", "")
+        DispatchQueue.main.sync { devant = Regard.premierPlan() }
+        if Regard.interdite(devant) || Regard.interdite((app, titre)) {
+            sortir(["image": chemin, "ok": false, "interdite": true])
+            return
+        }
+        if texte != envois {  // les zones de Steve viennent d'un texte plus ancien que cette image
+            sortir(["image": chemin, "ok": false, "perime": true])
+            return
+        }
         let petite = Regard.vignette(brute)
         if deja, petite.count == vignette.count, !petite.isEmpty {
             let ecart = zip(petite, vignette).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
@@ -377,7 +399,8 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
         let empreinte = ([app, titre] + tries.map(\.s)).joined(separator: "\u{1}")
         if !forcee && empreinte == dernierEnvoi { return }
         dernierEnvoi = empreinte
-        sortir(["t": Date().timeIntervalSince1970, "app": app, "titre": titre,
+        envois += 1
+        sortir(["t": Date().timeIntervalSince1970, "n": envois, "app": app, "titre": titre,
                 "textes": tries.map { m -> [String: Any] in
                     ["s": m.s,
                      "x": Double((origine.x + m.r.minX).rounded()),
