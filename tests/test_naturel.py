@@ -10,6 +10,7 @@ import os
 import re
 import threading
 import time
+import sys
 import types
 
 threading.Timer(80, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
@@ -316,20 +317,36 @@ async def tester_presque_plein():
         c._menage_en_cours.cancel()
         return mesure, c
 
-    mesure, c = await apres(160_000)
-    verifier("presque pleine : il mesure ce que relit chaque appel", mesure, 160_510)
+    mesure, c = await apres(config.CONTEXTE_MAX + 10_000)
+    verifier("presque pleine : il mesure ce que relit chaque appel", mesure, config.CONTEXTE_MAX + 10_510)
     verifier("presque pleine : conversation neuve pendant le silence (/clear)", c._client.envoye[-1], "/clear")
     verifier("presque pleine : le fil attend ta prochaine demande", (c._neuf_fait, c._contexte), (True, 0))
     _, c = await apres(60_000)
     verifier("loin du plafond : pas de remise à zéro", "/clear" in c._client.envoye, False)
     vrai_max, config.CONTEXTE_MAX = config.CONTEXTE_MAX, 0
     try:
-        _, c = await apres(190_000)
+        _, c = await apres(900_000)
         verifier("CONTEXTE_MAX=0 : jamais de remise à zéro", "/clear" in c._client.envoye, False)
     finally:
         config.CONTEXTE_MAX = vrai_max
 
 asyncio.run(tester_presque_plein())
+
+
+def _config_avec(**variables):
+    """Ce que config fait de l'environnement, dans un Python neuf : (le frein 1M encore là ?, CONTEXTE_MAX)."""
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if not k.startswith("JERVIS_")}
+    env.update(JERVIS_REGLAGES="non", CLAUDE_CODE_DISABLE_1M_CONTEXT="1", **variables)
+    code = "import os; from jervis import config; print(os.environ.get('CLAUDE_CODE_DISABLE_1M_CONTEXT'), config.CONTEXTE_MAX)"
+    sortie = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
+                            cwd=Path(__file__).resolve().parent.parent)
+    return sortie.stdout.split()
+
+
+verifier("1M : le frein hérité de Claude Code est enlevé, plafond 300 k", _config_avec(), ["None", "300000"])
+verifier("JERVIS_CONTEXTE_1M=non : 200 k, plafond 150 k", _config_avec(JERVIS_CONTEXTE_1M="non"), ["1", "150000"])
+verifier("JERVIS_CONTEXTE_MAX garde la main", _config_avec(JERVIS_CONTEXTE_MAX="500000"), ["None", "500000"])
 for usage, attendu in [(None, 0), ({}, 0), ({"input_tokens": 3, "cache_read_input_tokens": 7}, 10),
                        ({"input_tokens": None, "cache_creation_input_tokens": 5}, 5)]:
     verifier(f"jetons relus : {usage}", brain.contexte_de(usage), attendu)

@@ -144,10 +144,18 @@ OUBLI_MIN = float(_env("OUBLI_MIN", "15"))
 # dernières RAPPEL_HEURES heures, en entier (comptes rendus d'agents et brouillons compris), RAPPEL_CARACTERES au plus.
 RAPPEL_HEURES = float(_env("RAPPEL_HEURES", "4"))
 RAPPEL_CARACTERES = int(_env("RAPPEL_CARACTERES", "20000"))
-# Sa mémoire de travail (ce que Claude relit à chaque appel, en jetons) : dès qu'un appel en relit plus que ça, il
-# repart sur une conversation neuve entre deux demandes, avec le fil, avant que Claude Code ne se mette à résumer
-# en boucle (« Autocompact is thrashing » : 20 s de plus par phrase). Haiku et Sonnet en tiennent 200 k. 0 : jamais.
-CONTEXTE_MAX = int(_env("CONTEXTE_MAX", "150000"))
+# La grande mémoire de travail : Haiku 5.5 (et Sonnet, Opus récents) tiennent 1 million de jetons, mais Claude Code
+# s'arrête à 200 000 si CLAUDE_CODE_DISABLE_1M_CONTEXT=1 traîne dans l'environnement — ce qui arrive dès que Steve
+# est relancé depuis une session Claude Code, qui le transmet à tout ce qu'elle lance. JERVIS_CONTEXTE_1M=non : 200 k.
+CONTEXTE_1M = _env("CONTEXTE_1M", "oui").lower() not in {"non", "off", "0"}
+if CONTEXTE_1M:
+    os.environ.pop("CLAUDE_CODE_DISABLE_1M_CONTEXT", None)   # pour Steve, ses agents de fond, sa mémoire…
+else:
+    os.environ["CLAUDE_CODE_DISABLE_1M_CONTEXT"] = "1"
+# Ce qu'un appel relit au plus (en jetons) : au-delà, il repart sur une conversation neuve entre deux demandes, avec
+# le fil, avant que Claude Code ne se mette à résumer en boucle (« Autocompact is thrashing » : 20 s de plus par
+# phrase). Plus haut = il se souvient de plus, mais chaque phrase relit plus (plus lent, plus d'abonnement). 0 : jamais.
+CONTEXTE_MAX = int(_env("CONTEXTE_MAX", "300000" if CONTEXTE_1M else "150000"))
 # « 💰 2,1 cents · aujourd'hui 0,84 $ » après chaque réponse (équivalent prix API). JERVIS_COUT=non pour le masquer.
 AFFICHER_COUT = _env("COUT", "oui").lower() not in {"non", "off", "0"}
 

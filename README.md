@@ -1795,11 +1795,18 @@ appel, alors que `cliquer_texte` fait le clic ordinaire) et, quand il pilote ton
 charge d'un coup (ToolSearch), puis ils restent là. C'est l'idée de Skydive : peu d'outils sous la main, une
 mémoire de travail légère, donc des réponses rapides.
 
-Et il surveille ce que relit chaque appel. Dès qu'un appel dépasse `JERVIS_CONTEXTE_MAX` jetons (150 000 par
-défaut, Haiku et Sonnet en tiennent 200 000), il repart sur une conversation neuve deux secondes après sa réponse,
-pendant que tu ne dis rien, avec ta mémoire et le fil de vos derniers échanges. Avant, il attendait que Claude Code
-déborde et se mette à résumer en boucle au milieu de ta phrase suivante (« Autocompact is thrashing », 20 à 50 s
-de plus par réponse).
+Et il surveille ce que relit chaque appel. Dès qu'un appel dépasse `JERVIS_CONTEXTE_MAX` jetons (300 000 par
+défaut), il repart sur une conversation neuve deux secondes après sa réponse, pendant que tu ne dis rien, avec ta
+mémoire et le fil de vos derniers échanges. Avant, il attendait que Claude Code déborde et se mette à résumer en
+boucle au milieu de ta phrase suivante (« Autocompact is thrashing », 20 à 50 s de plus par réponse).
+
+**La grande mémoire de travail.** Haiku 5.5 tient 1 million de jetons, mais Steve plafonnait à 200 000 : quand on
+le relance depuis une session Claude Code, il hérite de `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` (un réglage de ton
+`~/.claude/settings.json`, que Claude Code transmet à tout ce qu'il lance). Steve l'enlève maintenant pour lui, ses
+agents de fond et sa mémoire, sans toucher à ton réglage. `JERVIS_CONTEXTE_1M=non` remet le plafond de 200 000
+(et `JERVIS_CONTEXTE_MAX` repasse à 150 000). Plus de mémoire = chaque phrase relit plus : un peu plus lent, et
+ça entame ton abonnement plus vite. Rien n'est facturé en plus tant que l'« usage supplémentaire » n'est pas activé
+sur ton compte Claude.
 
 **Ajouter les tiens.** Crée `~/Jervis/mcp.json` au format de Claude Code, puis relance Steve :
 
@@ -2477,7 +2484,8 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_EVEIL_HEURES` | 0 | « Rester éveillé » se coupe tout seul au bout de N heures (0 = seulement quand tu l'éteins) |
 | `JERVIS_CONFIRMATIONS` | autonome | `autonome` = il fait tout seul, il ne demande que pour l'argent ; `confiance` = il confirme ce qui détruit, les secrets, le Terminal et ce qui ne vient pas de toi ; `essentielles` = en plus, chaque message envoyé ; `toutes` = avant chaque création ou modification |
 | `JERVIS_OUBLI_MIN` | 15 | après cette pause, conversation neuve (il garde sa mémoire et vos 3 derniers échanges) : moins cher et plus rapide. Elle est préparée en fond pendant la pause : ta phrase suivante n'attend plus les 2 s du /clear |
-| `JERVIS_CONTEXTE_MAX` | 150000 | au-delà de ce que relit un appel (en jetons), conversation neuve entre deux demandes, avec le fil, avant que sa mémoire de travail ne déborde. 0 = jamais |
+| `JERVIS_CONTEXTE_1M` | oui | `non` = mémoire de travail plafonnée à 200 000 jetons au lieu d'un million (Haiku 5.5) |
+| `JERVIS_CONTEXTE_MAX` | 300000 (150000 si `CONTEXTE_1M=non`) | au-delà de ce que relit un appel (en jetons), conversation neuve entre deux demandes, avec le fil, avant que sa mémoire de travail ne déborde. 0 = jamais |
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |
 | `JERVIS_TACHES_MAX` | 8 | nombre d'agents de fond en même temps |
 | `JERVIS_SOUS_AGENTS` | oui | chaque agent de fond peut confier ses morceaux indépendants à des sous-agents ; `non` = chacun travaille seul |
