@@ -32,6 +32,7 @@ Test : PYTHONPATH=. .venv/bin/python tests/test_vision.py
 from __future__ import annotations
 
 import ctypes
+import difflib
 import json
 import os
 import re
@@ -42,6 +43,7 @@ import time
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 from . import config
 
@@ -357,32 +359,69 @@ def _simple(texte: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", t)).strip()
 
 
+PROCHE_MIN = 0.8        # mots « à peu près » : « pécaré » trouve « Picaré » (la dictée se trompe d'une lettre)
+PARAGRAPHE_CAR = 60     # au-delà, un mot qui n'en est qu'un bout est noyé dans un paragraphe : pas un bouton
+
+
+def _proche(a: str, b: str) -> float:
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
+def _a_peu_pres(c: str, s: str) -> float:
+    """À quel point la cible ressemble au meilleur passage de `s` (autant de mots qu'elle, à un près), de 0 à 1.
+    Une lettre de travers, pas un mot de plus : « déconnexion » ne ressemble pas à « Connexion » (le contraire)."""
+    cm, sm = c.split(), s.split()
+    marge = max(1, len(c) // 8)
+    meilleur = 0.0
+    for n in {max(1, len(cm) - 1), len(cm), len(cm) + 1}:
+        for i in range(max(1, len(sm) - n + 1)):
+            passage = " ".join(sm[i:i + n])
+            if abs(len(passage) - len(c)) <= marge:
+                meilleur = max(meilleur, _proche(c, passage))
+    return meilleur
+
+
+def _blocs(v: Vue) -> list[tuple[str, Texte]]:
+    """Chaque texte, plus chaque texte suivi de la ligne juste en dessous (un titre de vidéo sur deux lignes) :
+    le clic va sur la première ligne."""
+    blocs = [(t.s, t) for t in v.textes]
+    for t in v.textes:
+        for u in v.textes:
+            if u is not t and abs(u.x - t.x) < max(12.0, t.h) and 0 < u.y - t.y < 1.8 * max(t.h, 8.0):
+                blocs.append((f"{t.s} {u.s}", t))
+    return blocs
+
+
 def trouver(cible: str, v: Vue | None) -> Texte | None:
     """Le texte de l'écran qui correspond le mieux à `cible` (« connexion » trouve « Connexion »). D'abord le
-    texte identique, puis celui qui commence par la cible, puis celui qui la contient en mots entiers ; à égalité,
-    le plus court, puis le plus haut. None si rien ne va (Claude prend la phrase)."""
+    texte identique, puis celui qui commence par la cible, puis celui qui la contient en mots entiers, enfin celui
+    qui lui ressemble (une lettre de travers, un titre coupé sur deux lignes) ; à égalité, le plus court, puis le
+    plus haut. None si rien ne va (Claude prend la phrase)."""
     if v is None or not (c := _simple(cible)):
         return None
-    meilleurs: list[tuple[int, int, float, Texte]] = []
-    for t in v.textes:
-        s = _simple(t.s)
+    meilleurs: list[tuple[int, float, int, float, Texte]] = []
+    for brut, t in _blocs(v):
+        s = _simple(brut)
         if not s:
             continue
+        ecart = 0.0
         if s == c:
             rang = 0
         elif s.startswith(c + " "):
             rang = 1
         elif f" {c} " in f" {s} ":
             rang = 2
+        elif len(c) >= 4 and (proche := _a_peu_pres(c, s)) >= PROCHE_MIN:
+            rang, ecart = 3, 1.0 - proche
         else:
             continue
-        meilleurs.append((rang, len(s), t.y, t))
+        if rang >= 2 and len(s) > max(PARAGRAPHE_CAR, 3 * len(c)):  # un mot noyé dans un paragraphe : pas un bouton
+            continue
+        meilleurs.append((rang, ecart, len(s), t.y, t))
     if not meilleurs:
         return None
-    meilleurs.sort(key=lambda m: m[:3])
-    rang, _, _, t = meilleurs[0]
-    if rang == 2 and len(_simple(t.s)) > max(40, 3 * len(c)):  # un mot noyé dans un paragraphe : pas un bouton
-        return None
+    meilleurs.sort(key=lambda m: m[:4])
+    rang, t = meilleurs[0][0], meilleurs[0][-1]
     if rang == 0 or len(c) >= 3:
         return t
     return None
@@ -453,19 +492,35 @@ def cliquer(x: float, y: float) -> bool:
     return True
 
 
-def cliquer_sur(cible: str, depuis: float | None = None, patience: float = 1.5) -> Texte | None:
+class Refuse(Exception):
+    """Le texte trouvé à l'écran engage quelque chose (« Envoyer », « Payer »…) : pas de clic direct."""
+
+    def __init__(self, texte: str):
+        super().__init__(texte)
+        self.texte = texte
+
+
+def cliquer_sur(cible: str, depuis: float | None = None, patience: float = 1.5,
+                interdit: Callable[[str], bool] | None = None) -> Texte | None:
     """Trouve `cible` à l'écran et clique dessus. `depuis` (time.time()) : attendre une image prise après ce
     moment (après l'ouverture d'une page, par exemple), au plus `patience` secondes, jusqu'à ce que le mot
-    apparaisse. Rend le texte cliqué, ou None."""
+    apparaisse. `interdit` : jugé sur le texte vraiment trouvé (« continuer » peut tomber sur « Continuer et
+    payer ») ; s'il dit oui, rien n'est cliqué et Refuse est levée. Rend le texte cliqué, ou None."""
     if not reveiller():
         return None
+
+    def toucher(t: Texte) -> Texte | None:
+        if interdit is not None and interdit(t.s):
+            raise Refuse(t.s)
+        return t if cliquer(*t.centre) else None
+
     fin = time.monotonic() + patience
     vu = depuis or 0.0  # seules les images plus récentes que ça comptent encore
     while True:
         v = vue()
         if v is not None and v.quand >= vu:
             if (t := trouver(cible, v)) is not None:
-                return t if cliquer(*t.centre) else None
+                return toucher(t)
             vu = v.quand + 0.001
         reste = fin - time.monotonic()
         if reste <= 0 or attendre(vu, reste) is None:
@@ -473,11 +528,11 @@ def cliquer_sur(cible: str, depuis: float | None = None, patience: float = 1.5) 
     # Plus rien n'a bougé : il ne vient une image qu'à chaque changement, l'écran est donc encore la dernière.
     v = vue()
     if v is not None and (t := trouver(cible, v)) is not None:
-        return t if cliquer(*t.centre) else None
+        return toucher(t)
     # Toujours pas : tout l'écran relu d'un coup (une bande a pu être ignorée comme une vidéo), une dernière fois.
     avant = time.time()
     if _ecrire("lis") and (v := attendre(avant, 1.5)) is not None and (t := trouver(cible, v)) is not None:
-        return t if cliquer(*t.centre) else None
+        return toucher(t)
     return None
 
 

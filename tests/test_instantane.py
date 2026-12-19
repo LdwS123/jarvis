@@ -198,16 +198,45 @@ verifier("payer : Claude", genre("appuie sur le bouton payer maintenant"), None)
 verifier("supprimer : Claude", genre("clique sur supprimer le compte"), None)
 verifier("s'abonner : Claude", genre("appuie sur le bouton s'abonner"), None)
 verifier("confirmer : Claude", genre("clique sur confirmer"), None)
+verifier("« clique là » : là où est la souris", [genre(t) for t in ("clique là", "clique ici", "appuie dessus")],
+         ["clic_ici"] * 3)
+verifier("« ouvre la vidéo de Picaré » : un clic sur le titre", (genre("ouvre la vidéo de Picaré"),
+                                                              reconnaitre("ouvre la vidéo de Picaré").valeur),
+         ("clic", "picare"))
+verifier("« clique sur la vidéo de … » : sans « la vidéo de »", reconnaitre("clique sur la vidéo de Picaré").valeur,
+         "picare")
+verifier("« appuie » tout seul (phrase coupée) : pas de clic au hasard", genre("est-ce que tu peux appuyer"), None)
+verifier("« ouvre Safari » reste une app", genre("ouvre Safari"), "ouvrir")
 verifier("une touche n'est pas un mot", genre("appuie sur entrée"), None)
 verifier("« la touche » : pas un mot", genre("appuie sur la touche espace"), None)
 verifier("trop long : Claude", genre("clique sur le lien qui parle de la recette de ma grand-mère hier"), None)
 verifier("« clique » seul : rien", genre("clique"), None)
 clics = []
-vision.cliquer_sur = lambda cible, depuis=None, patience=1.5: (clics.append((cible, depuis is not None, patience))
-                                                              or (vision.Texte(cible, 0, 0, 10, 10) if cible != "absent" else None))
+ecran_faux = {"continuer": "Continuer et payer"}
+
+
+def faux_clic(cible, depuis=None, patience=1.5, interdit=None):
+    clics.append((cible, depuis is not None, patience))
+    if cible == "absent":
+        return None
+    vu = ecran_faux.get(cible, cible)
+    if interdit is not None and interdit(vu):
+        raise vision.Refuse(vu)
+    return vision.Texte(vu, 0, 0, 10, 10)
+
+
+vision.cliquer_sur = faux_clic
 verifier("le clic réussi ne dit rien", instantane.executer(reconnaitre("clique sur connexion")), "")
 verifier("…patience courte seul", clics[-1], ("connexion", False, instantane.PATIENCE_CLIC_S))
 verifier("mot introuvable : Claude reprend", instantane.executer(reconnaitre("clique sur absent")), None)
+verifier("le bouton trouvé engage (« Continuer et payer ») : Claude reprend",
+         instantane.executer(reconnaitre("clique sur continuer")), None)
+verifier("engage : le texte du bouton compte", instantane.engage("Continuer et payer"), True)
+vrai_cliquer, vision.cliquer = vision.cliquer, lambda x, y: clics.append(("ici", x, y)) or True
+verifier("« clique là » : un clic sous la souris, sans rien chercher",
+         (instantane.executer(reconnaitre("clique là")), clics[-1]), ("", ("ici", 100.0, 100.0)))
+vision.cliquer = vrai_cliquer
+verifier("…pas un bouton anodin", instantane.engage("Connexion"), False)
 a = reconnaitre("va sur youtube puis clique sur connexion")
 verifier("ouvrir puis cliquer : une suite", [e.genre for e in a.valeur], ["site", "clic"])
 instantane._ouvrir_site = lambda url: journal.append(("site", url)) or True

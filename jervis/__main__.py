@@ -1108,7 +1108,9 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                 print(f"   🗣 Vitesse de sa voix : {config.VITESSE}", flush=True)
                 commande = await ecouter_suite()
                 continue
-            if action := instantane.demande(_sans_nom(commande)):  # « descends », « ouvre Safari » : sans Claude, tout de suite
+            # « descends », « ouvre Safari » : sans Claude, tout de suite. Pas au téléphone : sa voix n'y est pas
+            # vérifiée, les gestes passent alors par Claude et ses vérifications.
+            if not oreilles.au_telephone and (action := instantane.demande(_sans_nom(commande))):
                 debut = time.monotonic()
                 dit = await asyncio.to_thread(instantane.executer, action)
                 if dit is not None:  # None : le geste a échoué, Claude prend la phrase comme avant

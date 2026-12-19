@@ -44,7 +44,7 @@ MAX_MOTS = 9          # au-delà, ce n'est plus un ordre sec : c'est une phrase 
 
 @dataclass(frozen=True)
 class Action:
-    genre: str                      # defiler | raccourci | ouvrir | site | clic | volume | heure | date | suite
+    genre: str                      # defiler | raccourci | ouvrir | site | clic | clic_ici | volume | heure | date | suite
     valeur: object = None           # pixels (+ haut / − bas), (touche, modificateurs), nom d'app, ± ou niveau
     dire: str = ""                  # ce qu'il répond à voix haute (vide : le geste se voit, il ne dit rien)
     repetable: bool = False         # « encore » le refait
@@ -175,7 +175,16 @@ def _site(t: str) -> Action | None:
 # « clique sur Connexion », « appuie sur S'abonner » : le mot est cherché dans ce qu'il voit (vision.py), puis cliqué.
 # Rien d'irréversible sans Claude : envoyer, payer, supprimer… partent chez lui (il demande d'abord).
 CLIC = re.compile(r"(?:(?:clique|cliquer|clic|appuie|appuyer|tape) (?:sur|dans)|selectionne|choisis) "
-                  r"(?:(?:le|la|les|l'|un|une) ?)?(?:(?:bouton|lien|onglet|menu|mot|texte) )?(?P<cible>.+)")
+                  r"(?:(?:le|la|les|l'|un|une) ?)?(?:(?:bouton|lien|onglet|menu|mot|texte|video|videos|clip|"
+                  r"article|chaine|icone|case|champ|photo|image|fichier|dossier|titre|resultat|post)"
+                  r"(?: (?:de|du|des|d'|qui s'appelle|appele|appelee) ?(?:(?:le|la|les|l') ?)?)? ?)?(?P<cible>.+)")
+# « ouvre la vidéo de Picaré » : une vidéo, un article à l'écran, pas une app.
+CLIC_OUVRE = re.compile(r"(?:ouvre|lance|mets) (?:la |le |l'|les )?(?:video|clip|article|post|resultat) "
+                        r"(?:(?:de|du|des|d'|qui s'appelle) ?)?(?:(?:le|la|les|l') ?)?(?P<cible>.+)")
+# « clique là », « clique ici » : là où est ta souris, sans rien chercher.
+# Jamais « appuie » tout seul : une phrase coupée (« tu peux appuyer… » puis « …sur le Picaré ») ne clique pas au hasard.
+CLIC_ICI = re.compile(r"(?:clique|cliquer|clic|appuie|appuyer) (?:la|ici|la dessus|ici meme|dessus|la ou je suis|"
+                      r"sur (?:ca|la souris|le curseur))")
 TOUCHES_NOMMEES = {"entree", "espace", "echap", "echappe", "tab", "tabulation", "retour", "la touche", "le clavier"}
 IRREVERSIBLE = re.compile(r"\b(?:envoy\w*|send|pay\w*|achet\w*|buy|command\w*|order|supprim\w*|delete|effac\w*|"
                           r"virement|vir\w*|transf\w*|valid\w*|confirm\w*|publi\w*|post\w*|sign\w*|souscri\w*|"
@@ -184,7 +193,9 @@ CIBLE_MOTS_MAX = 6
 
 
 def _clic(t: str) -> Action | None:
-    m = CLIC.fullmatch(t)
+    if CLIC_ICI.fullmatch(t):
+        return Action("clic_ici", None, "", repetable=True)
+    m = CLIC.fullmatch(t) or CLIC_OUVRE.fullmatch(t)
     if not m:
         return None
     cible = m.group("cible").strip()
@@ -395,9 +406,23 @@ PATIENCE_CLIC_S = 1.5        # le temps de voir le mot apparaître à l'écran (
 PATIENCE_CLIC_SUITE_S = 3.0  # après « va sur YouTube puis… » : la page doit d'abord se charger
 
 
+def _cliquer_ici() -> bool:
+    """Un clic là où est la souris (« clique là ») : rien à chercher, rien à lire."""
+    from . import vision
+    return (ou := vision.souris()) is not None and vision.cliquer(*ou)
+
+
+def engage(texte: str) -> bool:
+    """Le texte d'un bouton engage-t-il quelque chose (envoi, paiement, suppression…) ?"""
+    return bool(IRREVERSIBLE.search(normaliser(texte)))
+
+
 def _cliquer(cible: str, depuis: float | None, patience: float) -> bool:
     from . import vision
-    return vision.cliquer_sur(cible, depuis=depuis, patience=patience) is not None
+    try:
+        return vision.cliquer_sur(cible, depuis=depuis, patience=patience, interdit=engage) is not None
+    except vision.Refuse:  # « continuer » tombé sur « Continuer et payer » : Claude reprend, avec ses vérifications
+        return False
 
 
 def executer(action: Action, depuis: float | None = None) -> str | None:
@@ -419,6 +444,8 @@ def executer(action: Action, depuis: float | None = None) -> str | None:
             fait = _ouvrir_site(str(action.valeur))
         elif action.genre == "clic":
             fait = _cliquer(str(action.valeur), depuis, PATIENCE_CLIC_SUITE_S if depuis else PATIENCE_CLIC_S)
+        elif action.genre == "clic_ici":
+            fait = _cliquer_ici()
         elif action.genre == "volume":
             dit = _volume_regler(action.valeur)
             if dit is None:

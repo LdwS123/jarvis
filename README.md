@@ -506,7 +506,12 @@ Ce qu'il faut savoir :
     enchaînement : « va sur YouTube puis clique sur Connexion » (il attend que la page affiche le mot, 3 s au plus).
     Jamais sur ce qui engage (envoyer, payer, acheter, supprimer, confirmer, valider, s'abonner, publier,
     installer…) : ces phrases-là vont chez Claude, qui demande comme d'habitude. Si le mot n'est pas visible,
-    Claude prend la phrase (après avoir relu tout l'écran une fois).
+    Claude prend la phrase (après avoir relu tout l'écran une fois). Il retrouve aussi un nom **à peu près** :
+    la dictée qui entend « Pécaré » trouve « La Picaré » à l'écran, et un titre de vidéo coupé sur deux lignes
+    compte comme un seul. « **Ouvre la vidéo de** Picaré », « clique sur **le titre de** … » visent le titre
+    affiché. Il vérifie aussi le bouton vraiment trouvé : « continuer » qui tomberait sur « Continuer et payer »
+    n'est pas cliqué (Claude reprend, avec ses vérifications).
+  - **« Clique là »**, « clique ici » : un clic là où est ta souris, tout de suite.
   - **Ta main a la priorité** : si tu bouges la souris pendant un enchaînement, il s'arrête (« Je te laisse la
     main. »).
   - **Claude voit ce que tu vois** : le texte de l'écran (1 500 caractères au plus, `JERVIS_VISION_CLAUDE`), l'app
@@ -519,7 +524,10 @@ Ce qu'il faut savoir :
     marche. Une fenêtre vue moins de 2 s (un passage par Cmd-Tab) n'y entre pas. Avant de partir, les
     secrets de son coffre sont masqués et les longs numéros (carte, IBAN, téléphone : 8 chiffres ou plus) remplacés
     par « ••• ». Rien n'est joint quand la demande vient de loin (iMessage, WhatsApp, téléphone). Claude a aussi un
-    outil `cliquer_texte` pour cliquer sur un mot en un seul appel.
+    outil `cliquer_texte` pour cliquer sur un mot en un seul appel : on lui demande de cliquer sur ce qui est déjà
+    à l'écran, jamais de relancer une recherche à la place. Ce clic rapide ne sert que pour les gestes anodins :
+    devant Messages, WhatsApp, un terminal, ton iPhone, pendant un appel ou depuis ton iPhone, il passe par le clic
+    habituel (`mcp__mac__click`) et ses vérifications. Le journal dit « 🖱 Cliqué sur … » ou « 🖱 Pas trouvé ».
   Ce que ce n'est pas : un modèle qui regarde une vidéo et entend en même temps (celui de Skydive, chez OpenAI, ne se
   copie pas). C'est de la lecture de texte : il ne « comprend » pas une image, un graphique ou une icône sans mot
   (pour ça, Claude prend toujours une capture). `JERVIS_VISION=non` éteint tout. Test :

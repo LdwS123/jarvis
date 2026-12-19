@@ -1172,24 +1172,30 @@ async def verifier_autorisations(_args: dict[str, Any]) -> dict[str, Any]:
     return _texte("\n".join(lignes))
 
 
-@tool("cliquer_texte", "Clique sur un mot ou un bouton visible à l'écran, trouvé par son texte (« Connexion », "
-      "« Paramètres », « S'abonner »). Un seul appel, sans capture : le plus rapide pour cliquer sur ce qui est "
-      "écrit. Rien d'irréversible (envoyer, payer, supprimer…) : pour ça, mcp__mac__click comme d'habitude.",
+@tool("cliquer_texte", "Clique sur un mot, un bouton, un titre de vidéo visible à l'écran, trouvé par son texte "
+      "(« Connexion », « Paramètres », « La Picaré »). Tolère une lettre de travers et un titre sur deux lignes. Un "
+      "seul appel, sans capture : le plus rapide pour cliquer sur ce qui est écrit. Rien d'irréversible (envoyer, payer, supprimer…) : pour ça, mcp__mac__click comme d'habitude.",
       {"texte": str})
 async def cliquer_texte(args: dict[str, Any]) -> dict[str, Any]:
     from . import instantane, vision
     cible = str(args.get("texte", "")).strip()
     if not cible:
         return _erreur("Donne le texte du bouton ou du lien.")
-    if instantane.IRREVERSIBLE.search(instantane.normaliser(cible)):
-        return _erreur(f"« {cible} » engage quelque chose (envoi, paiement, suppression…) : passe par mcp__mac__click, "
-                       "avec ses vérifications habituelles.")
+    engage = ("engage quelque chose (envoi, paiement, suppression…) : passe par mcp__mac__click, avec ses "
+              "vérifications habituelles.")
+    if instantane.engage(cible):
+        return _erreur(f"« {cible} » {engage}")
     if await attente.ecran_verrouille():
         return _erreur("Le Mac est verrouillé : rien n'est visible à l'écran.")
-    touche = await asyncio.to_thread(vision.cliquer_sur, cible, None, 2.0)
+    try:
+        touche = await asyncio.to_thread(vision.cliquer_sur, cible, None, 2.0, instantane.engage)
+    except vision.Refuse as r:  # la cible était anodine, le bouton trouvé ne l'est pas
+        return _erreur(f"Le bouton trouvé, « {r.texte} », {engage}")
     if touche is None:
         raison = vision.erreur() or f"« {cible} » n'est pas visible à l'écran en ce moment"
+        print(f"   🖱  Pas trouvé à l'écran : « {cible} »", flush=True)
         return _erreur(f"{raison}. Regarde avec mcp__mac__see ou regarder_ecran.")
+    print(f"   🖱  Cliqué sur « {touche.s} »", flush=True)
     return _texte(f"Cliqué sur « {touche.s} ».")
 
 

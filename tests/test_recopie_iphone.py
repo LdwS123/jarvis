@@ -198,6 +198,40 @@ verifier("JERVIS_IPHONE_ECRAN=non : rien sur l'iPhone dans ses consignes",
          "Recopie de l'iPhone" in brain._consignes(False), False)
 config.IPHONE_ECRAN = "oui"
 
+# --- Le clic rapide (cliquer_texte) : seulement pour les gestes anodins ----------------------------------------------
+async def clic_rapide() -> dict:
+    async def confirmer(_q: str) -> bool:
+        return True
+    g = permissions.Gardien(confirmer)
+    nom = lambda r: type(r).__name__  # noqa: E731
+    clic = ("mcp__jervis__cliquer_texte", {"texte": "Connexion"}, None)
+    o: dict = {}
+    for app in ("Safari", "Messages", "WhatsApp", "Terminal", IPHONE, ""):
+        permissions._app_devant = lambda a=app: a
+        g.nouvelle_demande()
+        o[app or "inconnue"] = nom(await g(*clic))
+    permissions._app_devant = lambda: "Safari"
+    g.nouvelle_demande(en_appel=True)
+    o["appel"] = (await g(*clic)).message
+    g.nouvelle_demande()
+    g.a_distance = True
+    o["à distance"] = nom(await g(*clic))
+    g.a_distance = False
+    g.nouvelle_demande()
+    await g("WebFetch", {"url": "https://exemple.fr"}, None)
+    o["après une page"] = nom(await g(*clic))
+    return o
+
+
+r = asyncio.run(clic_rapide())
+permissions._app_devant = vrai_devant
+verifier("clic rapide : seul dans Safari ; Messages, WhatsApp, un terminal, l'iPhone, une app inconnue → mac__click",
+         [r[a] for a in ("Safari", "Messages", "WhatsApp", "Terminal", IPHONE, "inconnue")],
+         ["PermissionResultAllow"] + ["PermissionResultDeny"] * 5)
+verifier("clic rapide pendant un appel : renvoyé vers mcp__mac__click", "mcp__mac__click" in r["appel"], True)
+verifier("clic rapide à distance, ou après une page lue : refusé", (r["à distance"], r["après une page"]),
+         ("PermissionResultDeny", "PermissionResultDeny"))
+
 # --- Le réglage ---------------------------------------------------------------------------------------------------
 vu = {}
 for valeur in ("off", "LIBRE", "bidon", "non", "oui"):

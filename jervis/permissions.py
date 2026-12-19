@@ -2545,6 +2545,21 @@ class Gardien:
         genre = {"iban": "un IBAN", "nir": "un numéro de sécu"}.get(f.get("genre"), "une donnée")
         return f"J'ai trouvé {genre} ({f.get('indice', '')}) dans {f.get('source')} : c'est bien le tien ?"
 
+    def _motif_clic_texte(self) -> str | None:
+        """cliquer_texte est le clic rapide des gestes anodins. Dès que le geste compte (devant Messages, WhatsApp,
+        un terminal, ton iPhone…), à distance, pendant un appel ou après un texte venu d'ailleurs, il passe par
+        mcp__mac__click et toutes ses vérifications. None : rien n'empêche le clic rapide."""
+        if self.a_distance or self.en_appel:
+            pourquoi = "il n'est pas devant son Mac" if self.a_distance else "pendant un appel"
+        elif config.MEFIANCE and (self.contenu_externe or self.mefiance or self.dehors_dans_le_fil):
+            pourquoi = "après un texte venu d'ailleurs"
+        elif not (app := _app_devant()) or APPS_ESSENTIELLES.search(app) or est_iphone(app):
+            pourquoi = f"devant {app}" if app else "sans savoir quelle app est devant"
+        else:
+            return None
+        return (f"Pas de clic rapide {pourquoi} : regarde avec mcp__mac__see et clique avec mcp__mac__click, qui "
+                "fait ses vérifications.")
+
     def _demander_secret(self):
         """demander_secret : une fenêtre sur son Mac où il tape un mot de passe pour son coffre. C'est lui qui la
         remplit (ou non), le site en toutes lettres sous les yeux : pas de question en plus. Mais seulement s'il est
@@ -2697,6 +2712,8 @@ class Gardien:
             return await self._copier_secret(entree)
         if outil == "mcp__jervis__remplir_document":
             return await self._remplir_document(entree)
+        if outil == "mcp__jervis__cliquer_texte" and (motif := self._motif_clic_texte()):
+            return PermissionResultDeny(message=motif)
         if outil == "mcp__jervis__demander_secret" and (refus := self._demander_secret()):
             return refus
         if outil in ("mcp__jervis__ranger_secret", "mcp__jervis__oublier_secret", "mcp__jervis__demander_secret"):

@@ -75,6 +75,14 @@ verifier("pas au milieu d'un long paragraphe", vision.trouver("semaine", ecran),
 verifier("deux lettres : exact seulement", vision.trouver("se", ecran), None)
 verifier("absent", vision.trouver("déconnexion", ecran), None)
 verifier("pas de vue", vision.trouver("connexion", None), None)
+youtube = vue_de(("YouTube", 10, 10), ("KANALES - LA PICARÉ", 300, 200), ("(Clip Officiel)", 300, 218),
+                 ("Booba - 92i Veyron", 300, 400))
+verifier("la dictée se trompe d'une lettre : « pécaré » trouve « Picaré »", vision.trouver("pécaré", youtube).s,
+         "KANALES - LA PICARÉ")
+verifier("un titre sur deux lignes : le clic va sur la première", vision.trouver("la picaré clip officiel", youtube).s,
+         "KANALES - LA PICARÉ")
+verifier("une faute dans un mot du titre", vision.trouver("vyron", youtube).s, "Booba - 92i Veyron")
+verifier("trop différent : rien", vision.trouver("carré", youtube), None)
 
 # ── l'ordre de lecture ──
 lignes = vision.en_lignes(vue_de(("droite", 300, 52), ("gauche", 10, 50), ("dessous", 10, 120), ("titre", 10, 5)))
@@ -187,6 +195,14 @@ verifier("…grâce à « lis »", faux.stdin.lu[-1], "lis")
 faux.stdin.quand_lis = None
 vision.cliquer = lambda x, y: False
 verifier("clic refusé par macOS : None", vision.cliquer_sur("valider", patience=0.1), None)
+vision.cliquer, cliques = (lambda x, y: cliques.append((x, y)) or True), []
+vision._etat["vue"] = vue_de(("Continuer et payer", 0, 0))
+try:
+    vision.cliquer_sur("continuer", patience=0.1, interdit=lambda s: "payer" in s.lower())
+    refus = None
+except vision.Refuse as r:
+    refus = r.texte
+verifier("le bouton trouvé engage : Refuse, sans clic", (refus, cliques), ("Continuer et payer", []))
 
 # ── les allures : grand ouvert quand tu parles, au calme après ──
 vision.reveiller = vrai_reveiller
