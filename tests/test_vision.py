@@ -278,5 +278,13 @@ if shutil.which("swiftc"):
 else:
     print("   (swiftc absent : compilation non vérifiée)")
 
+# ── il voit aussi les images, par une capture : il ne doit jamais dire qu'il ne lit que le texte ──
+from jervis import brain  # noqa: E402
+
+consignes = brain._consignes(False)
+verifier("les consignes : il voit les images avec regarder_ecran, jamais « que le texte »",
+         ("Tu vois aussi les images : regarder_ecran" in consignes, "Ne dis jamais que tu ne vois que le texte" in consignes),
+         (True, True))
+
 print(f"\n{'✅' if not echecs else '❌'} vision : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)
