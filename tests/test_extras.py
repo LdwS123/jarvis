@@ -176,6 +176,10 @@ verifier("les siens : toujours chargés", (tout["jervis"]["alwaysLoad"], tout["m
 verifier("le serveur maison garde son instance", tout["jervis"]["instance"] is siens["jervis"]["instance"], True)
 verifier("les siens ne sont pas modifiés en place", "alwaysLoad" in siens["mac"], False)
 verifier("les extras : à la demande", (tout["deepwiki"]["alwaysLoad"], tout["notes"]["alwaysLoad"]), (False, False))
+tout = brain.avec_extras({**siens, brain.NOM_EDITS: {"type": "http", "url": "http://127.0.0.1:19501/mcp"}})
+verifier("Edits (370 outils) : à la demande, pas à chaque phrase", tout[brain.NOM_EDITS]["alwaysLoad"], False)
+verifier("Edits n'éteint pas les siens", tout["jervis"]["alwaysLoad"], True)
+verifier("ses consignes disent comment charger Edits", "« metapilot-native »" in brain._consignes(False), True)
 verifier("RECHERCHE_OUTILS vide : le réglage de Claude Code", brain.env_outils(), {})
 verifier("ToolSearch dans ses outils : les connecteurs n'arrivent que par leur nom", "ToolSearch" in brain.OUTILS_INTEGRES,
          True)

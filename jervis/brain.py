@@ -269,6 +269,9 @@ notion-update-page pour écrire. Passe par lui plutôt que par Zapier quand il e
 Zapier relie des milliers d'apps (Notion, Slack, Trello, Sheets…) : inspect_zapier_actions pour voir les
 actions activées, puis execute_zapier_read_action pour lire ou execute_zapier_write_action pour agir.
 Si l'action n'existe pas, dis-lui qu'il peut l'ajouter sur zapier.com, au lieu de l'activer toi-même.
+Edits (l'app de montage vidéo d'Instagram, si elle est ouverte) : ses outils (mcp__metapilot-native__…, des
+centaines) ne sont pas chargés d'avance. Quand il parle de montage, de clips ou de son projet Edits, ToolSearch
+« metapilot-native » (ou le nom d'un geste : addText, split, export…) pour les charger, puis sers-t'en.
 Cursor (et les autres ateliers de code) : quand il veut faire coder quelque chose ou « mettre un prompt dans
 Cursor », ne recopie jamais sa phrase brute. Rédige toi-même un vrai prompt, comme un développeur expérimenté
 le ferait : le contexte, l'objectif précis, les fichiers ou parties concernés si tu les connais (Read, Glob, Grep
@@ -691,10 +694,16 @@ def serveur_edits() -> dict | None:
     return s if isinstance(s, dict) and s.get("url") else None
 
 
+# Ceux des siens qu'il ne charge qu'au besoin (ToolSearch) : Edits, c'est environ 370 outils. Toujours chargés, ils
+# remplissaient à eux seuls une bonne part de sa mémoire de travail à chaque phrase (« Autocompact is thrashing »).
+A_LA_DEMANDE = {NOM_EDITS}
+
+
 def avec_extras(serveurs: dict) -> dict:
-    """Ses serveurs à lui toujours chargés (jamais derrière ToolSearch : il s'en sert à chaque phrase), puis les
-    extras, chargés à la demande quand il y a beaucoup d'outils. Un extra ne prend jamais la place d'un des siens."""
-    siens = {nom: {**s, "alwaysLoad": True} for nom, s in serveurs.items()}
+    """Ses serveurs à lui toujours chargés (jamais derrière ToolSearch : il s'en sert à chaque phrase), sauf les gros
+    qu'il ne prend qu'au besoin (A_LA_DEMANDE), puis les extras, chargés à la demande quand il y a beaucoup
+    d'outils. Un extra ne prend jamais la place d'un des siens."""
+    siens = {nom: {**s, "alwaysLoad": nom not in A_LA_DEMANDE} for nom, s in serveurs.items()}
     return {**{n: s for n, s in extras.serveurs().items() if n not in siens}, **siens}
 
 
@@ -1161,11 +1170,16 @@ class Cerveau:
         entendues: list[str] = []  # les phrases qu'il a dites jusqu'au bout
         self._coupee = None
         limite_dite = False  # « tu as atteint ta limite » : une fois par réponse, et en français
+        plein = False  # Claude Code a écrit « Autocompact is thrashing » : conversation neuve à la fin de la réponse
 
         def dire(phrase: str, brut: bool = False) -> None:
             """Met une phrase dans la file de sa voix (et lance tout de suite la fabrication de son son)."""
-            nonlocal limite_dite, a_la_ligne
+            nonlocal limite_dite, a_la_ligne, plein
             phrase = phrase.strip()
+            if phrase and not brut and (plein or naturel.contexte_plein(phrase)):  # son avis anglais : jamais lu
+                self._journal(f"   \033[2m(mémoire de travail pleine, pas dit : « {phrase[:120]} »)\033[0m")
+                plein = True
+                return
             if par_ecrit:  # rien n'est dit : seuls les avis (limite, panne) arrivent ici, en paragraphe à part
                 if phrase and not (limite_dite and "atteint la limite" in phrase):
                     a_la_ligne = True
@@ -1267,7 +1281,17 @@ class Cerveau:
                             dire(morceau)
                 elif isinstance(message, AssistantMessage) and not message.parent_tool_use_id:
                     for bloc in message.content:
-                        if isinstance(bloc, TextBlock) and par_ecrit:
+                        if isinstance(bloc, TextBlock) and (avant := naturel.avant_contexte_plein(bloc.text)) is not None:
+                            # L'avis anglais « mémoire pleine » : seul ce qui le précède part. (Arrivé mot à mot, son
+                            # début est déjà écarté par dire, et sa fin attend dans tampon : jetée.)
+                            if not mot_a_mot and par_ecrit:
+                                ecrire(avant)
+                            elif not mot_a_mot:
+                                for phrase in _couper_en_phrases(avant + "\n")[0]:
+                                    dire(phrase)
+                            self._journal(f"   \033[2m(mémoire de travail pleine : « {bloc.text[:120]} »)\033[0m")
+                            plein, tampon, mot_a_mot, a_la_ligne = True, "", False, True
+                        elif isinstance(bloc, TextBlock) and par_ecrit:
                             if not mot_a_mot:
                                 ecrire(bloc.text)
                             mot_a_mot, a_la_ligne = False, True
@@ -1301,7 +1325,14 @@ class Cerveau:
                         if atteinte and self._brancher_cle():
                             dire("Je passe sur tes crédits API.", brut=True)
             dire(tampon)
-            if not dit and ecarte and not par_ecrit:  # sa seule phrase était creuse (« Bien sûr ! ») : il confirme
+            if plein:
+                # Sa mémoire de travail a débordé (un gros fichier, une grosse page…) : il ne réessaie pas seul (une
+                # action ne doit pas partir deux fois), il repart sur une conversation neuve, sa mémoire gardée.
+                dire("Ma mémoire de travail était pleine : je repars sur une conversation neuve, en gardant ta "
+                     "mémoire. Redis-moi ce qui manque.", brut=True)
+                self._neuf = await self._repartir_a_neuf("dans la conversation d'avant")
+                self._neuf_fait = True
+            elif not dit and ecarte and not par_ecrit:  # sa seule phrase était creuse (« Bien sûr ! ») : il confirme
                 dire("OK.", brut=True)
         except asyncio.CancelledError:
             raise

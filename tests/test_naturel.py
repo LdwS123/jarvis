@@ -244,6 +244,66 @@ asyncio.run(tester_limite())
 compteur.LIMITES = limites_avant
 
 
+# --- 5 ter. « Autocompact is thrashing » : jamais lu, conversation neuve, sa mémoire gardée --------------------------
+PLEIN_ANGLAIS = ("Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, "
+                 "3 times in a row. A file being read or a tool output is likely too large for the context window. "
+                 "Try reading in smaller chunks, or use /clear to start fresh.")
+PLEIN_FRANCAIS = ("Ma mémoire de travail était pleine : je repars sur une conversation neuve, en gardant ta mémoire. "
+                  "Redis-moi ce qui manque.")
+
+
+class FauxClaudePlein(FauxClaudeAuBout):
+    """Répond `morceaux` à la demande, puis rien au « /clear » ; garde ce qu'on lui a envoyé."""
+    def __init__(self, morceaux):
+        super().__init__(morceaux)
+        self.envoye = []
+
+    async def query(self, t):
+        self.envoye.append(t)
+
+    async def receive_response(self):
+        if self.envoye[-1] == "/clear":
+            return
+        for message in self.morceaux:
+            yield message
+
+
+async def tester_plein():
+    async def avec(messages, par_ecrit=False):
+        dit, ecrit = [], []
+
+        async def parler(p): dit.append(p)
+        async def confirmer(q): return True
+        c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None, patience=False)
+        c._client = FauxClaudePlein(messages)
+        if par_ecrit:
+            await c.demander("fais le tri", ecrit=ecrit.append)
+        else:
+            await c.demander("fais le tri")
+        return dit, "".join(ecrit), c
+
+    dit, _, c = await avec([texte(PLEIN_ANGLAIS)])
+    verifier("mémoire pleine : l'avis anglais → une phrase en français", dit, [PLEIN_FRANCAIS])
+    verifier("mémoire pleine : conversation remise à zéro (/clear)", c._client.envoye[-1], "/clear")
+    verifier("mémoire pleine : le fil est gardé pour la demande suivante", c._neuf_fait, True)
+    dit, _, _ = await avec([delta(PLEIN_ANGLAIS[:50]), delta(PLEIN_ANGLAIS[50:130]), delta(PLEIN_ANGLAIS[130:]),
+                            texte(PLEIN_ANGLAIS)])
+    verifier("mémoire pleine : arrivé mot à mot, rien d'anglais n'est dit", dit, [PLEIN_FRANCAIS])
+    dit, _, _ = await avec([texte("Je regarde tes fichiers.\n" + PLEIN_ANGLAIS)])
+    verifier("mémoire pleine : la vraie phrase d'avant est dite", dit, ["Je regarde tes fichiers.", PLEIN_FRANCAIS])
+    dit, ecrit, _ = await avec([texte("Je regarde tes fichiers.\n" + PLEIN_ANGLAIS)], par_ecrit=True)
+    verifier("mémoire pleine, par écrit : rien d'anglais", "Autocompact" in ecrit, False)
+    verifier("mémoire pleine, par écrit : la phrase d'avant et l'avis en français",
+             ("Je regarde tes fichiers." in ecrit, PLEIN_FRANCAIS in ecrit), (True, True))
+    dit, _, c = await avec([texte("Je lance Spotify.")])
+    verifier("réponse normale : pas de remise à zéro", ("/clear" in c._client.envoye, dit), (False, ["Je lance Spotify."]))
+
+asyncio.run(tester_plein())
+for vrai, attendu in [("Prompt is too long", True), ("Le prompt is too long, dit-il.", False),
+                      ("Ton fichier est trop long pour moi.", False), ("", False)]:
+    verifier(f"mémoire pleine ? « {vrai} »", brain.naturel.contexte_plein(vrai), attendu)
+
+
 class FauxClaudeLent(FauxClaude):
     """Claude qui met `avant` secondes à écrire, puis écrit sa phrase mot à mot."""
     def __init__(self, morceaux, avant):

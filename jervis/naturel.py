@@ -105,6 +105,23 @@ def avis_limite(phrase: str) -> str:
     return f"Tu as atteint la limite de ton abonnement{reprise}."
 
 
+# Ce que Claude Code écrit à la place de la réponse quand sa mémoire de travail déborde : « Autocompact is
+# thrashing: the context refilled to the limit… », « Prompt is too long ». Jamais lu tel quel.
+_CONTEXTE_PLEIN = re.compile(r"\bautocompact is thrashing\b|^\W*prompt is too long\b|\bcontext refilled to the limit\b", _I)
+
+
+def contexte_plein(texte: str) -> bool:
+    """Vrai si ce texte est l'avis (en anglais) de Claude Code « mémoire de travail pleine », pas une vraie réponse."""
+    return avant_contexte_plein(texte) is not None
+
+
+def avant_contexte_plein(texte: str) -> str | None:
+    """Ce qui précède l'avis « mémoire pleine » dans ce texte (la vraie réponse, souvent vide), ou None s'il n'y est
+    pas. « Je regarde.\nAutocompact is thrashing… » → « Je regarde. »"""
+    m = _CONTEXTE_PLEIN.search(texte.strip())
+    return texte.strip()[:m.start()].strip() if m else None
+
+
 # Mots que la reconnaissance vocale écorche, sans ambiguïté possible.
 _CORRECTIONS = [
     (re.compile(r"\b(?:load|lod|lode|clode|clod|clot|cloud|clau?de|cl[ao]w?d)[\s-]+code\b", _I), "Claude Code"),

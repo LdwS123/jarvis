@@ -1780,6 +1780,14 @@ restent toujours chargés. Pareil pour tes connecteurs claude.ai (Gmail, Drive, 
 entier, leurs centaines d'outils remplissaient son contexte avant même qu'il commence (« Autocompact is
 thrashing ») ; ils n'arrivent plus que par leur nom, lui comme ses agents de fond.
 
+Même chose pour Edits (l'app de montage d'Instagram) : ses quelque 370 outils ne sont plus chargés à chaque
+phrase. Quand tu lui parles de montage, il les charge lui-même (ToolSearch « metapilot-native »). Résultat :
+une conversation neuve repart bien plus légère, et il répond plus vite. Si sa mémoire de travail déborde
+quand même (un très gros fichier, une très grosse page), il ne te lit plus l'avis anglais de Claude Code :
+il te dit « Ma mémoire de travail était pleine : je repars sur une conversation neuve, en gardant ta mémoire »,
+efface la conversation (/clear) et te redonne le fil de vos derniers échanges à ta demande suivante. Il ne
+refait rien de lui-même : une action ne part jamais deux fois.
+
 **Ajouter les tiens.** Crée `~/Jervis/mcp.json` au format de Claude Code, puis relance Steve :
 
 ```json
