@@ -77,6 +77,17 @@ config.ENDIRECT_RESOLUTION = "low"
 verifier("…ou celle du réglage", endirect.reglage()["setup"]["generationConfig"]["mediaResolution"],
          "MEDIA_RESOLUTION_LOW")
 config.ENDIRECT_RESOLUTION = ""
+t = r["realtimeInputConfig"]
+verifier("le tour part dès que ta phrase s'arrête (à la Skydive)", t["automaticActivityDetection"],
+         {"endOfSpeechSensitivity": "END_SENSITIVITY_HIGH", "silenceDurationMs": config.ENDIRECT_PAUSE_MS,
+          "prefixPaddingMs": 100})
+verifier("…tu le coupes en parlant", t["activityHandling"], "START_OF_ACTIVITY_INTERRUPTS")
+verifier("…il voit l'écran même pendant les silences", t["turnCoverage"], "TURN_INCLUDES_ALL_INPUT")
+config.ENDIRECT_PAUSE_MS, config.ENDIRECT_TOUT_VOIR = 0, False
+t = endirect.reglage()["setup"]["realtimeInputConfig"]
+verifier("pause 0 : celle de Gemini ; sans « tout voir » : rien d'imposé",
+         (t["automaticActivityDetection"], "turnCoverage" in t), ({}, False))
+config.ENDIRECT_PAUSE_MS, config.ENDIRECT_TOUT_VOIR = 500, True
 verifier("les consignes en français, masques compris", "rectangles noirs" in endirect.consignes(), True)
 m = json.loads(endirect.audio(b"\x01\x02"))["realtimeInput"]["audio"]
 verifier("le son part en PCM 16 kHz", (base64.b64decode(m["data"]), m["mimeType"]), (b"\x01\x02", "audio/pcm;rate=16000"))
@@ -199,6 +210,7 @@ def lancer(prises, images=(b"JPEG1",)):
     """Une session sur les faux websockets `prises` (un par connexion). Rend (bilan, joue, coupes, journal, ws)."""
     joue, coupes, journal = [], [], []
     a_donner = list(images)
+    del apres_demandes[:]
     file = list(prises)
 
     async def ouvrir():
@@ -210,13 +222,17 @@ def lancer(prises, images=(b"JPEG1",)):
         threading.Event().wait(0.02)
         return np.full(1280, 7, dtype=np.int16)
 
-    def image_ecran():
+    def image_ecran(apres=None):
+        if apres is not None:                   # l'écran d'après un geste
+            apres_demandes.append(apres)
+            return b"APRES"
         return a_donner.pop(0) if a_donner else b""
 
     s = endirect.Session(ouvrir, micro, joue.append, lambda: coupes.append(1), image_ecran, journal.append)
     return asyncio.run(s.lancer()), joue, coupes, journal
 
 
+apres_demandes: list = []
 gestes_faits: list = []
 endirect.faire_geste = lambda ordre: gestes_faits.append(ordre) or {"fait": True}
 
@@ -234,10 +250,14 @@ verifier("le son de ton micro part", any("realtimeInput" in e and "audio" in e["
          True)
 verifier("…tel quel (16 bits)", next(base64.b64decode(e["realtimeInput"]["audio"]["data"])[:2] for e in ws.envoyes
                                      if "realtimeInput" in e and "audio" in e["realtimeInput"]), b"\x07\x00")
-verifier("l'image de l'écran part une fois (b\"\" : rien ne part)",
+verifier("l'image de l'écran part une fois (b\"\" : rien ne part), puis celle d'après son geste",
          [base64.b64decode(e["realtimeInput"]["video"]["data"]) for e in ws.envoyes
-          if "realtimeInput" in e and "video" in e["realtimeInput"]], [b"JPEG1"])
-verifier("…comptée", bilan.images, 1)
+          if "realtimeInput" in e and "video" in e["realtimeInput"]], [b"JPEG1", b"APRES"])
+verifier("…comptées", bilan.images, 2)
+i_apres = next(i for i, e in enumerate(ws.envoyes) if "realtimeInput" in e and "video" in e["realtimeInput"]
+               and base64.b64decode(e["realtimeInput"]["video"]["data"]) == b"APRES")
+verifier("…juste avant sa réponse (il vérifie sur l'image fraîche)", "toolResponse" in ws.envoyes[i_apres + 1], True)
+verifier("…une image prise après le geste", len(apres_demandes), 1)
 verifier("sa voix au haut-parleur, en 48 kHz", [len(x) for x in joue], [4])
 verifier("tu le coupes : sa voix s'arrête", coupes, [1])
 verifier("le geste fait par Steve", gestes_faits, ["descends un peu"])
@@ -304,6 +324,17 @@ lancer([ws])
 reponse = next(e["toolResponse"] for e in ws.envoyes if "toolResponse" in e)
 verifier("sans parole de toi : ni geste ni clic", ([r["response"]["fait"] for r in reponse["functionResponses"]],
                                                    gestes_faits), ([False, False], []))
+verifier("…ni image d'après (rien n'a bougé)", apres_demandes, [])
+
+# Sans « image d'après » (réglage à 0) : la réponse part seule, l'écran suit au prochain tour de la boucle
+config.ENDIRECT_APRES_GESTE_S = 0
+ws = FauxWS([dit("input", "descends"),
+             {"toolCall": {"functionCalls": [{"id": "g", "name": "geste", "args": {"ordre": "descends"}}]}},
+             {"serverContent": {"turnComplete": True}}, Pause(0.2), dit("input", "c'est bon")])
+lancer([ws])
+verifier("réglage à 0 : pas d'image d'après", (apres_demandes, any("toolResponse" in e for e in ws.envoyes)),
+         ([], True))
+config.ENDIRECT_APRES_GESTE_S = 0.4
 
 # goAway : il se reconnecte avec le jeton de reprise, et la conversation continue
 ws1 = FauxWS([{"sessionResumptionUpdate": {"newHandle": "h1", "resumable": True}}, Pause(0.1),

@@ -711,6 +711,17 @@ direct** — une vidéo, un site que tu découvres, un réglage que tu cherches 
 (Google), un modèle fait pour ça : il t'entend en continu, reçoit l'écran (au plus une image par seconde, et
 seulement quand il change), te répond de sa voix, et tu peux lui couper la parole comme au téléphone.
 
+**Le tour de parole à la Skydive.** L'idée d'OpenAI avec Skydive : un flux continu (son + écran) plutôt qu'une
+capture par question, et un modèle qui commence avant la fin de ta phrase. Le direct fait pareil, avec trois
+réglages :
+- il répond dès que ta phrase s'arrête (une pause d'une demi-seconde, `JERVIS_ENDIRECT_PAUSE_MS`), au lieu
+  d'attendre un long silence ;
+- il voit l'écran **même pendant les silences** (`JERVIS_ENDIRECT_TOUT_VOIR`) : sans ça, Gemini ne compte pour
+  son tour que ce qui arrive pendant que quelqu'un parle, et l'image d'après son clic peut lui échapper ;
+- **la surface de vérification** : juste après un geste ou un clic réussi, l'écran d'après part tout de suite
+  (`JERVIS_ENDIRECT_APRES_GESTE_S`, 0,4 s plus tard), avant sa réponse. Il regarde si ça a marché avant de te
+  dire « c'est fait », sans attendre la prochaine image de la boucle.
+
 - **Il agit avec les mains de Steve** : « descends », « clique sur Connexion », « ouvre YouTube », « page
   précédente » passent par les ordres simples, avec leurs refus. Pour une chose sans texte (une vignette, une
   icône), il clique sur le point qu'il voit sur l'image — refusé si le texte près du point ou le nom du bouton
@@ -2382,6 +2393,9 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_ENDIRECT_CONTEXTE` | 32000 | jetons qu'il garde en tête (moins : moins cher, il oublie plus vite) |
 | `JERVIS_ENDIRECT_SILENCE_S` | 90 | fin du direct après N s sans que personne ne parle |
 | `JERVIS_ENDIRECT_MAX_MIN` | 15 | fin du direct au bout de N minutes |
+| `JERVIS_ENDIRECT_PAUSE_MS` | 500 | ta pause qui clôt ta phrase : il répond après N ms (plus petit : plus vif, mais il peut te couper ; 0 : la pause de Gemini) |
+| `JERVIS_ENDIRECT_TOUT_VOIR` | oui | il voit l'écran même quand personne ne parle (`non` : seulement pendant que quelqu'un parle) |
+| `JERVIS_ENDIRECT_APRES_GESTE_S` | 0.4 | après un geste réussi, l'écran d'après part N s plus tard, avant sa réponse (0 : non) |
 | `JERVIS_ENDIRECT_CONFIRMER` | oui | ce que Gemini confie à Claude attend ton oui de vive voix (`non` : plus de question) |
 | `JERVIS_VOIX_DIRECTE` | oui | garde une connexion ouverte avec la voix Microsoft pendant qu'il réfléchit (sa première phrase part plus vite) ; `non` = une connexion neuve par phrase |
 | `JERVIS_SEUIL_VAD` | 0.5 | baisse-le (0.3) s'il ne t'entend pas, monte-le (0.7) s'il réagit au bruit |

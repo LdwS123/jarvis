@@ -560,6 +560,12 @@ ENDIRECT_RESOLUTION = _env("ENDIRECT_RESOLUTION", "")     # LOW / MEDIUM / HIGH 
 ENDIRECT_CONTEXTE = int(_env("ENDIRECT_CONTEXTE", "32000"))  # jetons gardés en tête (moins = moins cher, moins de mémoire)
 ENDIRECT_SILENCE_S = float(_env("ENDIRECT_SILENCE_S", "90"))  # fermé après N s sans que personne ne parle
 ENDIRECT_MAX_MIN = float(_env("ENDIRECT_MAX_MIN", "15"))      # et au bout de N minutes quoi qu'il arrive
+# Le tour de parole à la Skydive : il part dès que ta phrase s'arrête, au lieu d'attendre un long silence, et il voit
+# l'écran même quand personne ne parle (sans ça, les images entre deux phrases ne comptent pas pour son tour, et il
+# ne voit pas le résultat de son propre clic). Après un geste, l'image du résultat part tout de suite.
+ENDIRECT_PAUSE_MS = int(_env("ENDIRECT_PAUSE_MS", "500"))      # ta pause qui clôt ta phrase (0 : celle de Gemini)
+ENDIRECT_TOUT_VOIR = _env("ENDIRECT_TOUT_VOIR", "oui").lower() not in {"non", "off", "0"}
+ENDIRECT_APRES_GESTE_S = float(_env("ENDIRECT_APRES_GESTE_S", "0.4"))  # l'image du résultat, N s après (0 : non)
 # Ce qu'il confie à Claude (« réponds à ce mail ») : ton oui de vive voix d'abord, car pendant le direct ta voix
 # n'est pas vérifiée et la demande est reformulée par Gemini. JERVIS_ENDIRECT_CONFIRMER=non : plus de question.
 ENDIRECT_CONFIRMER = _env("ENDIRECT_CONFIRMER", "oui").lower() not in {"non", "off", "0"}

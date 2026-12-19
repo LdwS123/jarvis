@@ -2,7 +2,8 @@
 
 Claude ne prend pas de vidéo : il voit une image quand tu lui parles (vision.py), pas entre deux phrases. Gemini
 Live, lui, est fait pour le direct : il t'entend en continu, reçoit l'écran à peu près une image par seconde, te
-répond de sa voix et peut te couper ou se laisser couper, comme au téléphone. C'est l'idée de Skydive (OpenAI),
+répond de sa voix dès que ta phrase s'arrête et peut te couper ou se laisser couper, comme au téléphone ; après
+chacun de ses gestes, l'image du résultat lui part tout de suite. C'est l'idée de Skydive (OpenAI),
 refaite pour Steve avec ce qu'il a déjà :
 
     ton micro ─► anti-écho de Steve ─► Gemini Live ─► sa voix ─► le haut-parleur de Steve
@@ -28,7 +29,8 @@ Gemini » : elle va dans le Trousseau (jervis-api:googleapis.com). Ou JERVIS_GEM
 
 Réglages : JERVIS_ENDIRECT (oui/non), JERVIS_ENDIRECT_MODELE, JERVIS_ENDIRECT_VOIX, JERVIS_ENDIRECT_IMAGE (côté
 des images, en pixels), JERVIS_ENDIRECT_PAS_S (une image toutes les N s au plus), JERVIS_ENDIRECT_SILENCE_S,
-JERVIS_ENDIRECT_MAX_MIN, JERVIS_ENDIRECT_CONFIRMER (ce qu'il confie à Claude attend ton oui de vive voix).
+JERVIS_ENDIRECT_MAX_MIN, JERVIS_ENDIRECT_PAUSE_MS (ta pause qui clôt ta phrase), JERVIS_ENDIRECT_TOUT_VOIR (il voit
+l'écran même quand personne ne parle), JERVIS_ENDIRECT_APRES_GESTE_S, JERVIS_ENDIRECT_CONFIRMER (ce qu'il confie à Claude attend ton oui de vive voix).
 Test : PYTHONPATH=. .venv/bin/python tests/test_endirect.py
 """
 
@@ -123,7 +125,8 @@ reste (écrire, chercher, remplir, envoyer, acheter, un mail, un fichier, une t�
 ses outils et ses vérifications, et le direct s'arrête.
 - Jamais de clic qui engage (payer, envoyer, supprimer, confirmer, autoriser, se connecter) : `confier_a_steve`.
 - S'il dit « c'est bon », « merci c'est tout » ou qu'il a fini : dis au revoir en trois mots et appelle `terminer`.
-- Après un geste, regarde l'image suivante pour vérifier qu'il a marché avant de dire que c'est fait."""
+- Après un geste, l'image de l'écran d'après arrive juste avant sa réponse : regarde-la pour vérifier qu'il a \
+marché avant de dire que c'est fait."""
 
 
 OUTILS = [{"functionDeclarations": [
@@ -151,6 +154,23 @@ OUTILS = [{"functionDeclarations": [
 ]}]
 
 
+def tour_de_parole() -> dict[str, Any]:
+    """Quand ton tour s'arrête et ce qu'il contient. Skydive « commence avant la fin de ta phrase » : ici, Gemini
+    clôt ton tour dès une courte pause (ENDIRECT_PAUSE_MS) au lieu d'un long silence ; s'il part trop tôt, tu
+    continues de parler et il se tait (START_OF_ACTIVITY_INTERRUPTS). Et son tour compte tout ce qui est arrivé
+    depuis le précédent, images d'un écran silencieux comprises : par défaut, Gemini n'y garde que les moments où
+    quelqu'un parle, et l'écran qui change après son clic lui échappe."""
+    detection: dict[str, Any] = {}
+    if config.ENDIRECT_PAUSE_MS > 0:
+        detection = {"endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
+                     "silenceDurationMs": config.ENDIRECT_PAUSE_MS, "prefixPaddingMs": 100}
+    tour: dict[str, Any] = {"automaticActivityDetection": detection,
+                            "activityHandling": "START_OF_ACTIVITY_INTERRUPTS"}
+    if config.ENDIRECT_TOUT_VOIR:
+        tour["turnCoverage"] = "TURN_INCLUDES_ALL_INPUT"
+    return tour
+
+
 def reglage(handle: str | None = None) -> dict[str, Any]:
     """Le premier message de la session : le modèle, sa voix, ses consignes, ses outils, les transcriptions."""
     setup: dict[str, Any] = {
@@ -171,6 +191,7 @@ def reglage(handle: str | None = None) -> dict[str, Any]:
         "contextWindowCompression": {"triggerTokens": str(config.ENDIRECT_CONTEXTE),
                                      "slidingWindow": {"targetTokens": str(config.ENDIRECT_CONTEXTE // 3)}},
         "sessionResumption": {"handle": handle} if handle else {},
+        "realtimeInputConfig": tour_de_parole(),
     }
     if config.ENDIRECT_RESOLUTION:
         setup["generationConfig"]["mediaResolution"] = f"MEDIA_RESOLUTION_{config.ENDIRECT_RESOLUTION.upper()}"
@@ -299,6 +320,7 @@ class Session:
         self._toi: list[str] = []
         self._lui: list[str] = []
         self._doubleur = Doubleur()
+        self._verrou_image = asyncio.Lock()      # la boucle des images et l'image d'après un geste : une à la fois
 
     def fermer(self, raison: str, consigne: str | None = None) -> None:
         if not self._fini.is_set():
@@ -405,11 +427,17 @@ class Session:
     async def _envoyer_ecran(self, ws, pret: asyncio.Event) -> None:
         await pret.wait()
         while True:
-            jpeg = await asyncio.to_thread(self._image_ecran)
+            await self._montrer_ecran(ws)
+            await asyncio.sleep(config.ENDIRECT_PAS_S)
+
+    async def _montrer_ecran(self, ws, apres: float | None = None) -> None:
+        """Une image de l'écran s'il a changé. `apres` (time.time()) : une image prise après ce moment-là."""
+        async with self._verrou_image:
+            jpeg = await asyncio.to_thread(self._image_ecran, apres) if apres is not None \
+                else await asyncio.to_thread(self._image_ecran)
             if jpeg:
                 await ws.send_str(image(jpeg))
                 self.bilan.images += 1
-            await asyncio.sleep(config.ENDIRECT_PAS_S)
 
     async def _recevoir(self, ws, coupee: asyncio.Event, pret: asyncio.Event) -> None:
         async for message in ws:
@@ -480,6 +508,11 @@ class Session:
                     resultats.append((ident, nom, {"fait": False, "pourquoi": "outil inconnu"}))
             if resultats and not self._fini.is_set():
                 self._dernier_signe = time.monotonic()
+                if config.ENDIRECT_APRES_GESTE_S > 0 and any(r.get("fait") for _, _, r in resultats):
+                    # L'écran d'après son geste part avant sa réponse : il vérifie sur l'image fraîche, sans
+                    # attendre le prochain tour de la boucle des images (la surface de vérification de Skydive).
+                    await asyncio.sleep(config.ENDIRECT_APRES_GESTE_S)
+                    await self._montrer_ecran(ws, apres=time.time())
                 await ws.send_str(reponses(resultats))
 
 
@@ -540,14 +573,15 @@ async def regarder_avec_moi(oreilles, journal=print) -> Bilan:
 
     envoyee = {"quand": 0.0}
 
-    def image_ecran():
+    def image_ecran(apres: float | None = None):
         if not config.VISION:
             return None
         vision.reveiller()  # les yeux grands ouverts pendant tout le direct
         # Rien de neuf à l'écran : rien ne part (b""). Mais une image entière de temps en temps quand même : la
         # fenêtre de Gemini glisse, une image trop ancienne en sort et il ne saurait plus ce qu'il y a devant toi.
         deja = time.monotonic() - envoyee["quand"] < RAPPEL_S
-        v = vision.vue()
+        # Après un geste : la première lecture de l'écran faite après lui (une demi-seconde au plus d'habitude)
+        v = vision.vue() if apres is None else (vision.attendre(apres, 1.5) or vision.vue())
         jpeg = vision.image(cote=config.ENDIRECT_IMAGE, deja=deja, v=v)
         if jpeg:
             envoyee["quand"] = time.monotonic()
