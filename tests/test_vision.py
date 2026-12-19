@@ -295,6 +295,10 @@ for ligne in sys.stdin:
     if m[4] == "9":  # le programme voit lui-même un gestionnaire de mots de passe devant
         print(json.dumps({"image": m[1], "ok": False, "interdite": True}), flush=True)
         continue
+    if m[3] == "2":  # « déjà », au sens du direct (une vidéo dans un coin suffit)
+        open(m[1], "wb").write(b"FIN")
+        print(json.dumps({"image": m[1], "ok": True, "pareil": False}), flush=True)
+        continue
     deja += m[3] == "1"
     pareil = m[3] == "1" and deja == 1  # la première demande « déjà » : la même image qu'avant
     if not pareil:
@@ -317,6 +321,10 @@ verifier("…et masquée dans le texte aussi", vision._propre(vision.en_lignes(e
 verifier("deux petits nombres côte à côte : rien", vision.masques(vue_de(("12", 0, 0), ("34", 40, 0))), [])
 jpeg = vision.image(cote=800)
 verifier("l'image : la dernière du flux, à la taille voulue, la carte au noir", jpeg, b"JPEG 800 10,300,250,14")
+verifier("le direct demande « déjà » au sens fin (une vidéo dans un coin repart)",
+         vision.image(cote=800, deja=True, fin=True), b"FIN")
+verifier("…mais sans « déjà », l'image part entière comme avant", vision.image(cote=800, fin=True),
+         b"JPEG 800 10,300,250,14")
 restes = list(Path(tempfile.gettempdir()).glob(f"jervis-regard-{os.getpid()}-*"))
 verifier("…et rien ne reste sur le disque", restes, [])
 cle = ("conversation", 1)

@@ -14,7 +14,8 @@
 // Ce que Steve écrit sur son entrée : « actif », « calme », « lis » (relire tout l'écran tout de suite), et
 // « image<tab>chemin<tab>côté<tab>déjà<tab>n<tab>x,y,l,h;… » : cette dernière image, réduite (côté max en pixels),
 // les longs numéros et les zones données passés au noir, écrite en JPEG dans `chemin` (déjà = 1 : rien n'est écrit
-// si elle ressemble à la précédente). Réponse : {"image": chemin, "ok": true|false, "pareil": true|false}.
+// si elle ressemble à la précédente ; déjà = 2 : pareil, mais une zone qui bouge, même petite — une vidéo dans un
+// coin —, suffit à la dire différente : c'est le direct, qui doit voir la vidéo). Réponse : {"image": chemin, "ok": true|false, "pareil": true|false}.
 // `n` : le numéro du texte envoyé sur lequel Steve a calculé ses zones (chaque envoi porte le sien). Si le texte de
 // l'image a changé depuis, rien n'est écrit et la réponse dit "perime": true (Steve recalcule et redemande) ; un
 // gestionnaire de mots de passe au premier plan : rien n'est écrit, "interdite": true.
@@ -54,6 +55,11 @@ let IMAGE_INTERDITE = try! NSRegularExpression(  // pas d'image de ces fenêtres
     pattern: "1password|bitwarden|dashlane|lastpass|keepass|enpass|proton ?pass|trousseau|keychain|mots de passe"
         + "|passwords|securityagent|loginwindow", options: .caseInsensitive)
 let PAREIL_ECART = 3.0                // écart moyen (sur 255) sous lequel deux vignettes sont « la même image »
+// Pour le direct (déjà = 2) : une case de la vignette (≈ 47 × 49 points) a « bougé » au-delà de BOUGE_CASE, et il en
+// faut BOUGE_CASES pour que l'image reparte. Une vidéo de 640 × 360 en couvre une centaine ; l'horloge, un curseur
+// de texte, une ou deux.
+let BOUGE_CASE = 8
+let BOUGE_CASES = 3
 
 extension CGRect {
     var aire: CGFloat { isNull ? 0 : width * height }
@@ -191,8 +197,8 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
             let morceaux = mot.components(separatedBy: "\t")
             guard morceaux.first == "image", morceaux.count >= 5 else { break }
             let masques = morceaux.count > 5 ? Regard.rectangles(morceaux[5]) : []
-            exporter(vers: morceaux[1], cote: CGFloat(Double(morceaux[2]) ?? 1024), deja: morceaux[3] == "1",
-                     texte: Int(morceaux[4]) ?? -1, masques: masques)
+            exporter(vers: morceaux[1], cote: CGFloat(Double(morceaux[2]) ?? 1024), deja: morceaux[3] != "0",
+                     fin: morceaux[3] == "2", texte: Int(morceaux[4]) ?? -1, masques: masques)
         }
     }
 
@@ -214,7 +220,7 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     // ── l'image elle-même, pour Claude : prise dans le flux (aucune capture de plus), masquée, en JPEG ──
-    func exporter(vers chemin: String, cote: CGFloat, deja: Bool, texte: Int, masques: [CGRect]) {
+    func exporter(vers chemin: String, cote: CGFloat, deja: Bool, fin: Bool = false, texte: Int, masques: [CGRect]) {
         guard let image, case let source = CIImage(cvPixelBuffer: image),
               let brute = contexte.createCGImage(source, from: source.extent) else {
             sortir(["image": chemin, "ok": false])
@@ -233,8 +239,10 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
         }
         let petite = Regard.vignette(brute)
         if deja, petite.count == vignette.count, !petite.isEmpty {
-            let ecart = zip(petite, vignette).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
-            if Double(ecart) / Double(petite.count) < PAREIL_ECART {
+            let ecarts = zip(petite, vignette).map { abs(Int($0.0) - Int($0.1)) }
+            let pareille = fin ? ecarts.filter { $0 >= BOUGE_CASE }.count < BOUGE_CASES
+                               : Double(ecarts.reduce(0, +)) / Double(petite.count) < PAREIL_ECART
+            if pareille {
                 sortir(["image": chemin, "ok": true, "pareil": true])
                 return
             }

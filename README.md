@@ -709,7 +709,9 @@ Claude voit l'écran quand tu lui parles, pas entre deux phrases. Pour regarder 
 direct** — une vidéo, un site que tu découvres, un réglage que tu cherches —, dis **« Steve, regarde avec moi »**
 (ou « regarde ça avec moi », « on regarde ensemble », « passe en direct »). Steve passe la main à Gemini Live
 (Google), un modèle fait pour ça : il t'entend en continu, reçoit l'écran (au plus une image par seconde, et
-seulement quand il change), te répond de sa voix, et tu peux lui couper la parole comme au téléphone.
+seulement quand il change), te répond de sa voix, et tu peux lui couper la parole comme au téléphone. Une vidéo
+qui joue, même petite dans un coin de l'écran, compte comme un changement : il la suit image par image (les
+vidéos protégées, Netflix ou Apple TV+, restent noires pour toute capture d'écran, la sienne comprise).
 
 **Le tour de parole à la Skydive.** L'idée d'OpenAI avec Skydive : un flux continu (son + écran) plutôt qu'une
 capture par question, et un modèle qui commence avant la fin de ta phrase. Le direct fait pareil, avec trois

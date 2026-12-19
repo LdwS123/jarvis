@@ -727,11 +727,12 @@ def masques(v: Vue | None) -> list[Texte]:
 
 
 def image(cote: int | None = None, deja: bool = False, v: Vue | None = None,
-          patience: float = 1.5) -> bytes | None:
+          patience: float = 1.5, fin: bool = False) -> bytes | None:
     """L'écran d'en ce moment en JPEG (`cote` pixels au plus sur le grand côté), pris dans le flux du regard : aucune
     capture de plus. Longs numéros et secrets passés au noir. b"" : `deja`, et elle ressemble à la dernière écrite
-    (Claude l'a déjà). None : regard fermé, rien de lu encore, image interdite (gestionnaire de mots de passe…), pas
-    de réponse à temps. Les zones à noircir viennent d'une Vue : si l'image a un texte plus récent, le programme
+    (Claude l'a déjà). `fin` : « ressemble » au sens du direct — une zone qui bouge, même petite (une vidéo dans un
+    coin), suffit à la dire différente ; sans `fin`, il faut que l'écran entier ait assez changé en moyenne. None :
+    regard fermé, rien de lu encore, image interdite (gestionnaire de mots de passe…), pas de réponse à temps. Les zones à noircir viennent d'une Vue : si l'image a un texte plus récent, le programme
     refuse (« périmée ») et on recommence une fois sur la nouvelle Vue, déjà arrivée ; jamais d'image sans masques à
     jour. Le programme refuse aussi, de son côté, quand un gestionnaire de mots de passe est au premier plan."""
     cote = config.VISION_IMAGE if cote is None else cote
@@ -746,7 +747,8 @@ def image(cote: int | None = None, deja: bool = False, v: Vue | None = None,
         with _nouvelle:
             _etat["image"] = None
         try:
-            if not _ecrire(f"image\t{chemin}\t{int(cote)}\t{int(deja)}\t{v.numero}\t{zones}"):
+            quoi = 2 if deja and fin else int(deja)
+            if not _ecrire(f"image\t{chemin}\t{int(cote)}\t{quoi}\t{v.numero}\t{zones}"):
                 return None
             fin = time.monotonic() + patience
             with _nouvelle:

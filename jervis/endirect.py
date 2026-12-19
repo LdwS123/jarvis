@@ -582,7 +582,9 @@ async def regarder_avec_moi(oreilles, journal=print) -> Bilan:
         deja = time.monotonic() - envoyee["quand"] < RAPPEL_S
         # Après un geste : la première lecture de l'écran faite après lui (une demi-seconde au plus d'habitude)
         v = vision.vue() if apres is None else (vision.attendre(apres, 1.5) or vision.vue())
-        jpeg = vision.image(cote=config.ENDIRECT_IMAGE, deja=deja, v=v)
+        # fin : une vidéo dans un coin de l'écran repart à chaque image (sinon, en moyenne sur tout l'écran, elle
+        # « ne bouge pas assez » et Gemini ne la voit qu'une fois toutes les 20 s : il ne lit plus que le texte)
+        jpeg = vision.image(cote=config.ENDIRECT_IMAGE, deja=deja, v=v, fin=True)
         if jpeg:
             envoyee["quand"] = time.monotonic()
             _vu["vue"] = v  # ses coordonnées vaudront pour cet écran-là (cliquer_point)
