@@ -707,7 +707,10 @@ garde au plus 1 Mo de la réponse et en rend 8 000 caractères (le JSON résumé
 
 Claude voit l'écran quand tu lui parles, pas entre deux phrases. Pour regarder quelque chose **ensemble, en
 direct** — une vidéo, un site que tu découvres, un réglage que tu cherches —, dis **« Steve, regarde avec moi »**
-(ou « regarde ça avec moi », « on regarde ensemble », « passe en direct »). Steve passe la main à Gemini Live
+(ou « regarde ça avec moi », « tu peux le regarder avec moi », « on regarde ensemble », « passe en direct »,
+« regarde la vidéo », « regarde ce live », « tu vois la vidéo en direct ? »). Si tu le dis autrement, Claude le
+comprend et lance le direct lui-même (son outil `regarder_en_direct`), au lieu de te répondre qu'il ne voit que
+le texte ou d'aller lire la transcription de la vidéo. Steve passe la main à Gemini Live
 (Google), un modèle fait pour ça : il t'entend en continu, reçoit l'écran (au plus une image par seconde, et
 seulement quand il change), te répond de sa voix, et tu peux lui couper la parole comme au téléphone. Une vidéo
 qui joue, même petite dans un coin de l'écran, compte comme un changement : il la suit image par image (les

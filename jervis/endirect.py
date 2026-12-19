@@ -64,9 +64,14 @@ def _simple(texte: str) -> str:
     return re.sub(r"\s+", " ", "".join(c for c in t if not unicodedata.combining(c))).strip(" ,.!?…")
 
 
-# « regarde avec moi », « regarde ça avec moi », « on regarde ensemble », « passe en direct »
-DEMANDE = re.compile(r"\b(?:regarde|regardons|mate|matons)(?: (?:ca|ceci|un peu|l'ecran))? (?:avec moi|ensemble)\b"
-                     r"|\bon (?:regarde|mate) (?:ca )?ensemble\b|\b(?:passe|mode|on passe) (?:en )?direct\b")
+# « regarde avec moi », « regarde ça avec moi », « tu peux le regarder avec moi », « on regarde ensemble », « passe en
+# direct », et une vidéo à regarder : « regarde la vidéo », « regarde ce live », « tu vois la vidéo en direct ? »
+_CHOSE = r"(?:la|le|les|cette|ce|une|un|ma|mon|ta|ton) (?:videos?|live|stream|match|film|page|ecran)"
+DEMANDE = re.compile(r"\b(?:regarde|regardes|regarder|regardons|mate|mater|matons)(?:-(?:le|la|les))?"
+                     rf"(?: (?:ca|ceci|un peu|l'ecran|{_CHOSE}))? (?:avec moi|ensemble)\b"
+                     r"|\bon (?:regarde|mate) (?:ca )?ensemble\b|\b(?:passe|mode|on passe) (?:en )?direct\b"
+                     r"|(?<!on )\b(?:regarde|regardes|mate)(?:-(?:la|le))? (?:la|cette|ce|ma|le) (?:videos?|live|stream|match)\b"
+                     r"|\b(?:vois|voir|regarder?) (?:la|cette|ma) video en direct\b")
 # La phrase entière, rien d'autre : « c'est bon », « merci c'est tout », « arrête de regarder », « fin du direct »
 FIN = re.compile(r"(?:(?:ok|bon|merci|super|parfait|top)[ ,]*)*(?:c'est bon|c'est tout|ca ira|ca suffit"
                  r"|arrete(?:s)? de regarder|tu peux arreter(?: de regarder)?|fin du direct|stop(?: le direct)?"

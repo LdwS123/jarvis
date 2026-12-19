@@ -34,10 +34,15 @@ def verifier(nom: str, obtenu, attendu) -> None:
 
 # ── ce qui l'ouvre, ce qui le ferme ──
 for phrase in ("Steve, regarde avec moi", "regarde ça avec moi", "on regarde ensemble", "regardons ensemble",
-               "passe en direct", "mode direct", "regarde un peu avec moi stp"):
+               "passe en direct", "mode direct", "regarde un peu avec moi stp",
+               # ce qui n'ouvrait pas le direct le 20 décembre (Claude répondait, sans voir la vidéo) :
+               "Steve, est-ce que tu peux mettre une vidéo et de le regarder avec moi ?",
+               "Là tu vois la vidéo en direct ou", "regarde-le avec moi", "tu peux regarder la vidéo avec moi",
+               "regarde la vidéo", "regarde ce live", "regarde le match"):
     verifier(f"ouvre : {phrase}", endirect.demande(phrase), True)
 for phrase in ("regarde mes mails", "regarde l'écran", "qu'est-ce que tu vois", "regarde la météo avec Paul",
-               "on regarde un film ce soir ?", "direct à la télé"):
+               "on regarde un film ce soir ?", "direct à la télé", "on regarde une vidéo ce soir",
+               "mets une vidéo YouTube", "regarde la page des offres"):
     verifier(f"n'ouvre pas : {phrase}", endirect.demande(phrase), False)
 for phrase in ("C'est bon.", "ok merci c'est bon", "merci, c'est tout", "arrête de regarder", "ça ira merci Steve",
                "fin du direct", "bon c'est bon"):
@@ -393,6 +398,16 @@ verifier("sans clé : rien ne part", asyncio.run(endirect.regarder_avec_moi(Faus
 verifier("la phrase pour la créer", "aistudio" in endirect.SANS_CLE and "range ma clé Gemini" in endirect.SANS_CLE,
          True)
 verifier("permissions : le même garde-fou que le clic rapide", callable(permissions.clic_rapide_interdit), True)
+
+# ── regarder_en_direct : Claude demande le direct, la voix le lance une seule fois ──
+from jervis import outils  # noqa: E402
+verifier("regarder_en_direct : dans les outils de Steve", outils.regarder_en_direct in outils.OUTILS, True)
+verifier("sans demande : pas de direct", outils.direct_voulu(), False)
+r = asyncio.run(outils.regarder_en_direct.handler({}))
+verifier("regarder_en_direct : il dit de ne rien ajouter", "n'ajoute rien" in r["content"][0]["text"], True)
+verifier("après regarder_en_direct : le direct est voulu", outils.direct_voulu(), True)
+verifier("une seule fois", outils.direct_voulu(), False)
+
 
 print(f"\n{'✅' if not echecs else '❌'} direct : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

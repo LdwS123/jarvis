@@ -438,6 +438,25 @@ async def regarder_ecran(_args: dict[str, Any]) -> dict[str, Any]:
     ]}
 
 
+# Le direct (endirect.py) se lance après ta réponse, de la boucle de la voix : l'outil ne fait que le demander.
+_DIRECT = {"voulu": False}
+
+
+def direct_voulu() -> bool:
+    """Vrai une seule fois après regarder_en_direct (et remet à zéro) : la voix lance alors le direct avec Gemini."""
+    voulu, _DIRECT["voulu"] = _DIRECT["voulu"], False
+    return voulu
+
+
+@tool("regarder_en_direct", "Lance le direct avec Gemini, qui voit son écran en continu (une vidéo qui joue, un "
+      "live, un match) et l'entend, juste après ta réponse. Quand il veut regarder une vidéo AVEC toi, ou te demande "
+      "si tu vois la vidéo en direct. Seulement à la voix, pas au téléphone.", {})
+async def regarder_en_direct(_args: dict[str, Any]) -> dict[str, Any]:
+    _DIRECT["voulu"] = True
+    return _texte("Le direct démarre dès ta réponse finie, et dit lui-même « Je regarde avec toi » : n'ajoute rien, "
+                  "ou trois mots au plus. Ne lis pas de transcription à la place.")
+
+
 # --- Contacts et iMessage ----------------------------------------------------
 
 _CONTACT = """
@@ -1204,7 +1223,7 @@ async def cliquer_texte(args: dict[str, Any]) -> dict[str, Any]:
 
 
 NOM_SERVEUR = "jervis"
-OUTILS = [cliquer_texte,retenir, oublier, chercher_souvenirs, regarder_ecran, chercher_contact, envoyer_imessage,
+OUTILS = [cliquer_texte, retenir, oublier, chercher_souvenirs, regarder_ecran, regarder_en_direct, chercher_contact, envoyer_imessage,
           creer_rappel, lister_rappels, creer_note, lister_raccourcis, lancer_raccourci,
           onglet_chrome, demander_accord, ecrire_dans_cursor]
 
