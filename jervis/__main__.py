@@ -1114,7 +1114,13 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         confirme = False
         if config.ENDIRECT_CONFIRMER:
             print(f"🎥 Gemini me confie : {bilan.consigne}", flush=True)
-            if not await confirmer(f"Je m'occupe de ça : {bilan.consigne[:220]} ?"):
+            # Tu confirmes ce qui part chez Claude, mot pour mot : trop longue pour être relue en entier, elle ne
+            # part pas (un bout relu, le reste glissé derrière, ce serait un oui à autre chose).
+            if len(bilan.consigne) > endirect.CONSIGNE_MAX:
+                await parler("Ce que Gemini me confie est trop long pour que je te le relise : redis-le-moi "
+                             "directement.", interruptible=False)
+                return None
+            if not await confirmer(f"Je m'occupe de ça : {bilan.consigne} ?"):
                 await parler("D'accord, je n'y touche pas.", interruptible=False)
                 return None
             confirme = True

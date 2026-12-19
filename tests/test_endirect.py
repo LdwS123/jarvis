@@ -273,6 +273,9 @@ bilan, *_ = lancer([ws])
 verifier("confié à Steve", (bilan.raison, bilan.consigne), ("confier", "Réponds oui au mail de Paul ouvert à l'écran"))
 verifier("…sans réponse à Gemini (le direct s'arrête)", any("toolResponse" in e for e in ws.envoyes), False)
 verifier("…avec ce qui s'est dit", "Réponds à ce mail" in bilan.resume(), True)
+verifier("Gemini sait que sa consigne est relue (300 caractères au plus)",
+         "300 caractères" in next(o["description"] for o in endirect.OUTILS[0]["functionDeclarations"]
+                                  if o["name"] == "confier_a_steve") and endirect.CONSIGNE_MAX == 300, True)
 verifier("le résumé reste court", len(endirect.Bilan(echanges=["x" * 3000]).resume(100)), 101)
 
 # Gemini dit au revoir de lui-même

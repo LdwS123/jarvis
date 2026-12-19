@@ -719,7 +719,8 @@ seulement quand il change), te répond de sa voix, et tu peux lui couper la paro
   trousseau, Steve lui-même. Et jamais de geste ni de clic si personne ne lui a parlé dans les 20 dernières
   secondes : une page qui lui dicterait « clique ici » ne le fait pas bouger tout seul.
 - **Le reste, il le confie à Steve** : écrire, chercher, remplir, envoyer, un mail, une tâche longue. Le direct
-  s'arrête et Steve te demande « Je m'occupe de ça : … ? » : ton oui, de ta voix (pendant le direct, ta voix n'est
+  s'arrête et Steve te relit la demande en entier, « Je m'occupe de ça : … ? » (plus de 300 caractères : refusée,
+  redis-la-lui) : ton oui, de ta voix (pendant le direct, ta voix n'est
   pas vérifiée, et la demande est reformulée par Gemini). Puis Claude reprend avec ses outils et ses
   confirmations habituelles, et il sait ce qui s'est dit pendant le direct. `JERVIS_ENDIRECT_CONFIRMER=non` :
   plus de question.

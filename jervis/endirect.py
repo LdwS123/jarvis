@@ -142,7 +142,8 @@ OUTILS = [{"functionDeclarations": [
      "description": f"Confie une demande à {config.PRENOM} (Claude, avec tous ses outils et ses vérifications) : "
                     "écrire, chercher, remplir, envoyer, acheter, un mail, un fichier, une tâche longue. Le direct "
                     "s'arrête et il s'en occupe. `consigne` : la demande complète, avec ce qu'il faut savoir de "
-                    "l'écran.",
+                    "l'écran, en une ou deux phrases (300 caractères au plus : elle est relue à voix haute avant "
+                    "d'être faite, plus longue elle est refusée).",
      "parameters": {"type": "OBJECT", "properties": {"consigne": {"type": "STRING"}}, "required": ["consigne"]}},
     {"name": "terminer",
      "description": "Ferme le direct quand il a fini (« c'est bon », « merci c'est tout »).",
@@ -208,6 +209,7 @@ def faire_geste(ordre: str) -> dict[str, Any]:
 
 
 PRES_DU_POINT = 8.0  # points : un texte aussi près du clic compte comme « sous le doigt »
+CONSIGNE_MAX = 300  # caractères : ce qu'il confie à Claude est relu en entier avant ton oui, au-delà refusé
 PAROLE_RECENTE_S = 20.0  # un geste ou un clic seulement si quelqu'un lui a parlé dans les N dernières secondes
 LIBELLES = ("AXTitle", "AXDescription", "AXHelp", "AXValue", "AXRoleDescription")
 
