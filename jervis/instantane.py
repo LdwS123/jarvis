@@ -407,9 +407,12 @@ PATIENCE_CLIC_SUITE_S = 3.0  # après « va sur YouTube puis… » : la page doi
 
 
 def _cliquer_ici() -> bool:
-    """Un clic là où est la souris (« clique là ») : rien à chercher, rien à lire."""
-    from . import vision
-    return (ou := vision.souris()) is not None and vision.cliquer(*ou)
+    """Un clic là où est la souris (« clique là ») : rien à chercher, rien à lire. Pas dans une app où un geste
+    compte (Messages, un terminal…) : Claude reprend la phrase, avec ses vérifications."""
+    from . import permissions, vision
+    if (ou := vision.souris()) is None or permissions.clic_rapide_interdit(vision.app_au_point(*ou)):
+        return False
+    return vision.cliquer(*ou)
 
 
 def engage(texte: str) -> bool:
@@ -418,10 +421,11 @@ def engage(texte: str) -> bool:
 
 
 def _cliquer(cible: str, depuis: float | None, patience: float) -> bool:
-    from . import vision
+    from . import permissions, vision
     try:
-        return vision.cliquer_sur(cible, depuis=depuis, patience=patience, interdit=engage) is not None
-    except vision.Refuse:  # « continuer » tombé sur « Continuer et payer » : Claude reprend, avec ses vérifications
+        return vision.cliquer_sur(cible, depuis=depuis, patience=patience, interdit=engage,
+                                  app_interdite=permissions.clic_rapide_interdit) is not None
+    except vision.Refuse:  # « Continuer et payer », ou dans Messages : Claude reprend, avec ses vérifications
         return False
 
 

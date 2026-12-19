@@ -1897,6 +1897,19 @@ def est_iphone(app: str) -> bool:
     return bool(_IPHONE.fullmatch(str(app or "")))
 
 
+# Les fenêtres du système qui demandent un oui (mot de passe, autorisation, réglages) : jamais de clic rapide dedans.
+_DIALOGUES_SYSTEME = re.compile(r"securityagent|usernotificationcenter|coreservicesuiagent|loginwindow"
+                                r"|r[ée]glages syst[èe]me|system settings|system preferences"
+                                r"|pr[ée]f[ée]rences syst[èe]me", re.IGNORECASE)
+
+
+def clic_rapide_interdit(app: str) -> bool:
+    """Le clic rapide (cliquer_texte, « clique sur … » dit à voix haute) n'est que pour les gestes anodins : pas dans
+    une app où un geste compte (Messages, WhatsApp, un terminal, le trousseau, lui-même, ton iPhone, un dialogue du
+    système), ni quand on ne sait pas laquelle. Jugé sur l'app devant, puis sur celle sous le point, juste avant."""
+    return not app or bool(APPS_ESSENTIELLES.search(app) or _DIALOGUES_SYSTEME.search(app)) or est_iphone(app)
+
+
 def vise_iphone(action: str, entree: dict[str, Any], apps_vues: Iterable[str]) -> bool:
     """Un geste (toucher, taper, glisser, ⌘1…) qui arriverait dans la fenêtre de ton iPhone."""
     return action in GESTES_VERS_MESSAGES and any(est_iphone(a) for a in apps_du_geste(action, entree, apps_vues))
@@ -2553,7 +2566,7 @@ class Gardien:
             pourquoi = "il n'est pas devant son Mac" if self.a_distance else "pendant un appel"
         elif config.MEFIANCE and (self.contenu_externe or self.mefiance or self.dehors_dans_le_fil):
             pourquoi = "après un texte venu d'ailleurs"
-        elif not (app := _app_devant()) or APPS_ESSENTIELLES.search(app) or est_iphone(app):
+        elif clic_rapide_interdit(app := _app_devant()):
             pourquoi = f"devant {app}" if app else "sans savoir quelle app est devant"
         else:
             return None

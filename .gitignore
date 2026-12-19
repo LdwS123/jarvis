@@ -45,3 +45,6 @@ eveil.json
 # Ses chantiers en cours et ses alternatives gratuites notées
 objectifs.md
 alternatives.json
+
+# Ses petits programmes compilés sur ton Mac (regard, fenêtre) : refaits depuis leur source
+outils/compile/

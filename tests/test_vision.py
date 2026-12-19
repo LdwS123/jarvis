@@ -203,6 +203,20 @@ try:
 except vision.Refuse as r:
     refus = r.texte
 verifier("le bouton trouvé engage : Refuse, sans clic", (refus, cliques), ("Continuer et payer", []))
+vision._etat["vue"] = vue_de(("Connexion", 0, 0))
+vrai_app_au_point, vision.app_au_point = vision.app_au_point, lambda x, y: "Messages"
+try:
+    vision.cliquer_sur("connexion", patience=0.1, app_interdite=lambda a: a == "Messages")
+    refus = None
+except vision.Refuse as r:
+    refus = (r.texte, r.app)
+verifier("le texte est dans une app interdite (jugée au point du clic) : Refuse, sans clic",
+         (refus, cliques), (("Connexion", "Messages"), []))
+vision.app_au_point = lambda x, y: "Safari"
+verifier("…dans une app permise : cliqué", vision.cliquer_sur("connexion", patience=0.1,
+                                                              app_interdite=lambda a: a == "Messages").s, "Connexion")
+vision.app_au_point = vrai_app_au_point
+verifier("app_au_point hors de tout écran : rien", vision.app_au_point(-99999, -99999), "")
 
 # ── les allures : grand ouvert quand tu parles, au calme après ──
 vision.reveiller = vrai_reveiller

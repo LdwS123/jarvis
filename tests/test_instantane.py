@@ -215,13 +215,18 @@ clics = []
 ecran_faux = {"continuer": "Continuer et payer"}
 
 
-def faux_clic(cible, depuis=None, patience=1.5, interdit=None):
+apps_faux = {"conversation": "Messages"}  # le texte vu dans une fenêtre Messages (derrière Safari, par exemple)
+
+
+def faux_clic(cible, depuis=None, patience=1.5, interdit=None, app_interdite=None):
     clics.append((cible, depuis is not None, patience))
     if cible == "absent":
         return None
     vu = ecran_faux.get(cible, cible)
     if interdit is not None and interdit(vu):
         raise vision.Refuse(vu)
+    if app_interdite is not None and app_interdite(app := apps_faux.get(cible, "Safari")):
+        raise vision.Refuse(vu, app)
     return vision.Texte(vu, 0, 0, 10, 10)
 
 
@@ -232,10 +237,19 @@ verifier("mot introuvable : Claude reprend", instantane.executer(reconnaitre("cl
 verifier("le bouton trouvé engage (« Continuer et payer ») : Claude reprend",
          instantane.executer(reconnaitre("clique sur continuer")), None)
 verifier("engage : le texte du bouton compte", instantane.engage("Continuer et payer"), True)
+verifier("le texte est dans Messages (pas l'app devant) : Claude reprend",
+         instantane.executer(reconnaitre("clique sur conversation")), None)
 vrai_cliquer, vision.cliquer = vision.cliquer, lambda x, y: clics.append(("ici", x, y)) or True
+vrai_app_au_point, vision.app_au_point = vision.app_au_point, lambda x, y: "Safari"
 verifier("« clique là » : un clic sous la souris, sans rien chercher",
          (instantane.executer(reconnaitre("clique là")), clics[-1]), ("", ("ici", 100.0, 100.0)))
-vision.cliquer = vrai_cliquer
+avant = len(clics)
+for app in ("Messages", "Terminal", "SecurityAgent", ""):
+    vision.app_au_point = lambda x, y, a=app: a
+    verifier(f"« clique là » sur {app or 'une app inconnue'} : pas de clic, Claude reprend",
+             instantane.executer(reconnaitre("clique là")), None)
+verifier("…aucun clic fait", len(clics), avant)
+vision.cliquer, vision.app_au_point = vrai_cliquer, vrai_app_au_point
 verifier("…pas un bouton anodin", instantane.engage("Connexion"), False)
 a = reconnaitre("va sur youtube puis clique sur connexion")
 verifier("ouvrir puis cliquer : une suite", [e.genre for e in a.valeur], ["site", "clic"])

@@ -48,7 +48,9 @@ from typing import Callable
 from . import config
 
 SOURCE = config.DOSSIER / "outils" / "regard.swift"
-BINAIRE = config.ESPACE / "regard" / "regard"
+# Compilé dans outils/ (son code : ni la cage ni un Write ne l'y touchent sans ton mot de passe), pas dans espace/ où
+# il écrit librement : ce programme tourne hors cage, avec le droit de voir l'écran.
+BINAIRE = config.DOSSIER / "outils" / "compile" / "regard"
 
 
 @dataclass(frozen=True)
@@ -492,26 +494,102 @@ def cliquer(x: float, y: float) -> bool:
     return True
 
 
-class Refuse(Exception):
-    """Le texte trouvé à l'écran engage quelque chose (« Envoyer », « Payer »…) : pas de clic direct."""
+class _Cadre(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double), ("l", ctypes.c_double), ("h", ctypes.c_double)]
 
-    def __init__(self, texte: str):
+
+# Fenêtres transparentes posées sur tout l'écran (barre des menus, Dock, Stage Manager) : le clic les traverse.
+VOILES = {"window server", "dock", "windowmanager", "control center", "centre de contrôle", "systemuiserver"}
+_fenetres = None
+
+
+def _fenetres_api():
+    global _fenetres
+    if _fenetres is None:
+        cg, cf = _graphiques()
+        p, utf8 = ctypes.c_void_p, 0x08000100
+        cg.CGWindowListCopyWindowInfo.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
+        cg.CGWindowListCopyWindowInfo.restype = p
+        cg.CGRectMakeWithDictionaryRepresentation.argtypes = [p, ctypes.POINTER(_Cadre)]
+        cg.CGRectMakeWithDictionaryRepresentation.restype = ctypes.c_bool
+        cf.CFArrayGetCount.argtypes = [p]
+        cf.CFArrayGetCount.restype = ctypes.c_long
+        cf.CFArrayGetValueAtIndex.argtypes = [p, ctypes.c_long]
+        cf.CFArrayGetValueAtIndex.restype = p
+        cf.CFDictionaryGetValue.argtypes = [p, p]
+        cf.CFDictionaryGetValue.restype = p
+        cf.CFStringCreateWithCString.argtypes = [p, ctypes.c_char_p, ctypes.c_uint32]
+        cf.CFStringCreateWithCString.restype = p
+        cf.CFStringGetCString.argtypes = [p, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]
+        cf.CFStringGetCString.restype = ctypes.c_bool
+        cf.CFNumberGetValue.argtypes = [p, ctypes.c_long, p]
+        cf.CFNumberGetValue.restype = ctypes.c_bool
+        cles = {n: cf.CFStringCreateWithCString(None, n.encode(), utf8)  # gardées pour toute la vie du processus
+                for n in ("kCGWindowLayer", "kCGWindowBounds", "kCGWindowOwnerName", "kCGWindowAlpha")}
+        _fenetres = (cg, cf, cles, utf8)
+    return _fenetres
+
+
+def app_au_point(x: float, y: float) -> str:
+    """L'app de la fenêtre qui recevra un clic en (x, y) : la plus en avant qui couvre ce point, voiles transparents
+    mis à part (une fenêtre de dialogue du système compte, elle). "" si macOS ne répond pas (écran fermé…)."""
+    try:
+        cg, cf, cles, utf8 = _fenetres_api()
+        liste = cg.CGWindowListCopyWindowInfo(1 | 16, 0)  # à l'écran seulement, sans le bureau ; de l'avant vers l'arrière
+    except Exception:
+        return ""
+    if not liste:
+        return ""
+    try:
+        for i in range(cf.CFArrayGetCount(liste)):
+            d = cf.CFArrayGetValueAtIndex(liste, i)
+            nom, cadre = ctypes.create_string_buffer(256), _Cadre()
+            proprio = cf.CFDictionaryGetValue(d, cles["kCGWindowOwnerName"])
+            bornes = cf.CFDictionaryGetValue(d, cles["kCGWindowBounds"])
+            if not (proprio and bornes and cf.CFStringGetCString(proprio, nom, 256, utf8)
+                    and cg.CGRectMakeWithDictionaryRepresentation(bornes, ctypes.byref(cadre))):
+                continue
+            if not (cadre.x <= x < cadre.x + cadre.l and cadre.y <= y < cadre.y + cadre.h):
+                continue
+            alpha = ctypes.c_double(1.0)
+            if (a := cf.CFDictionaryGetValue(d, cles["kCGWindowAlpha"])):
+                cf.CFNumberGetValue(a, 13, ctypes.byref(alpha))  # kCFNumberDoubleType
+            app = nom.value.decode(errors="replace")
+            if alpha.value <= 0.01 or app.casefold() in VOILES:
+                continue
+            return app
+        return ""
+    finally:
+        cf.CFRelease(liste)
+
+
+class Refuse(Exception):
+    """Pas de clic direct : le texte trouvé engage quelque chose (« Envoyer », « Payer »…), ou il est dans une app
+    où un geste compte (Messages, un terminal, ton iPhone… : `app` dit laquelle)."""
+
+    def __init__(self, texte: str, app: str = ""):
         super().__init__(texte)
         self.texte = texte
+        self.app = app
 
 
 def cliquer_sur(cible: str, depuis: float | None = None, patience: float = 1.5,
-                interdit: Callable[[str], bool] | None = None) -> Texte | None:
+                interdit: Callable[[str], bool] | None = None,
+                app_interdite: Callable[[str], bool] | None = None) -> Texte | None:
     """Trouve `cible` à l'écran et clique dessus. `depuis` (time.time()) : attendre une image prise après ce
     moment (après l'ouverture d'une page, par exemple), au plus `patience` secondes, jusqu'à ce que le mot
     apparaisse. `interdit` : jugé sur le texte vraiment trouvé (« continuer » peut tomber sur « Continuer et
-    payer ») ; s'il dit oui, rien n'est cliqué et Refuse est levée. Rend le texte cliqué, ou None."""
+    payer ») ; `app_interdite` : sur l'app qui recevra vraiment le clic, regardée juste avant (le regard lit tout
+    l'écran, une fenêtre Messages derrière Safari comprise). S'ils disent oui, rien n'est cliqué et Refuse est
+    levée. Rend le texte cliqué, ou None."""
     if not reveiller():
         return None
 
     def toucher(t: Texte) -> Texte | None:
         if interdit is not None and interdit(t.s):
             raise Refuse(t.s)
+        if app_interdite is not None and app_interdite(app := app_au_point(*t.centre)):
+            raise Refuse(t.s, app or "?")
         return t if cliquer(*t.centre) else None
 
     fin = time.monotonic() + patience

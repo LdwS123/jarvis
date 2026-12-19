@@ -1177,7 +1177,7 @@ async def verifier_autorisations(_args: dict[str, Any]) -> dict[str, Any]:
       "seul appel, sans capture : le plus rapide pour cliquer sur ce qui est écrit. Rien d'irréversible (envoyer, payer, supprimer…) : pour ça, mcp__mac__click comme d'habitude.",
       {"texte": str})
 async def cliquer_texte(args: dict[str, Any]) -> dict[str, Any]:
-    from . import instantane, vision
+    from . import instantane, permissions, vision
     cible = str(args.get("texte", "")).strip()
     if not cible:
         return _erreur("Donne le texte du bouton ou du lien.")
@@ -1188,8 +1188,12 @@ async def cliquer_texte(args: dict[str, Any]) -> dict[str, Any]:
     if await attente.ecran_verrouille():
         return _erreur("Le Mac est verrouillé : rien n'est visible à l'écran.")
     try:
-        touche = await asyncio.to_thread(vision.cliquer_sur, cible, None, 2.0, instantane.engage)
-    except vision.Refuse as r:  # la cible était anodine, le bouton trouvé ne l'est pas
+        touche = await asyncio.to_thread(vision.cliquer_sur, cible, None, 2.0, instantane.engage,
+                                         permissions.clic_rapide_interdit)
+    except vision.Refuse as r:  # la cible était anodine, le bouton trouvé ne l'est pas, ou pas l'app où il est
+        if r.app:
+            return _erreur(f"« {r.texte} » est dans {r.app}, où un geste compte : regarde avec mcp__mac__see et "
+                           "clique avec mcp__mac__click, qui fait ses vérifications.")
         return _erreur(f"Le bouton trouvé, « {r.texte} », {engage}")
     if touche is None:
         raison = vision.erreur() or f"« {cible} » n'est pas visible à l'écran en ce moment"

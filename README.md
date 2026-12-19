@@ -512,6 +512,10 @@ Ce qu'il faut savoir :
     affiché. Il vérifie aussi le bouton vraiment trouvé : « continuer » qui tomberait sur « Continuer et payer »
     n'est pas cliqué (Claude reprend, avec ses vérifications).
   - **« Clique là »**, « clique ici » : un clic là où est ta souris, tout de suite.
+  - **Il regarde où tombe le clic** : juste avant de cliquer, il demande à macOS quelle fenêtre est sous ce point
+    (le regard lit tout l'écran, une conversation Messages derrière Safari comprise). Messages, WhatsApp, un
+    terminal, le trousseau, ton iPhone, une fenêtre de mot de passe ou d'autorisation, les Réglages : pas de clic
+    rapide, Claude reprend avec ses vérifications.
   - **Ta main a la priorité** : si tu bouges la souris pendant un enchaînement, il s'arrête (« Je te laisse la
     main. »).
   - **Claude voit ce que tu vois** : le texte de l'écran (1 500 caractères au plus, `JERVIS_VISION_CLAUDE`), l'app
@@ -528,6 +532,8 @@ Ce qu'il faut savoir :
     à l'écran, jamais de relancer une recherche à la place. Ce clic rapide ne sert que pour les gestes anodins :
     devant Messages, WhatsApp, un terminal, ton iPhone, pendant un appel ou depuis ton iPhone, il passe par le clic
     habituel (`mcp__mac__click`) et ses vérifications. Le journal dit « 🖱 Cliqué sur … » ou « 🖱 Pas trouvé ».
+    Le programme du regard (et celui de la petite fenêtre) est compilé dans `outils/compile/`, avec son code :
+    Steve ne peut pas le remplacer sans ton mot de passe, alors qu'il tourne avec le droit de voir l'écran.
   Ce que ce n'est pas : un modèle qui regarde une vidéo et entend en même temps (celui de Skydive, chez OpenAI, ne se
   copie pas). C'est de la lecture de texte : il ne « comprend » pas une image, un graphique ou une icône sans mot
   (pour ça, Claude prend toujours une capture). `JERVIS_VISION=non` éteint tout. Test :

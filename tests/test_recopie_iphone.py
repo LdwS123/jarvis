@@ -231,6 +231,11 @@ verifier("clic rapide : seul dans Safari ; Messages, WhatsApp, un terminal, l'iP
 verifier("clic rapide pendant un appel : renvoyé vers mcp__mac__click", "mcp__mac__click" in r["appel"], True)
 verifier("clic rapide à distance, ou après une page lue : refusé", (r["à distance"], r["après une page"]),
          ("PermissionResultDeny", "PermissionResultDeny"))
+verifier("clic_rapide_interdit, l'app sous le point : Safari, Chrome, Cursor oui ; le reste non",
+         [permissions.clic_rapide_interdit(a) for a in ("Safari", "Google Chrome", "Cursor", "Messages", "WhatsApp",
+                                                        "iTerm2", IPHONE, "SecurityAgent", "Réglages Système",
+                                                        "loginwindow", "Python", "")],
+         [False, False, False] + [True] * 9)
 
 # --- Le réglage ---------------------------------------------------------------------------------------------------
 vu = {}

@@ -1037,7 +1037,8 @@ def _ouvrir_app() -> bool:
 
 
 SOURCE_FENETRE = config.DOSSIER / "outils" / "fenetre_agent.swift"
-APP_FENETRE = config.ESPACE / "fenetre" / "Fenetre agent.app"   # fabriquée ici, à la première ouverture
+# Fabriquée à la première ouverture, dans outils/ (son code, protégé) : elle tourne hors cage
+APP_FENETRE = config.DOSSIER / "outils" / "compile" / "Fenetre agent.app"
 ID_FENETRE = "local.jervis.fenetre"
 
 
