@@ -201,6 +201,13 @@ ax.raccourci = lambda pid, code, drapeaux=0: envoyees.append((pid, code, drapeau
 verifier("cmd+w : envoyé à l'app devant", (endirect.touches("cmd+w"), envoyees), ({"fait": True}, [(42, 13, 0x100000)]))
 for combi in ("cmd+q", "cmd+option+echap", "cmd+effacer", "cmd+maj+effacer"):
     verifier(f"{combi} : refusé", endirect.touches(combi)["fait"], False)
+# Un seul nom par touche : « retour » est Entrée, « esc » Échap. Et ⌘ + q/effacer/échap, quels que soient les
+# autres modificateurs.
+verifier("« cmd+retour » : c'est Entrée", endirect.lire_touches("cmd+retour")[1], "entree")
+verifier("« cmd+option+esc » : c'est Échap", endirect.lire_touches("cmd+option+esc")[1], "echap")
+for combi in ("cmd+retour", "ctrl+return", "cmd+option+esc", "cmd+ctrl+option+q", "cmd+option+maj+q",
+              "cmd+ctrl+effacer", "cmd+maj+backspace", "cmd+option+w", "cmd+maj+w"):
+    verifier(f"{combi} : refusé", endirect.touches(combi)["fait"], False)
 for combi in ("cmd+entree", "ctrl+entree", "maj+entree"):
     verifier(f"{combi} (envoie souvent) : refusé", endirect.touches(combi)["fait"], False)
 ecran.app = "Terminal"

@@ -48,6 +48,10 @@ verifier("à voix haute : « c'est fait », « c'est réglé », « done » → 
          [m.lire_accord(t) for t in ("c'est fait", "C’est fait !", "ok c'est réglé", "done")], [True] * 4)
 verifier("à voix haute : « pas encore » → non", [m.lire_accord(t) for t in ("pas encore", "c'est pas encore fait")],
          [False, False])
+verifier("à voix haute : « vas-y », « tu y vas », « fonce » → oui",
+         [m.lire_accord(t) for t in ("vas-y", "tu y vas", "fonce")], [True] * 3)
+verifier("à voix haute : « n'y va pas », « on n'y va pas », « ne fonce pas » → non",
+         [m.lire_accord(t) for t in ("n'y va pas", "on n'y va pas", "ne fonce pas", "tu n'y vas pas")], [False] * 4)
 
 
 async def standard_et_relais() -> dict:

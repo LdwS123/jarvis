@@ -53,7 +53,8 @@ OUI = re.compile(r"\b(oui|ouais|ouep|yes|vas[- ]y|ok|okay|d'accord|confirme|go|b
                  r"|(?:tu )?y vas|on y va|fonce)\b",
                  re.IGNORECASE)
 NON = re.compile(r"\b(non|nan|surtout pas|annule|arrête|stop|laisse tomber|attends|pas maintenant|pas ça"
-                 r"|ne (?:le |l')?(?:fais|envoie) pas|n'envoie pas|ne fais rien|pas encore|pas (?:encore )?fait)\b",
+                 r"|ne (?:le |l')?(?:fais|envoie) pas|n'envoie pas|ne fais rien|pas encore|pas (?:encore )?fait"
+                 r"|(?:n['’]|ne )?y va(?:s)? pas|ne fonce pas)\b",
                  re.IGNORECASE)
 # « pas de souci », « n'hésite pas » : des oui qui contiennent « pas ».
 OUI_MALGRE_PAS = re.compile(r"\b(pas de (?:souci|soucis|problème)|n'hésite pas|pourquoi pas)\b", re.IGNORECASE)

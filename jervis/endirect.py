@@ -384,10 +384,15 @@ TOUCHES = {**{c: k for c, k in zip("asdfhgzxcvbqweryt123465=97-80]ou[ip", (
 MODIFS = {"cmd": 0x100000, "commande": 0x100000, "⌘": 0x100000, "maj": 0x20000, "shift": 0x20000, "⇧": 0x20000,
           "option": 0x80000, "alt": 0x80000, "⌥": 0x80000, "ctrl": 0x40000, "controle": 0x40000, "⌃": 0x40000}
 # Ce qui ne se rattrape pas, ou ferme plus qu'un onglet : quitter l'app, forcer à quitter, mettre à la corbeille,
-# vider l'historique, fermer la session, verrouiller.
-TOUCHES_REFUSEES = {("cmd", "q"), ("cmd+option", "echap"), ("cmd", "effacer"), ("cmd+option", "effacer"),
-                    ("cmd+maj", "effacer"), ("cmd+maj", "q"), ("cmd+ctrl", "q"), ("cmd+option+maj", "echap"),
-                    ("cmd+maj", "w")}
+# vider l'historique, fermer la session, verrouiller. Par touche, quels que soient les autres modificateurs avec
+# ⌘ (une liste de combinaisons exactes en laissait passer : ⌘⌃⌥Q…). ⌘W seul reste permis : il ferme un onglet.
+TOUCHES_REFUSEES_AVEC_CMD = {"q", "effacer", "echap"}
+
+
+def _refusee(mods: str, touche: str) -> bool:
+    if "cmd" not in mods.split("+"):
+        return False
+    return touche in TOUCHES_REFUSEES_AVEC_CMD or (touche == "w" and mods != "cmd")
 
 
 def lire_touches(combinaison: str) -> tuple[str, str, int, int] | None:
@@ -398,7 +403,8 @@ def lire_touches(combinaison: str) -> tuple[str, str, int, int] | None:
     if not morceaux:
         return None
     noms = {"command": "cmd", "commande": "cmd", "shift": "maj", "alt": "option", "controle": "ctrl",
-            "control": "ctrl", "escape": "echap", "return": "entree", "enter": "entree", "space": "espace"}
+            "control": "ctrl", "escape": "echap", "return": "entree", "enter": "entree", "space": "espace",
+            "retour": "entree", "esc": "echap", "delete": "effacer", "backspace": "effacer"}  # un seul nom par touche
     morceaux = [noms.get(m, m) for m in morceaux]
     *mods, touche = morceaux
     if any(m not in MODIFS for m in mods) or touche not in TOUCHES:
@@ -417,15 +423,16 @@ def touches(combinaison: str) -> dict[str, Any]:
     if lu is None:
         return {"fait": False, "pourquoi": "touche inconnue : écris-la comme « cmd+w », « entree », « espace »"}
     mods, touche, drapeaux, code = lu
-    if (mods, touche) in TOUCHES_REFUSEES:
+    if _refusee(mods, touche):
         return {"fait": False, "pourquoi": "ce raccourci ferme l'app ou efface : pas en direct"}
-    if touche == "entree" and mods:  # ⌘Entrée envoie un mail, un message, un formulaire
+    if code == TOUCHES["entree"] and mods:  # ⌘Entrée envoie un mail, un message, un formulaire
         return {"fait": False, "pourquoi": "un raccourci avec Entrée envoie souvent : confier_a_steve"}
     v = vision.vue()
     if v is None or permissions.clic_rapide_interdit(v.app):
         return {"fait": False, "pourquoi": "pas de touche dans cette app : confier_a_steve"}
     pid = ax.pid_devant()
-    if touche in {"entree", "espace"} and not mods and (refus := _valide_engage(pid, touche == "entree")):
+    if code in {TOUCHES["entree"], TOUCHES["espace"]} and not mods and (
+            refus := _valide_engage(pid, code == TOUCHES["entree"])):
         return {"fait": False, "pourquoi": refus}
     return {"fait": bool(pid and ax.raccourci(pid, code, drapeaux))}
 
