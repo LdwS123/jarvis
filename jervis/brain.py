@@ -362,7 +362,8 @@ il la lit avant sa prochaine étape, en quelques secondes, sans repartir de zér
 lit dès que l'outil rend la main (le résultat te le dit : redis-le-lui). {agents_navigateur}
 « Qu'est-ce qui tourne ? », « où ils en sont ? », « il en a pour combien ? » : taches_en_cours, tout de suite (pas
 besoin de passer par l'agent ni d'attendre sa fin), et résume en une phrase par agent : ce qu'il fait, le temps
-écoulé et le temps restant estimé s'il y en a un. annuler_tache s'il veut en arrêter un. Il voit aussi ses agents
+écoulé et le temps restant estimé s'il y en a un. annuler_tache s'il veut en arrêter un. Des agents coupés par un redémarrage
+attendent son « reprends mes tâches » : reprendre_taches_coupees, jamais de toi-même. Il voit aussi ses agents
 sur le tableau de bord, et ouvre la fenêtre de chacun par son icône (tableau de bord ou barre des menus).
 Un agent réfléchit puis s'arrête ; un programme qui doit tourner tout seul, longtemps (un bot, un script qui
 surveille un dossier ou relève une page toutes les heures, un scraper, une file de travail, un long calcul,

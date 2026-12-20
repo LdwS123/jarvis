@@ -1179,7 +1179,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        # Répondre dans une conversation : « ENVOYÉ : 2 message(s) », sans nom (reponses.py).
                        r"repondre|"
                        r"mettre_a_la_corbeille|verifier_autorisations|memoire_du_mac|depenses|tableau_de_bord|fenetre_agent|"
-                       r"lancer_tache_de_fond|annuler_tache|dire_a_un_agent|programmer_annonce|annuler_programme|"
+                       r"lancer_tache_de_fond|annuler_tache|reprendre_taches_coupees|dire_a_un_agent|programmer_annonce|annuler_programme|"
                        # Un bouton posé sur son téléphone : « c'est posé », écrit par le code (poche.py).
                        r"sur_le_telephone|"
                        # Le graphe ne contient que les faits de sa mémoire (graphe.py), déjà dans ses consignes.

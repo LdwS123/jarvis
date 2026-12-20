@@ -333,6 +333,7 @@ class Taches:
         self._boucle: asyncio.AbstractEventLoop | None = None  # celle de Steve : le tableau y envoie ses annulations
         self._extinction = False   # Steve s'éteint : ses agents sont coupés, mais restent à reprendre
         self._durees: list[dict[str, Any]] | None = None   # les agents finis (DUREES), lus une fois puis tenus à jour
+        self._coupees: list[dict[str, Any]] = []   # coupés par un redémarrage, en attente de ton « reprends » (REPRISE_TACHES)
 
     # --- Combien de temps il lui reste ---
     def durees(self) -> list[dict[str, Any]]:
@@ -372,27 +373,52 @@ class Taches:
             return  # on s'éteint : on garde la liste telle quelle pour le prochain démarrage
         vivantes = [{"titre": t.titre, "brief": t.brief, "session": t.session, "debut": t.debut.isoformat()}
                     for t in self._taches.values() if not t.lecture_seule and t.au_rapport is None and t.brief]
+        vivantes += self._coupees  # toujours à reprendre au prochain démarrage, tant que tu ne les as pas relancés
         with contextlib.suppress(OSError):
             TACHES_VIVANTES.parent.mkdir(parents=True, exist_ok=True)
             TACHES_VIVANTES.write_text(json.dumps(vivantes, ensure_ascii=False, indent=1), encoding="utf-8")
 
     def reprendre(self) -> int:
-        """Au démarrage : relance les agents qu'un redémarrage a coupés, dans leur session (ils savent où ils en
-        étaient). Une tâche de plus de 12 heures est abandonnée. Renvoie combien sont repartis."""
-        anciennes, repris = self._lire_vivantes(), 0
-        for t in anciennes:
+        """Au démarrage : les agents qu'un redémarrage a coupés (une tâche de plus de 12 heures est abandonnée).
+        Avec REPRISE_TACHES=oui, ils repartent tout de suite dans leur session (ils savent où ils en étaient) ;
+        par défaut (« demande »), ils attendent ton « reprends mes tâches » (reprendre_coupees) ; « non » : oubliés.
+        Renvoie combien sont repartis."""
+        valides = []
+        for t in self._lire_vivantes():
             try:
                 debut = datetime.fromisoformat(t["debut"])
-            except (KeyError, ValueError):
+            except (KeyError, ValueError, TypeError):
                 continue
-            if datetime.now() - debut > timedelta(hours=12) or not t.get("brief"):
-                continue
-            self.lancer(t.get("titre", "sans titre"), t["brief"], session=t.get("session", ""), debut=debut)
-            repris += 1
-        if repris:
-            self._journal(f"   🧵 {repris} tâche(s) de fond reprise(s) après le redémarrage")
+            if datetime.now() - debut <= timedelta(hours=12) and t.get("brief"):
+                valides.append(t)
+        mode = config.REPRISE_TACHES
+        if mode in {"oui", "on", "1"}:
+            self._coupees = valides
+            return self._relancer_coupees("après le redémarrage")
+        self._coupees = valides if mode not in {"non", "off", "0"} else []
+        if self._coupees:
+            self._journal(f"   🧵 {len(self._coupees)} tâche(s) de fond coupée(s) par le redémarrage, en attente : "
+                          "dis « reprends mes tâches » pour les relancer")
         self._noter_vivantes()
-        return repris
+        return 0
+
+    def _relancer_coupees(self, quand: str) -> int:
+        coupees, self._coupees = self._coupees, []
+        for t in coupees:
+            self.lancer(t.get("titre", "sans titre"), t["brief"], session=t.get("session", ""),
+                        debut=datetime.fromisoformat(t["debut"]))
+        if coupees:
+            self._journal(f"   🧵 {len(coupees)} tâche(s) de fond reprise(s) {quand}")
+        self._noter_vivantes()
+        return len(coupees)
+
+    def reprendre_coupees(self) -> str:
+        """Ton « reprends mes tâches » : les agents coupés par le redémarrage repartent là où ils en étaient."""
+        if not self._coupees:
+            return "Aucune tâche coupée en attente."
+        titres = " ; ".join(f"« {t.get('titre', 'sans titre')} »" for t in self._coupees)
+        n = self._relancer_coupees("à ta demande")
+        return f"{n} tâche(s) relancée(s) : {titres}."
 
     def lancer(self, titre: str, brief: str, au_rapport: Callable[[str], str | None] | None = None,
                lecture_seule: bool = False, session: str = "", debut: datetime | None = None) -> str:
@@ -421,8 +447,10 @@ class Taches:
 
     def lister(self) -> str:
         """Pour la voix : ce qui tourne (avec ce que chacun fait là, tout de suite) et ce qui vient de finir."""
+        coupees = ("Coupées par le redémarrage, en attente (reprendre_taches_coupees pour les relancer) : "
+                   + " ; ".join(f"« {t.get('titre', 'sans titre')} »" for t in self._coupees)) if self._coupees else ""
         if not self._taches and not self._histoire:
-            return "Aucune tâche en cours."
+            return "\n".join(filter(None, ["Aucune tâche en cours.", coupees]))
         maintenant = datetime.now()
         lignes = [self._ligne_voix(t, maintenant) for t in self._taches.values()]
         if not lignes:
@@ -430,6 +458,8 @@ class Taches:
         if self._histoire:
             lignes.append("Terminées récemment : " + " ; ".join(
                 f"{t.numero}. « {t.titre} » ({t.statut})" for t in list(self._histoire)[:4]))
+        if coupees:
+            lignes.append(coupees)
         return "\n".join(lignes)
 
     def _ligne_voix(self, t: Tache, maintenant: datetime) -> str:
@@ -1344,6 +1374,11 @@ def outils_fond(taches: Taches, programmateur: Programmateur) -> list:
     async def taches_en_cours(_args: dict[str, Any]) -> dict[str, Any]:
         return _t(taches.lister())
 
+    @tool("reprendre_taches_coupees", "Relance les agents qu'un redémarrage de Steve a coupés (taches_en_cours les "
+          "liste) : seulement quand il le demande (« reprends mes tâches », « relance ce qui tournait »).", {})
+    async def reprendre_taches_coupees(_args: dict[str, Any]) -> dict[str, Any]:
+        return _t(taches.reprendre_coupees())
+
     @tool("annuler_tache", "Annule une tâche de fond par son numéro (vu avec taches_en_cours).", {"numero": int})
     async def annuler_tache(args: dict[str, Any]) -> dict[str, Any]:
         return _t(taches.annuler(int(args["numero"])))
@@ -1378,5 +1413,5 @@ def outils_fond(taches: Taches, programmateur: Programmateur) -> list:
         return _t(taches.dire(int(args["numero"]), str(args.get("texte", ""))))
 
     return [*boucle.outils_boucle(programmateur.boucles), *lot.outils_lot(programmateur.lots),
-            *confiance.outils_confiance(), lancer_tache_de_fond, taches_en_cours, annuler_tache, dire_a_un_agent, programmer_annonce,
+            *confiance.outils_confiance(), lancer_tache_de_fond, taches_en_cours, reprendre_taches_coupees, annuler_tache, dire_a_un_agent, programmer_annonce,
             lister_programmes, annuler_programme]

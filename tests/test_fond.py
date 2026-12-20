@@ -364,6 +364,43 @@ async def main() -> None:
              (True, True, True))
 
 
+
+def reprise_apres_redemarrage() -> None:
+    """Les agents coupés par un redémarrage : en attente de ton « reprends », pas relancés d'un coup."""
+    import json
+    from datetime import datetime, timedelta
+    maintenant = datetime.now()
+    notees = [{"titre": "Vols Lisbonne", "brief": "cherche", "session": "s1", "debut": maintenant.isoformat()},
+              {"titre": "Mails YC", "brief": "écris", "session": "s2", "debut": maintenant.isoformat()},
+              {"titre": "Trop vieille", "brief": "x", "session": "", "debut": (maintenant - timedelta(hours=13)).isoformat()}]
+    lancees: list[str] = []
+
+    def nouvelles() -> fond.Taches:
+        fond.TACHES_VIVANTES.write_text(json.dumps(notees), encoding="utf-8")
+        t = fond.Taches(fond.Standard(), lambda _l: None)
+        t.lancer = lambda titre, brief, **k: lancees.append(titre) or "lancée"
+        return t
+
+    config.REPRISE_TACHES = "demande"
+    t = nouvelles()
+    verifier("reprise (demande) : rien ne repart au démarrage", (t.reprendre(), lancees), (0, []))
+    verifier("reprise (demande) : taches_en_cours les montre", "Vols Lisbonne" in t.lister() and "Trop vieille" not in t.lister(), True)
+    verifier("reprise (demande) : gardées sur le disque pour le prochain démarrage",
+             [x["titre"] for x in json.loads(fond.TACHES_VIVANTES.read_text(encoding="utf-8"))], ["Vols Lisbonne", "Mails YC"])
+    verifier("reprise (demande) : « reprends mes tâches »", (t.reprendre_coupees().startswith("2 tâche(s) relancée(s)"), lancees),
+             (True, ["Vols Lisbonne", "Mails YC"]))
+    verifier("reprise (demande) : une seule fois", t.reprendre_coupees(), "Aucune tâche coupée en attente.")
+    lancees.clear()
+    config.REPRISE_TACHES = "oui"
+    verifier("reprise (oui) : relancées tout de suite", (nouvelles().reprendre(), lancees), (2, ["Vols Lisbonne", "Mails YC"]))
+    lancees.clear()
+    config.REPRISE_TACHES = "non"
+    t = nouvelles()
+    verifier("reprise (non) : oubliées", (t.reprendre(), lancees, t.reprendre_coupees()), (0, [], "Aucune tâche coupée en attente."))
+    config.REPRISE_TACHES = "demande"
+
+
 asyncio.run(main())
+reprise_apres_redemarrage()
 print(f"\n{'✅' if not echecs else '❌'} fond : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

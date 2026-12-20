@@ -408,7 +408,9 @@ verifier("…l'image en base64", base64.b64decode(message[0]["message"]["content
 for phrase, attendu in (("Steve, regarde avec moi", True), ("tu vois la vidéo ?", True),
                         ("clique sur Connexion", True), ("ferme l'onglet", True), ("c'est quoi ça ?", True),
                         ("Look at this page", True), ("quelle heure est-il", False), ("envoie un mail à Paul", False),
-                        ("rappelle-moi demain", False), ("quelle est la météo", False)):
+                        ("rappelle-moi demain", False), ("quelle est la météo", False),
+                        ("(écrit) fais un gros truc", False), ("(écrit) regarde ma page", True),
+                        ("c'est écrit quoi là ?", True)):
     verifier(f"« {phrase} » : {'regarde' if attendu else 'ne regarde pas'}", vision.parle_de_l_ecran(phrase), attendu)
 config.VISION_DEMANDE = False
 verifier("VISION_DEMANDE=non : il regarde à chaque phrase", vision.a_regarder("quelle heure est-il"), True)

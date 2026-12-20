@@ -129,6 +129,10 @@ LOT_MEMOIRE_GO = float(_env("LOT_MEMOIRE_GO", "2"))
 CONFIANCE_PLAFOND_JOUR = int(_env("CONFIANCE_PLAFOND_JOUR", "100"))
 CONFIANCE_REPRISE_H = float(_env("CONFIANCE_REPRISE_H", "24"))
 TACHES_MAX = max(int(_env("TACHES_MAX", "8")), LOT_PARALLELE + 1)   # agents de fond en même temps (un reste libre pour toi)
+# Les agents qu'un redémarrage de Steve a coupés : « demande » (par défaut) les garde de côté sans les relancer,
+# ils repartent quand tu le dis (« reprends mes tâches ») ; « oui » les relance tout seuls au démarrage (avant :
+# trois agents repartaient d'un coup pendant que tu lui parlais) ; « non » les abandonne.
+REPRISE_TACHES = _env("REPRISE_TACHES", "demande").lower()
 # Chaque agent de fond peut lui-même confier des morceaux indépendants à des sous-agents (en parallèle, dans sa
 # tâche), qui font le travail et lui rendent le résultat. JERVIS_SOUS_AGENTS=non : chaque agent travaille seul.
 SOUS_AGENTS = _env("SOUS_AGENTS", "oui").lower() not in {"non", "off", "0"}

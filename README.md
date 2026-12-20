@@ -2534,6 +2534,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_CONTEXTE_MAX` | 300000 (150000 si `CONTEXTE_1M=non`) | au-delà de ce que relit un appel (en jetons), conversation neuve entre deux demandes, avec le fil, avant que sa mémoire de travail ne déborde. 0 = jamais |
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |
 | `JERVIS_TACHES_MAX` | 8 | nombre d'agents de fond en même temps |
+| `JERVIS_REPRISE_TACHES` | demande | les agents coupés par un redémarrage de Steve : `demande` les garde de côté jusqu'à ton « reprends mes tâches » (le journal dit combien attendent) ; `oui` les relance tout seuls au démarrage ; `non` les oublie |
 | `JERVIS_SOUS_AGENTS` | oui | chaque agent de fond peut confier ses morceaux indépendants à des sous-agents ; `non` = chacun travaille seul |
 | `JERVIS_RACCOURCIS_TELEPHONE` | (aucun) | tes Raccourcis iOS qu'il peut te proposer d'un toucher, séparés par des virgules |
 | `JERVIS_DEPOT_MAX_MO` | 25 | taille max d'une photo ou d'un fichier que ton téléphone lui envoie |

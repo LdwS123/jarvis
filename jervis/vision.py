@@ -317,9 +317,11 @@ _PARLE_ECRAN = re.compile(
 
 def parle_de_l_ecran(texte: str) -> bool:
     """Ta phrase parle-t-elle de ce qu'il y a à l'écran ? (« regarde ça », « clique sur Connexion », « tu vois la
-    vidéo ? »)"""
+    vidéo ? »). La marque d'origine du début (« (écrit) », « (iPhone) ») ne compte pas : sinon chaque demande
+    écrite, avec son « écrit », ouvrait les yeux."""
     import unicodedata
-    simple = "".join(c for c in unicodedata.normalize("NFD", (texte or "").lower().replace("’", "'"))
+    texte = re.sub(r"^\s*\([^()]{1,30}\)\s*", "", texte or "")
+    simple = "".join(c for c in unicodedata.normalize("NFD", texte.lower().replace("’", "'"))
                      if unicodedata.category(c) != "Mn")
     return bool(_PARLE_ECRAN.search(simple))
 
