@@ -135,6 +135,10 @@ class Lots:
         self._annoncer = annoncer    # une phrase pour Steve (un lot fini)
         self._journal = journal
         self._horloge = horloge
+
+    def reprendre(self) -> None:
+        """Au démarrage de Steve seulement (Programmateur.tourner) : ce qu'un redémarrage a coupé passe « interrompu ».
+        Jamais à la simple construction : un test ou un autre programme écraserait les lots qui tournent."""
         etat = lire()
         coupes = 0
         for lot in etat["lots"]:      # un redémarrage : ses agents n'y sont plus (et ne sont pas relancés)

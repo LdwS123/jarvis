@@ -19,7 +19,7 @@ threading.Timer(30, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).sta
 from claude_agent_sdk import ResultMessage  # noqa: E402
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny  # noqa: E402
 
-from jervis import boucle, compteur, confiance, config, fond, objectifs  # noqa: E402
+from jervis import boucle, compteur, confiance, config, fond, lot, objectifs  # noqa: E402
 
 echecs: list[str] = []
 total = 0
@@ -36,6 +36,7 @@ def verifier(nom: str, obtenu, attendu) -> None:
 TEMP = Path(tempfile.mkdtemp())
 boucle.FICHIER = TEMP / "boucles.json"
 boucle.DOSSIER_TRAVAIL = TEMP / "chantiers"
+lot.FICHIER, lot.DOSSIER = TEMP / "lots.json", TEMP / "lots"                   # jamais tes vrais lots
 confiance.FICHIER, confiance.AUDIT = TEMP / "confiance.json", TEMP / "audit.jsonl"   # le gardien compte et note
 objectifs.FICHIER = TEMP / "objectifs.md"
 fond.TACHES_VIVANTES = TEMP / "taches_vivantes.json"

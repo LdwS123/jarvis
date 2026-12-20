@@ -23,7 +23,7 @@ threading.Timer(60, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).sta
 from claude_agent_sdk import (AssistantMessage, ResultMessage, StreamEvent, TextBlock, ToolResultBlock,  # noqa: E402
                               ToolUseBlock, UserMessage)
 
-from jervis import brain, chat, compteur, config, fond, graphe, lecons, outils, tableau  # noqa: E402
+from jervis import boucle, brain, chat, compteur, config, fond, graphe, lecons, lot, outils, tableau  # noqa: E402
 
 echecs: list[str] = []
 total = 0
@@ -44,6 +44,9 @@ fond.ETAT_RONDE = TMP / "ronde.json"
 fond.ETAT_BRIEFING = TMP / "briefing_fait.txt"
 fond.REUNIONS_A_VENIR = TMP / "reunions_a_venir.json"   # jamais ton vrai agenda relevé
 config.FICHIER_INITIATIVE = TMP / "initiative.md"
+lot.FICHIER, lot.DOSSIER = TMP / "lots.json", TMP / "lots"                  # jamais tes vrais lots,
+boucle.FICHIER, boucle.DOSSIER_TRAVAIL = TMP / "boucles.json", TMP / "chantiers"   # ni tes boucles,
+fond.TACHES_VIVANTES, fond.DUREES = TMP / "taches_vivantes.json", TMP / "durees.json"   # ni tes agents en cours
 outils.JOURNAL = TMP / "conversations.jsonl"
 noter_echange_vrai, journal_ecrit = outils.noter_echange, []
 outils.noter_echange = lambda *a, **k: journal_ecrit.append((*a, k))

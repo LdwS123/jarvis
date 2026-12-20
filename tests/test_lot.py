@@ -7,6 +7,7 @@ Sans Claude ni réseau : les agents sont de fausses tâches, l'état vit dans un
 """
 
 import asyncio
+import inspect
 import os
 import tempfile
 import threading
@@ -15,7 +16,7 @@ from pathlib import Path
 
 threading.Timer(30, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
-from jervis import boucle, confiance, config, lot  # noqa: E402
+from jervis import boucle, confiance, config, fond, lot  # noqa: E402
 
 echecs: list[str] = []
 total = 0
@@ -219,6 +220,11 @@ async def pannes() -> None:
     # un redémarrage : plus aucun agent, et le lot ne repart pas tout seul
     fausses2 = FaussesTaches()
     lots2 = lot.Lots(fausses2, annonces.append, lambda _l: None, lambda: T0)
+    verifier("construire le moteur (un test, un autre programme) ne touche pas à ce qui tourne",
+             [i["statut"] for i in lot.lire()["lots"][0]["items"]], ["raté", "raté", "en cours"])
+    verifier("… c'est Steve qui le note, à son démarrage",
+             "self.lots.reprendre()" in inspect.getsource(fond.Programmateur.tourner), True)
+    lots2.reprendre()
     verifier("un redémarrage : ce qui tournait est « interrompu »",
              [i["statut"] for i in lot.lire()["lots"][0]["items"]], ["raté", "raté", "interrompu"])
     await lots2.tourner()

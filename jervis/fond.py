@@ -1014,6 +1014,9 @@ class Programmateur:
         if self._taches is not None:  # les agents coupés par un redémarrage reprennent leur travail
             with contextlib.suppress(Exception):
                 self._taches.reprendre()
+        if self.lots is not None:     # ses lots, eux, ne repartent pas : les coupés sont notés « interrompu »
+            with contextlib.suppress(Exception):
+                self.lots.reprendre()
         while True:
             try:
                 await self._echeances()
