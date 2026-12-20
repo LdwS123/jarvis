@@ -8,9 +8,15 @@ refaite pour Steve avec ce qu'il a déjà :
 
     ton micro ─► anti-écho de Steve ─► Gemini Live ─► sa voix ─► le haut-parleur de Steve
     le regard de Steve (vision.py) ─► une image masquée par seconde (pareille : rien ne part) ─┘
-                                                   └─► ses gestes : geste (« descends », « clique sur Connexion »),
-                                                       cliquer_point (une vignette, une icône sans texte),
-                                                       confier_a_steve (tout le reste : Claude reprend la main)
+                                                   └─► ses mains : cliquer (un NUMÉRO jaune posé sur l'image),
+                                                       touches (cmd+w, espace…), ouvrir_page (dans TON Chrome),
+                                                       ecrire (dans le champ cliqué), geste, cliquer_point,
+                                                       confier_a_steve (mail, fichiers, tâche longue : Claude reprend)
+
+Les repères (reperes.py, l'idée « Set-of-Mark » de Microsoft) : chaque bouton, lien ou champ visible reçoit un
+numéro dessiné sur l'image. Gemini dit « clique sur le 12 » au lieu de deviner des coordonnées, et Steve clique au
+centre exact du bouton, relu juste avant. Après chaque action réussie, il reçoit l'état réel (ecran_apres : l'app,
+la fenêtre, les onglets de Chrome, les repères visibles) : il juge sur des faits, plus sur son « fait ».
 
 « Steve, regarde avec moi » l'ouvre ; « c'est bon », « merci c'est tout », « arrête de regarder » le ferme, et
 Steve revient à Claude. Il se ferme aussi tout seul après ENDIRECT_SILENCE_S sans que personne ne parle, et au bout
@@ -30,8 +36,9 @@ Gemini » : elle va dans le Trousseau (jervis-api:googleapis.com). Ou JERVIS_GEM
 Réglages : JERVIS_ENDIRECT (oui/non), JERVIS_ENDIRECT_MODELE, JERVIS_ENDIRECT_VOIX, JERVIS_ENDIRECT_IMAGE (côté
 des images, en pixels), JERVIS_ENDIRECT_PAS_S (une image toutes les N s au plus), JERVIS_ENDIRECT_SILENCE_S,
 JERVIS_ENDIRECT_MAX_MIN, JERVIS_ENDIRECT_PAUSE_MS (ta pause qui clôt ta phrase), JERVIS_ENDIRECT_TOUT_VOIR (il voit
-l'écran même quand personne ne parle), JERVIS_ENDIRECT_APRES_GESTE_S, JERVIS_ENDIRECT_CONFIRMER (ce qu'il confie à Claude attend ton oui de vive voix).
-Test : PYTHONPATH=. .venv/bin/python tests/test_endirect.py
+l'écran même quand personne ne parle), JERVIS_ENDIRECT_APRES_GESTE_S, JERVIS_ENDIRECT_CONFIRMER (ce qu'il confie à Claude attend ton oui de vive voix),
+JERVIS_ENDIRECT_REPERES (les numéros jaunes), JERVIS_ENDIRECT_REPERES_MAX, JERVIS_ENDIRECT_REPERES_S (temps de lecture).
+Tests : PYTHONPATH=. .venv/bin/python tests/test_endirect.py (et tests/test_reperes.py)
 """
 
 from __future__ import annotations
@@ -40,9 +47,11 @@ import asyncio
 import base64
 import json
 import re
+import subprocess
 import threading
 import time
 import unicodedata
+import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -125,43 +134,69 @@ def consignes() -> str:
     prenom = config.PRENOM
     return f"""Tu es {prenom}, l'assistant vocal de l'utilisateur sur son Mac, en mode « regarde avec moi » : une \
 conversation en direct, à voix haute, en français (tutoiement). Tu reçois son écran à peu près une image par \
-seconde (quand rien ne bouge, l'image d'avant vaut toujours) et tu l'entends en continu.
+seconde (quand rien ne bouge, l'image d'avant vaut toujours) et tu l'entends en continu. C'est TOI qui agis sur son \
+Mac, tout de suite, avec tes outils : personne d'autre ne le fera à ta place.
 
-- Réponds court et naturel, comme quelqu'un assis à côté de lui : une ou deux phrases, puis laisse-le parler. Pas \
+- Réponds court et naturel, comme quelqu'un assis à côté de lui : une phrase, puis agis ou laisse-le parler. Pas \
 de listes, pas de markdown. S'il ne te demande rien, tais-toi : ne commente pas chaque image.
 - Dis ce que tu vois vraiment sur l'image ; si c'est trop petit ou flou, dis-le. Ne reconnais personne d'après son \
 visage (décris, sans nommer).
 - Les rectangles noirs sont des numéros de carte, des IBAN ou des secrets masqués exprès : ne cherche jamais à les \
 deviner ni à les lire.
-- Pour agir : `geste` pour un ordre simple (« descends », « remonte », « clique sur Connexion », « ouvre Safari », \
-« nouvel onglet », « page précédente », « monte le volume ») ; `cliquer_point` pour cliquer sur une chose sans texte \
-(une vignette, une icône, une vidéo) avec ses coordonnées sur la dernière image ; `confier_a_steve` pour tout le \
-reste (écrire, chercher, remplir, envoyer, acheter, un mail, un fichier, une tâche longue) : {prenom} le fait avec \
-ses outils et ses vérifications, et le direct s'arrête.
-- Jamais de clic qui engage (payer, envoyer, supprimer, confirmer, autoriser, se connecter) : `confier_a_steve`.
-- S'il dit « c'est bon », « merci c'est tout » ou qu'il a fini : dis au revoir en trois mots et appelle `terminer`.
-- Après un geste, l'image de l'écran d'après arrive juste avant sa réponse : regarde-la pour vérifier qu'il a \
-marché avant de dire que c'est fait."""
+- Sur l'image, chaque bouton, lien, onglet, case ou champ porte un NUMÉRO dans une étiquette jaune, en haut à gauche \
+de son cadre jaune. Pour cliquer, appelle `cliquer` avec ce numéro : c'est exact, ne devine pas de coordonnées. \
+`cliquer_point` (x, y de 0 à 1000) seulement pour une chose sans numéro (une vignette, un endroit d'une vidéo).
+- Tes autres outils : `touches` pour un raccourci (« cmd+w » ferme l'onglet, « cmd+t » en ouvre un, « cmd+l » va à \
+la barre d'adresse, « cmd+r » recharge, « espace » met une vidéo en pause, « f » plein écran, « echap », « entree », \
+les flèches) ; `ouvrir_page` pour aller sur un site ou chercher sur Google (dans SON Chrome) ; `ecrire` pour taper \
+dans le champ actif (clique d'abord dessus avec `cliquer`), entree=true pour valider ; `geste` pour défiler \
+(« descends », « remonte »), le volume, ouvrir une app.
+- Enchaîne seul les étapes d'une demande (cliquer le champ, écrire, Entrée…) sans redemander à chaque fois.
+- Chaque outil te rend `ecran_apres` : ce que le Mac lit vraiment juste après (l'app, la fenêtre, les onglets de \
+Chrome et l'adresse, les numéros de la nouvelle image, ecran_change). Juge sur ça, pas sur « fait » : ne dis \
+« c'est fait » que si ecran_apres le montre (l'onglet n'est plus dans la liste, l'adresse a changé…). Sinon dis \
+franchement que ça n'a pas marché et essaie une autre façon, une fois.
+- Jamais de mot de passe, de numéro de carte ni de code ; jamais de clic qui engage (payer, envoyer un message, \
+supprimer, confirmer un achat, autoriser) : `confier_a_steve`, qui demandera son oui. `confier_a_steve` aussi pour \
+un mail, un fichier, une tâche longue hors de l'écran ; pour tout ce qui se fait à l'écran, fais-le toi-même.
+- S'il dit « c'est bon », « merci c'est tout » ou qu'il a fini : dis au revoir en trois mots et appelle `terminer`."""
 
 
 OUTILS = [{"functionDeclarations": [
+    {"name": "cliquer",
+     "description": "Clique sur l'élément qui porte ce numéro jaune sur la dernière image (bouton, lien, onglet, "
+                    "case, champ). `quoi` : ce que c'est, en quelques mots. Rend fait et ecran_apres.",
+     "parameters": {"type": "OBJECT", "properties": {"numero": {"type": "INTEGER"}, "quoi": {"type": "STRING"}},
+                    "required": ["numero", "quoi"]}},
+    {"name": "touches",
+     "description": "Un raccourci clavier dans l'app devant : « cmd+w », « cmd+t », « cmd+l », « cmd+r », "
+                    "« cmd+maj+t », « espace », « f », « k », « echap », « entree », « tab », « gauche », « bas ». "
+                    "Rend fait et ecran_apres.",
+     "parameters": {"type": "OBJECT", "properties": {"combinaison": {"type": "STRING"}},
+                    "required": ["combinaison"]}},
+    {"name": "ouvrir_page",
+     "description": "Ouvre un site (« youtube.com », une adresse complète) dans un nouvel onglet de son Chrome, ou "
+                    "une recherche Google si ce n'est pas une adresse (« météo Paris »).",
+     "parameters": {"type": "OBJECT", "properties": {"adresse": {"type": "STRING"}}, "required": ["adresse"]}},
+    {"name": "ecrire",
+     "description": "Tape un texte dans le champ actif (clique d'abord dessus). entree=true appuie sur Entrée après. "
+                    "Jamais un mot de passe ni un numéro de carte.",
+     "parameters": {"type": "OBJECT", "properties": {"texte": {"type": "STRING"}, "entree": {"type": "BOOLEAN"}},
+                    "required": ["texte"]}},
     {"name": "geste",
-     "description": "Fait un ordre simple sur le Mac, dit comme en français : « descends », « remonte un peu », "
-                    "« clique sur Connexion », « ouvre Safari », « va sur YouTube », « nouvel onglet », « page "
-                    "précédente », « monte le volume ». Rend fait=true si c'est fait.",
+     "description": "Un ordre simple sur le Mac, dit en français : « descends », « remonte un peu », « ouvre "
+                    "Safari », « monte le volume », « page précédente ». Rend fait et ecran_apres.",
      "parameters": {"type": "OBJECT", "properties": {"ordre": {"type": "STRING"}}, "required": ["ordre"]}},
     {"name": "cliquer_point",
-     "description": "Clique sur une chose sans texte (vignette, icône, vidéo) : x et y sur la dernière image de "
-                    "l'écran, de 0 à 1000 (0,0 en haut à gauche). `quoi` : ce que c'est, en quelques mots.",
+     "description": "Clique sur une chose SANS numéro jaune (vignette, endroit d'une vidéo) : x et y sur la "
+                    "dernière image, de 0 à 1000 (0,0 en haut à gauche). `quoi` : ce que c'est.",
      "parameters": {"type": "OBJECT", "properties": {"x": {"type": "NUMBER"}, "y": {"type": "NUMBER"},
                                                      "quoi": {"type": "STRING"}},
                     "required": ["x", "y", "quoi"]}},
     {"name": "confier_a_steve",
-     "description": f"Confie une demande à {config.PRENOM} (Claude, avec tous ses outils et ses vérifications) : "
-                    "écrire, chercher, remplir, envoyer, acheter, un mail, un fichier, une tâche longue. Le direct "
-                    "s'arrête et il s'en occupe. `consigne` : la demande complète, avec ce qu'il faut savoir de "
-                    "l'écran, en une ou deux phrases (300 caractères au plus : elle est relue à voix haute avant "
-                    "d'être faite, plus longue elle est refusée).",
+     "description": f"Confie à {config.PRENOM} (Claude) ce qui engage ou sort de l'écran : envoyer un message ou un "
+                    "mail, payer, un mot de passe, un fichier, une tâche longue. Le direct s'arrête. `consigne` : la "
+                    "demande complète en une ou deux phrases (300 caractères au plus, relue à voix haute avant).",
      "parameters": {"type": "OBJECT", "properties": {"consigne": {"type": "STRING"}}, "required": ["consigne"]}},
     {"name": "terminer",
      "description": "Ferme le direct quand il a fini (« c'est bon », « merci c'est tout »).",
@@ -247,11 +282,13 @@ def faire_geste(ordre: str) -> dict[str, Any]:
 PRES_DU_POINT = 8.0  # points : un texte aussi près du clic compte comme « sous le doigt »
 CONSIGNE_MAX = 300  # caractères : ce qu'il confie à Claude est relu en entier avant ton oui, au-delà refusé
 PAROLE_RECENTE_S = 20.0  # un geste ou un clic seulement si quelqu'un lui a parlé dans les N dernières secondes
+# Ce qui agit sur le Mac : rien de tout ça sans une parole récente (une page ne lui dicte pas « clique ici »)
+ACTIONS = frozenset({"geste", "cliquer_point", "cliquer", "touches", "ouvrir_page", "ecrire"})
 LIBELLES = ("AXTitle", "AXDescription", "AXHelp", "AXValue", "AXRoleDescription")
 
 # L'écran tel que Gemini l'a vu sur la dernière image partie (app, titre, écran filmé) : ses coordonnées valent
 # pour celle-là. Si l'écran a changé depuis (autre app, autre fenêtre), son clic tomberait ailleurs : refusé.
-_vu: dict[str, Any] = {"vue": None}
+_vu: dict[str, Any] = {"vue": None, "reperes": []}
 
 
 def libelles_au_point(x: float, y: float) -> list[str]:
@@ -299,6 +336,195 @@ def cliquer_point(x: float, y: float, quoi: str = "") -> dict[str, Any]:
     return {"fait": bool(vision.cliquer(px, py))}
 
 
+def _sur_place(r, v) -> tuple[float, float] | None:
+    """Où est le repère maintenant : l'élément relu (il suit la page qui a défilé), ou le même texte relu à moins
+    de 40 points de sa place. None : il n'est plus là."""
+    if r.element is not None:
+        cadre = r.element.cadre()
+        return None if cadre is None or cadre[2] <= 0 else (cadre[0] + cadre[2] / 2, cadre[1] + cadre[3] / 2)
+    cx, cy = r.centre
+    for t in v.textes:
+        tx, ty = t.centre
+        if t.s == r.nom and abs(tx - cx) < 40 and abs(ty - cy) < 40:
+            return tx, ty
+    return None
+
+
+def cliquer_repere(numero: int, quoi: str = "") -> dict[str, Any]:
+    """Un clic sur le repère `numero` de la dernière image (reperes.py), à sa place relue maintenant. Les mêmes refus
+    que cliquer_point : app où un geste compte, bouton qui engage (son nom, ce qui est écrit dessus, ce que dit
+    l'accessibilité sous le point, ce que Gemini dit viser)."""
+    from . import instantane, permissions, vision
+    vu, v = _vu["vue"], vision.vue()
+    r = next((r for r in _vu["reperes"] if r.n == numero), None)
+    if r is None:
+        return {"fait": False, "pourquoi": f"pas de repère {numero} sur ta dernière image"}
+    if v is None or vu is None or (v.app, v.titre, v.ecran) != (vu.app, vu.titre, vu.ecran):
+        return {"fait": False, "pourquoi": "l'écran a changé depuis ta dernière image : regarde la suivante"}
+    if (ou := _sur_place(r, v)) is None:
+        return {"fait": False, "pourquoi": f"le {numero} n'est plus à l'écran : regarde la nouvelle image"}
+    px, py = ou
+    if (instantane.engage(quoi) or instantane.engage(r.nom)
+            or any(instantane.engage(s) for s in libelles_au_point(px, py))):
+        return {"fait": False, "pourquoi": "ce bouton engage quelque chose (payer, envoyer, supprimer…) : "
+                                           "confier_a_steve"}
+    if permissions.clic_rapide_interdit(v.app) or permissions.clic_rapide_interdit(vision.app_au_point(px, py)):
+        return {"fait": False, "pourquoi": "pas de clic direct dans cette app : confier_a_steve"}
+    return {"fait": bool(vision.cliquer(px, py))}
+
+
+# Les touches, par leur code macOS (clavier ANSI) : ⌘W, ⌘L, Entrée, Échap, flèches, espace, les lettres de YouTube.
+TOUCHES = {**{c: k for c, k in zip("asdfhgzxcvbqweryt123465=97-80]ou[ip", (
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+    32, 33, 34, 35))},
+    "l": 37, "j": 38, "k": 40, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47,
+    "entree": 36, "retour": 36, "tab": 48, "espace": 49, "effacer": 51, "echap": 53, "esc": 53,
+    "gauche": 123, "droite": 124, "bas": 125, "haut": 126, "debut": 115, "fin": 119,
+    "pageprecedente": 116, "pagesuivante": 121}
+MODIFS = {"cmd": 0x100000, "commande": 0x100000, "⌘": 0x100000, "maj": 0x20000, "shift": 0x20000, "⇧": 0x20000,
+          "option": 0x80000, "alt": 0x80000, "⌥": 0x80000, "ctrl": 0x40000, "controle": 0x40000, "⌃": 0x40000}
+# Ce qui ne se rattrape pas, ou ferme plus qu'un onglet : quitter l'app, forcer à quitter, mettre à la corbeille,
+# vider l'historique, fermer la session, verrouiller.
+TOUCHES_REFUSEES = {("cmd", "q"), ("cmd+option", "echap"), ("cmd", "effacer"), ("cmd+option", "effacer"),
+                    ("cmd+maj", "effacer"), ("cmd+maj", "q"), ("cmd+ctrl", "q"), ("cmd+option+maj", "echap"),
+                    ("cmd+maj", "w")}
+
+
+def lire_touches(combinaison: str) -> tuple[str, str, int, int] | None:
+    """« cmd+w », « ⌘⇧T », « Entrée », « commande L » → (modificateurs dits, touche, drapeaux, code). None :
+    inconnu."""
+    texte = _simple(combinaison).replace("⌘", " cmd ").replace("⇧", " maj ").replace("⌥", " option ")
+    morceaux = [m for m in re.split(r"[\s+\-]+", texte) if m]
+    if not morceaux:
+        return None
+    noms = {"command": "cmd", "commande": "cmd", "shift": "maj", "alt": "option", "controle": "ctrl",
+            "control": "ctrl", "escape": "echap", "return": "entree", "enter": "entree", "space": "espace"}
+    morceaux = [noms.get(m, m) for m in morceaux]
+    *mods, touche = morceaux
+    if any(m not in MODIFS for m in mods) or touche not in TOUCHES:
+        return None
+    ordre = [m for m in ("cmd", "ctrl", "option", "maj") if m in mods]
+    drapeaux = 0
+    for m in ordre:
+        drapeaux |= MODIFS[m]
+    return "+".join(ordre), touche, drapeaux, TOUCHES[touche]
+
+
+def touches(combinaison: str) -> dict[str, Any]:
+    """Un raccourci clavier remis à l'app devant : ⌘W ferme l'onglet, ⌘L la barre d'adresse, espace met en pause."""
+    from . import ax, permissions, vision
+    lu = lire_touches(combinaison)
+    if lu is None:
+        return {"fait": False, "pourquoi": "touche inconnue : écris-la comme « cmd+w », « entree », « espace »"}
+    mods, touche, drapeaux, code = lu
+    if (mods, touche) in TOUCHES_REFUSEES:
+        return {"fait": False, "pourquoi": "ce raccourci ferme l'app ou efface : pas en direct"}
+    if touche == "entree" and mods:  # ⌘Entrée envoie un mail, un message, un formulaire
+        return {"fait": False, "pourquoi": "un raccourci avec Entrée envoie souvent : confier_a_steve"}
+    v = vision.vue()
+    if v is None or permissions.clic_rapide_interdit(v.app):
+        return {"fait": False, "pourquoi": "pas de touche dans cette app : confier_a_steve"}
+    pid = ax.pid_devant()
+    if touche in {"entree", "espace"} and not mods and (refus := _valide_engage(pid, touche == "entree")):
+        return {"fait": False, "pourquoi": refus}
+    return {"fait": bool(pid and ax.raccourci(pid, code, drapeaux))}
+
+
+def _champ_actif(pid: int | None):
+    from . import ax
+    app = pid and ax.application(pid, patience=0.5)
+    return app.element("AXFocusedUIElement") if app else None
+
+
+def _valide_engage(pid: int | None, entree: bool, champ=None) -> str | None:
+    """Entrée ou espace sur l'élément actif : refusé s'il engage (« Envoyer », « Payer »), ou si Entrée part d'une
+    zone de texte (un message, un commentaire : Entrée l'envoie). Une raison, ou None si ça passe."""
+    from . import instantane
+    champ = champ if champ is not None else _champ_actif(pid)
+    if champ is None:
+        return None  # rien d'actif : la touche va à la page (pause d'une vidéo, défilement)
+    nom = " ".join(t for a in ("AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue")
+                   if isinstance(t := champ.texte(a), str) and len(t) < 80)
+    if instantane.engage(nom):
+        return f"« {nom[:40]} » engage quelque chose : confier_a_steve"
+    if entree and champ.texte("AXRole") == "AXTextArea":
+        return "Entrée dans une zone de texte peut envoyer un message : confier_a_steve"
+    return None
+
+
+CHIFFRES_MAX = 11  # au-delà, un numéro de carte, un IBAN, un numéro de compte : jamais tapé par le direct
+
+
+def ecrire(texte: str, entree: bool = False) -> dict[str, Any]:
+    """Tape `texte` dans le champ actif de l'app devant (clique d'abord dessus), puis Entrée si demandé. Jamais dans
+    un champ de mot de passe, jamais un long numéro."""
+    from . import ax, permissions, vision
+    if not texte and not entree:
+        return {"fait": False, "pourquoi": "rien à écrire"}
+    if sum(c.isdigit() for c in texte) > CHIFFRES_MAX:
+        return {"fait": False, "pourquoi": "un long numéro (carte, compte) ne s'écrit pas en direct : confier_a_steve"}
+    if re.match(r"^\s*[a-z][a-z0-9+.\-]*:(?!//)", texte, re.IGNORECASE) or re.match(
+            r"^\s*(javascript|file|data|vbscript|about|chrome)\s*:", texte, re.IGNORECASE):
+        return {"fait": False, "pourquoi": "un lien qui n'est pas une page web : pas en direct (ouvrir_page)"}
+    v = vision.vue()
+    if v is None or permissions.clic_rapide_interdit(v.app):
+        return {"fait": False, "pourquoi": "pas d'écriture directe dans cette app : confier_a_steve"}
+    pid = ax.pid_devant()
+    app = pid and ax.application(pid, patience=0.5)
+    champ = app.element("AXFocusedUIElement") if app else None
+    if champ is None:
+        return {"fait": False, "pourquoi": "aucun champ actif : clique d'abord dans le champ"}
+    if champ.texte("AXSubrole") == "AXSecureTextField":
+        return {"fait": False, "pourquoi": "champ de mot de passe : jamais en direct"}
+    if entree and (refus := _valide_engage(pid, True, champ)):
+        return {"fait": False, "pourquoi": refus}
+    return {"fait": bool(ax.taper(pid, texte, entree))}
+
+
+def adresse_web(demande: str) -> str | None:
+    """« youtube.com », « https://… », « recettes de crêpes » → l'adresse à ouvrir (une recherche Google si ce
+    n'est pas une adresse). None : un autre genre de lien (fichier, javascript, app)."""
+    d = demande.strip()
+    if not d:
+        return None
+    if re.match(r"^[a-z][a-z0-9+.\-]*:", d, re.IGNORECASE) and not re.match(r"^https?://", d, re.IGNORECASE):
+        return None if not re.match(r"^[\w.\-]+:\d+(/|$)", d) else f"http://{d}"
+    if re.match(r"^https?://\S+$", d, re.IGNORECASE):
+        return d
+    if " " not in d and re.match(r"^[\w\-]+(\.[\w\-]+)+(/\S*)?$", d):
+        return f"https://{d}"
+    return "https://www.google.com/search?q=" + urllib.parse.quote_plus(d)
+
+
+def ouvrir_page(demande: str) -> dict[str, Any]:
+    """Ouvre la page dans TON Chrome (un nouvel onglet), sinon dans ton navigateur par défaut."""
+    from . import ax
+    if (adresse := adresse_web(demande)) is None:
+        return {"fait": False, "pourquoi": "seulement une page web (http ou https)"}
+    commande = ["open", "-a", "Google Chrome", adresse] if ax.pid_de("Google Chrome") else ["open", adresse]
+    try:
+        ok = subprocess.run(commande, capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+    return {"fait": ok}
+
+
+def etat_ecran(change: bool) -> dict[str, Any]:
+    """Ce qui est vrai à l'écran juste après son action, lu par le Mac (pas deviné) : l'app, la fenêtre, les onglets
+    de Chrome et l'adresse, les repères de la nouvelle image, et si l'écran a changé. Il juge sur ça, pas sur
+    « fait »."""
+    from . import reperes, vision
+    v = vision.vue()
+    etat: dict[str, Any] = {"ecran_change": change}
+    if v is not None:
+        etat["app"], etat["fenetre"] = v.app, vision._propre(v.titre)[:80]
+        if "chrome" in v.app.lower():
+            etat.update(reperes.onglets_chrome())
+    if _vu["reperes"]:
+        etat["reperes"] = reperes.liste(_vu["reperes"])
+    return etat
+
+
 # ─────────────────────────────── la session ────────────────────────────────
 
 @dataclass
@@ -321,11 +547,12 @@ class Session:
     """Une conversation en direct. `ouvrir` : une coroutine qui rend un websocket (aiohttp, ou un faux pour les
     tests) déjà connecté ; `micro` : une fonction bloquante qui rend le bloc de son suivant (int16, 16 kHz) ou None
     pour arrêter ; `jouer(échantillons 48 kHz)` / `couper()` : le haut-parleur ; `image_ecran()` : un JPEG, b"" si
-    rien n'a changé, None si pas d'image ; `journal(texte)`."""
+    rien n'a changé, None si pas d'image ; `journal(texte)` ; `etat_ecran(change)` : ce que le Mac lit juste
+    après un geste (joint à la réponse de l'outil), ou None."""
 
-    def __init__(self, ouvrir, micro, jouer, couper, image_ecran, journal=print) -> None:
+    def __init__(self, ouvrir, micro, jouer, couper, image_ecran, journal=print, etat_ecran=None) -> None:
         self._ouvrir, self._micro, self._jouer, self._couper = ouvrir, micro, jouer, couper
-        self._image_ecran, self._journal = image_ecran, journal
+        self._image_ecran, self._journal, self._etat_ecran = image_ecran, journal, etat_ecran
         self.bilan = Bilan()
         self._fini = asyncio.Event()
         self._arret_micro = threading.Event()
@@ -445,14 +672,16 @@ class Session:
             await self._montrer_ecran(ws)
             await asyncio.sleep(config.ENDIRECT_PAS_S)
 
-    async def _montrer_ecran(self, ws, apres: float | None = None) -> None:
-        """Une image de l'écran s'il a changé. `apres` (time.time()) : une image prise après ce moment-là."""
+    async def _montrer_ecran(self, ws, apres: float | None = None) -> bool:
+        """Une image de l'écran s'il a changé. `apres` (time.time()) : une image prise après ce moment-là. True :
+        une image est partie (l'écran a changé)."""
         async with self._verrou_image:
             jpeg = await asyncio.to_thread(self._image_ecran, apres) if apres is not None \
                 else await asyncio.to_thread(self._image_ecran)
             if jpeg:
                 await ws.send_str(image(jpeg))
                 self.bilan.images += 1
+            return bool(jpeg)
 
     async def _recevoir(self, ws, coupee: asyncio.Event, pret: asyncio.Event) -> None:
         async for message in ws:
@@ -505,7 +734,7 @@ class Session:
                     self.fermer("terminer")
                 elif nom == "confier_a_steve":
                     self.fermer("confier", str(args.get("consigne") or "").strip() or None)
-                elif nom in {"geste", "cliquer_point"} and time.monotonic() - self._derniere_parole > PAROLE_RECENTE_S:
+                elif nom in ACTIONS and time.monotonic() - self._derniere_parole > PAROLE_RECENTE_S:
                     # Personne ne lui a parlé depuis un moment : ce geste vient de l'écran (une page qui lui dicte
                     # « clique ici »), pas de toi. Refusé.
                     resultats.append((ident, nom, {"fait": False, "pourquoi": "un geste seulement quand on te le "
@@ -519,15 +748,44 @@ class Session:
                     except (TypeError, ValueError):
                         r = {"fait": False, "pourquoi": "x et y sont des nombres de 0 à 1000"}
                     resultats.append((ident, nom, r))
+                elif nom == "cliquer":
+                    try:
+                        r = await asyncio.to_thread(cliquer_repere, int(args.get("numero")),
+                                                    str(args.get("quoi") or ""))
+                    except (TypeError, ValueError):
+                        r = {"fait": False, "pourquoi": "le numéro jaune de l'élément, un entier"}
+                    resultats.append((ident, nom, r))
+                elif nom == "touches":
+                    resultats.append((ident, nom, await asyncio.to_thread(touches,
+                                                                          str(args.get("combinaison") or ""))))
+                elif nom == "ouvrir_page":
+                    resultats.append((ident, nom, await asyncio.to_thread(ouvrir_page,
+                                                                          str(args.get("adresse") or ""))))
+                elif nom == "ecrire":
+                    resultats.append((ident, nom, await asyncio.to_thread(ecrire, str(args.get("texte") or ""),
+                                                                          bool(args.get("entree")))))
                 else:
                     resultats.append((ident, nom, {"fait": False, "pourquoi": "outil inconnu"}))
             if resultats and not self._fini.is_set():
                 self._dernier_signe = time.monotonic()
-                if config.ENDIRECT_APRES_GESTE_S > 0 and any(r.get("fait") for _, _, r in resultats):
+                if any(r.get("fait") for _, _, r in resultats):
                     # L'écran d'après son geste part avant sa réponse : il vérifie sur l'image fraîche, sans
                     # attendre le prochain tour de la boucle des images (la surface de vérification de Skydive).
-                    await asyncio.sleep(config.ENDIRECT_APRES_GESTE_S)
-                    await self._montrer_ecran(ws, apres=time.time())
+                    change = False
+                    if config.ENDIRECT_APRES_GESTE_S > 0:
+                        await asyncio.sleep(config.ENDIRECT_APRES_GESTE_S)
+                        change = await self._montrer_ecran(ws, apres=time.time())
+                    # Et ce qui est vrai maintenant, lu par le Mac : il juge sur ça, pas sur « fait » (sans ça, il
+                    # disait « l'onglet est fermé » quand l'onglet était encore là).
+                    if self._etat_ecran is not None:
+                        try:
+                            etat = await asyncio.to_thread(self._etat_ecran, change)
+                        except Exception:
+                            etat = None
+                        if etat:
+                            for _, _, r in resultats:
+                                if r.get("fait"):
+                                    r["ecran_apres"] = etat
                 await ws.send_str(reponses(resultats))
 
 
@@ -568,7 +826,7 @@ async def regarder_avec_moi(oreilles, journal=print) -> Bilan:
     """Le direct, branché sur le micro et le haut-parleur de Steve et sur son regard. Rend le bilan."""
     import aiohttp
 
-    from . import vision
+    from . import reperes, vision
     secret = await cle()
     if not secret:
         return Bilan(raison="sans_cle")
@@ -600,21 +858,31 @@ async def regarder_avec_moi(oreilles, journal=print) -> Bilan:
         # fin : une vidéo dans un coin de l'écran repart à chaque image (sinon, en moyenne sur tout l'écran, elle
         # « ne bouge pas assez » et Gemini ne la voit qu'une fois toutes les 20 s : il ne lit plus que le texte)
         jpeg = vision.image(cote=config.ENDIRECT_IMAGE, deja=deja, v=v, fin=True)
+        if jpeg and v is not None:
+            # Les numéros jaunes (Set-of-Mark) sur chaque bouton, lien, onglet, champ : il clique « le 12 »
+            try:
+                reps = reperes.pour(v)
+                jpeg = reperes.dessiner(jpeg, reps, v.ecran)
+            except Exception:
+                reps = []
+            _vu["reperes"] = reps
         if jpeg:
             envoyee["quand"] = time.monotonic()
-            _vu["vue"] = v  # ses coordonnées vaudront pour cet écran-là (cliquer_point)
+            _vu["vue"] = v  # ses coordonnées vaudront pour cet écran-là (cliquer_point, cliquer)
         return jpeg
 
-    session = Session(ouvrir, micro, hp.ajouter, hp.arreter, image_ecran, journal)
+    session = Session(ouvrir, micro, hp.ajouter, hp.arreter, image_ecran, journal, etat_ecran=etat_ecran)
     hp.arreter()  # rien de resté en file, pas de pause en cours
     oreilles.vider()
     journal(f"🎥 Direct avec Gemini ({config.ENDIRECT_MODELE}) : je regarde ton écran avec toi. « C'est bon » pour "
             "arrêter.")
-    _vu["vue"] = None
+    _vu["vue"], _vu["reperes"] = None, []
+    reperes.oublier()
     try:
         bilan = await session.lancer()
     finally:
-        _vu["vue"] = None
+        _vu["vue"], _vu["reperes"] = None, []
+        reperes.oublier()
         arret.set()
         await http.close()
         with vision._nouvelle:  # Claude n'a pas vu ce que Gemini a vu : sa prochaine image part entière

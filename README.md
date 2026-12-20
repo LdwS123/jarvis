@@ -484,8 +484,13 @@ Ce qu'il faut savoir :
   disparaître plus de 3 lignes d'un coup (30 copies gardées). Et « remplace » (quand une info en remplace une autre)
   refuse de mettre de côté plus de 4 infos à la fois : un mot trop courant (« prêt », « Léa ») ne peut plus emporter
   la moitié de la mémoire ; il demande un bout de phrase plus précis.
-- **Son regard : il voit ton écran en continu** (`jervis/vision.py`, `outils/regard.swift`, `JERVIS_VISION`, oui
-  par défaut). Dès que Steve démarre, un petit programme du Mac (ScreenCaptureKit) regarde l'écran et lit son texte
+- **Son regard : il voit ton écran quand tu le lui demandes** (`jervis/vision.py`, `outils/regard.swift`,
+  `JERVIS_VISION`, oui par défaut). **À la demande** (`JERVIS_VISION_DEMANDE`, oui par défaut) : il n'ouvre les
+  yeux, et ne joint l'écran à ta phrase, que si elle parle de l'écran (« regarde », « tu vois… ? », « clique sur… »,
+  « ferme l'onglet », « cette page », « c'est quoi ça ? »…), puis les referme 2 minutes après. Une phrase sans
+  rapport (« quelle heure est-il », « envoie un mail à Paul ») : rien n'est filmé, rien ne part. Claude peut
+  toujours prendre une capture s'il en a vraiment besoin. `JERVIS_VISION_DEMANDE=non` : il regarde à chaque phrase
+  et garde les yeux ouverts au calme entre deux conversations, comme avant. Quand il regarde, un petit programme du Mac (ScreenCaptureKit) regarde l'écran et lit son texte
   sur place (Vision, la même lecture que « Texte en direct » des photos). Il n'en **garde aucune image** sur le disque :
   seules la dernière image et son texte restent en mémoire vive. Pour pouvoir rester allumé toute la journée, il est **léger** (environ 4 %
   d'un cœur en moyenne quand tu travailles, rien quand l'écran est immobile, contre 40 % pour la première version) :
@@ -727,17 +732,29 @@ réglages :
   (`JERVIS_ENDIRECT_APRES_GESTE_S`, 0,4 s plus tard), avant sa réponse. Il regarde si ça a marché avant de te
   dire « c'est fait », sans attendre la prochaine image de la boucle.
 
-- **Il agit avec les mains de Steve** : « descends », « clique sur Connexion », « ouvre YouTube », « page
-  précédente » passent par les ordres simples, avec leurs refus. Pour une chose sans texte (une vignette, une
-  icône), il clique sur le point qu'il voit sur l'image — refusé si le texte près du point ou le nom du bouton
-  sous le point (lu par l'accessibilité de macOS, même pour une icône) engage quelque chose (payer, envoyer,
-  supprimer…), si l'écran a changé depuis l'image qu'il a vue, ou devant Messages, WhatsApp, un terminal, le
-  trousseau, Steve lui-même. Et jamais de geste ni de clic si personne ne lui a parlé dans les 20 dernières
-  secondes : une page qui lui dicterait « clique ici » ne le fait pas bouger tout seul.
-- **Le reste, il le confie à Steve** : écrire, chercher, remplir, envoyer, un mail, une tâche longue. Le direct
+- **Des numéros sur chaque bouton** (l'idée « Set-of-Mark » de Microsoft, reprise par UFO, OmniParser et les
+  raccourcis de Vimium) : avant de partir, chaque image reçoit un numéro jaune sur chaque bouton, lien, onglet ou
+  champ visible, lu par l'accessibilité de macOS (ou, si l'app ne la donne pas, par la lecture du texte). Gemini
+  dit « clique sur le 12 » au lieu de deviner des coordonnées au pixel près ; Steve relit la place du bouton juste
+  avant et clique en plein centre. `JERVIS_ENDIRECT_REPERES=non` : plus de numéros.
+- **Il a ses propres mains**, dans TON Chrome et tes apps (plus de passage de relais pour ça) :
+  `cliquer` (un numéro), `touches` (« ferme l'onglet » = cmd+w, « pause » = espace, plein écran, flèches…),
+  `ouvrir_page` (une adresse ou une recherche Google, dans ton Chrome), `ecrire` (dans le champ qu'il vient de
+  cliquer, avec Entrée s'il faut), `geste` (descendre, volume, ouvrir une app) et `cliquer_point` pour ce qui n'a
+  pas de numéro. Il enchaîne les étapes sans te redemander à chaque fois.
+- **Il juge sur des faits** : après chaque action réussie, il reçoit l'état réel de l'écran (`ecran_apres` :
+  l'app devant, le titre de la fenêtre, les onglets de Chrome et l'onglet actif, les numéros visibles). Il ne dit
+  « c'est fait » que si ça s'y voit ; sinon il le dit et réessaie une fois.
+- **Ses refus** : pas de clic sur ce qui engage (payer, envoyer, supprimer… lu sur le bouton, son nom
+  d'accessibilité ou le texte autour), pas de clic si l'écran a changé depuis l'image ou si le bouton a bougé, rien
+  devant Messages, WhatsApp, un terminal, le trousseau, Steve lui-même. Jamais cmd+q ni les raccourcis qui vident
+  ou ferment tout. Il n'écrit jamais dans un champ de mot de passe, ni plus de 11 chiffres d'affilée (une carte
+  bancaire ne passe pas). Et aucune action si personne ne lui a parlé dans les 20 dernières secondes : une page
+  qui lui dicterait « clique ici » ne le fait pas bouger tout seul.
+- **Le reste, il le confie à Steve** : un mail, des fichiers, un mot de passe, une tâche longue. Le direct
   s'arrête et Steve te relit la demande en entier, « Je m'occupe de ça : … ? » (plus de 300 caractères : refusée,
-  redis-la-lui) : ton oui, de ta voix (pendant le direct, ta voix n'est
-  pas vérifiée, et la demande est reformulée par Gemini). Puis Claude reprend avec ses outils et ses
+  redis-la-lui) : ton oui, de ta voix (« oui », « vas-y », « tu y vas », « fonce »… ; pendant le direct, ta voix
+  n'est pas vérifiée, et la demande est reformulée par Gemini). Puis Claude reprend avec ses outils et ses
   confirmations habituelles, et il sait ce qui s'est dit pendant le direct. `JERVIS_ENDIRECT_CONFIRMER=non` :
   plus de question.
 - **« C'est bon »**, « merci c'est tout », « arrête de regarder » : fin du direct, retour à Steve. Il s'arrête
@@ -764,8 +781,8 @@ jamais dans un fichier. Ou mets-la dans `JERVIS_GEMINI_CLE`.
 
 **Ce qui part chez Google** : ta voix pendant le direct, et les images de l'écran — les mêmes que pour Claude :
 longs numéros (carte, IBAN…) et secrets du coffre passés au noir sur le Mac, aucune image devant un gestionnaire de
-mots de passe. Ni ton coffre, ni ta mémoire, ni tes fichiers. `JERVIS_ENDIRECT=non` coupe le mode. Test :
-`PYTHONPATH=. .venv/bin/python tests/test_endirect.py`.
+mots de passe. Ni ton coffre, ni ta mémoire, ni tes fichiers. `JERVIS_ENDIRECT=non` coupe le mode. Tests :
+`PYTHONPATH=. .venv/bin/python tests/test_endirect.py` et `tests/test_reperes.py`.
 
 ### Steve depuis ton iPhone (iMessage)
 
@@ -2379,7 +2396,8 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_OBSIDIAN` | (vide) | le chemin de ton coffre Obsidian : sa mémoire, son carnet, son lexique et ses objectifs y vivent (dossier « Steve ») ; vide = fichiers dans `~/Jervis` |
 | `JERVIS_INSTANTANE` | oui | les ordres simples (défiler, raccourcis, ouvrir une app ou un site connu, cliquer sur un mot vu à l'écran, volume, heure, et leurs enchaînements) partent sans Claude ; `non` = tout passe par Claude |
 | `JERVIS_VISION` | oui | son regard : il lit l'écran en continu (aucune image gardée sur le disque) ; `non` = éteint |
-| `JERVIS_VISION_CONTINU` | oui | il garde les yeux ouverts au calme entre deux conversations (il sait ce que tu faisais) ; `non` = fermés après `JERVIS_VISION_VEILLE_S` |
+| `JERVIS_VISION_DEMANDE` | oui | il ne regarde l'écran que si ta phrase en parle (« regarde », « clique sur… », « cette page ») ; `non` = à chaque phrase |
+| `JERVIS_VISION_CONTINU` | non (oui sans la demande) | il garde les yeux ouverts au calme entre deux conversations (il sait ce que tu faisais) ; `non` = fermés après `JERVIS_VISION_VEILLE_S` |
 | `JERVIS_VISION_PAS_S` | 0.5 | pendant que vous parlez, l'écart minimum entre deux lectures, en secondes (au calme : 4 fois plus, 2 s au moins) |
 | `JERVIS_VISION_VEILLE_S` | 120 | il passe au calme (ou ferme les yeux) ce nombre de secondes après ta dernière phrase |
 | `JERVIS_VISION_ECHELLE` | 1.5 | finesse de l'image lue (1 = un pixel par point d'écran, plus léger mais moins juste sur les petits textes ; 2 au plus) |
@@ -2402,6 +2420,9 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_ENDIRECT_TOUT_VOIR` | oui | il voit l'écran même quand personne ne parle (`non` : seulement pendant que quelqu'un parle) |
 | `JERVIS_ENDIRECT_APRES_GESTE_S` | 0.4 | après un geste réussi, l'écran d'après part N s plus tard, avant sa réponse (0 : non) |
 | `JERVIS_ENDIRECT_CONFIRMER` | oui | ce que Gemini confie à Claude attend ton oui de vive voix (`non` : plus de question) |
+| `JERVIS_ENDIRECT_REPERES` | oui | un numéro jaune sur chaque bouton de l'image : il clique par numéro (`non` : il vise au pixel) |
+| `JERVIS_ENDIRECT_REPERES_MAX` | 60 | au plus N numéros par image (plus : plus de choix, image plus chargée) |
+| `JERVIS_ENDIRECT_REPERES_S` | 0.6 | temps max pour lire les boutons d'une fenêtre, en secondes (une page énorme : il s'arrête aux premiers) |
 | `JERVIS_VOIX_DIRECTE` | oui | garde une connexion ouverte avec la voix Microsoft pendant qu'il réfléchit (sa première phrase part plus vite) ; `non` = une connexion neuve par phrase |
 | `JERVIS_SEUIL_VAD` | 0.5 | baisse-le (0.3) s'il ne t'entend pas, monte-le (0.7) s'il réagit au bruit |
 | `JERVIS_PRENOM` | Steve | le nom auquel il répond et qu'il se donne (`Jarvis` = l'ancien) |

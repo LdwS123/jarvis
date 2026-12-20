@@ -38,6 +38,16 @@ def _bibliotheques():
         ax.AXUIElementPerformAction.restype = ctypes.c_int32
         ax.AXUIElementSetMessagingTimeout.argtypes = [p, ctypes.c_float]
         ax.AXUIElementSetMessagingTimeout.restype = ctypes.c_int32
+        ax.AXUIElementCopyMultipleAttributeValues.argtypes = [p, p, ctypes.c_uint32, ctypes.POINTER(p)]
+        ax.AXUIElementCopyMultipleAttributeValues.restype = ctypes.c_int32
+        ax.AXUIElementGetTypeID.restype = ctypes.c_ulong
+        ax.AXValueGetTypeID.restype = ctypes.c_ulong
+        ax.AXValueGetType.argtypes = [p]
+        ax.AXValueGetType.restype = ctypes.c_uint32
+        ax.AXValueGetValue.argtypes = [p, ctypes.c_uint32, p]
+        ax.AXValueGetValue.restype = ctypes.c_bool
+        cf.CFArrayCreate.argtypes = [p, p, ctypes.c_long, p]
+        cf.CFArrayCreate.restype = p
         cf.CFStringCreateWithCString.argtypes = [p, ctypes.c_char_p, ctypes.c_uint32]
         cf.CFStringCreateWithCString.restype = p
         cf.CFStringGetCString.argtypes = [p, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]
@@ -152,8 +162,52 @@ class Element:
 
     def parent(self) -> "Element | None":
         """L'élément qui le contient (l'icône → son bouton), ou None."""
-        ref = self._copier("AXParent")
-        return Element(ref) if ref else None
+        return self.element("AXParent")
+
+    def element(self, attribut: str) -> "Element | None":
+        """AXParent, AXFocusedWindow, AXFocusedUIElement… : l'élément, ou None."""
+        ref = self._copier(attribut)
+        if not ref:
+            return None
+        if _cf.CFGetTypeID(ref) != _ax.AXUIElementGetTypeID():
+            _cf.CFRelease(ref)
+            return None
+        return Element(ref)
+
+    def cadre(self) -> tuple[float, float, float, float] | None:
+        """(x, y, largeur, hauteur) de l'élément à l'écran, en points, lu maintenant. None : il n'en a pas (ou plus)."""
+        valeurs = self.plusieurs(("AXPosition", "AXSize"))
+        return _cadre(valeurs.get("AXPosition"), valeurs.get("AXSize"))
+
+    def plusieurs(self, attributs: tuple[str, ...]) -> dict[str, object]:
+        """Plusieurs attributs en un seul aller-retour vers l'app (c'est l'aller-retour qui coûte, pas l'attribut) :
+        {nom: texte | booléen | nombre | (x, y) | [Element]}, sans ceux que l'élément n'a pas. Ce que lit le parcours
+        d'une fenêtre entière (reperes.py) : cinq fois moins d'allers-retours qu'un attribut à la fois."""
+        ax, cf = _bibliotheques()
+        cles = [_cle(a) for a in attributs]
+        tableau = sortie = None
+        try:
+            ptrs = (ctypes.c_void_p * len(cles))(*cles)
+            tableau = cf.CFArrayCreate(None, ptrs, len(cles), _rappels_tableau())
+            valeurs = ctypes.c_void_p()
+            if not tableau or ax.AXUIElementCopyMultipleAttributeValues(self.ref, tableau, 0,
+                                                                        ctypes.byref(valeurs)) != 0:
+                return {}
+            sortie = valeurs.value
+            if not sortie or cf.CFGetTypeID(sortie) != _TYPES["CFArrayGetTypeID"]:
+                return {}
+            lu: dict[str, object] = {}
+            for i, nom in enumerate(attributs[:cf.CFArrayGetCount(sortie)]):
+                if (v := _valeur(cf.CFArrayGetValueAtIndex(sortie, i))) is not None:
+                    lu[nom] = v
+            return lu
+        finally:
+            for c in cles:
+                cf.CFRelease(c)
+            if tableau:
+                cf.CFRelease(tableau)
+            if sortie:
+                cf.CFRelease(sortie)
 
     def mettre(self, attribut: str, oui: bool) -> bool:
         ax, cf = _bibliotheques()
@@ -181,6 +235,53 @@ class Element:
             return ax.AXUIElementPerformAction(self.ref, cle) == 0
         finally:
             cf.CFRelease(cle)
+
+
+class _Paire(ctypes.Structure):
+    _fields_ = [("a", ctypes.c_double), ("b", ctypes.c_double)]   # CGPoint (x, y) ou CGSize (largeur, hauteur)
+
+
+_AX_POINT, _AX_TAILLE = 1, 2   # kAXValueCGPointType, kAXValueCGSizeType
+
+
+def _rappels_tableau():
+    ax, cf = _bibliotheques()
+    if "rappels" not in _TYPES:
+        _TYPES["rappels"] = ctypes.addressof(ctypes.c_char.in_dll(cf, "kCFTypeArrayCallBacks"))
+    return _TYPES["rappels"]
+
+
+def _valeur(ref) -> object | None:
+    """Une valeur prêtée par macOS (non gardée) → texte, booléen, nombre, (a, b) ou liste d'Element."""
+    ax, cf = _bibliotheques()
+    if not ref:
+        return None
+    genre = cf.CFGetTypeID(ref)
+    if genre == _TYPES["CFStringGetTypeID"]:
+        return _en_texte(ref)
+    if genre == _TYPES["CFBooleanGetTypeID"]:
+        return ref == _vrai.value
+    if genre == _TYPES["CFNumberGetTypeID"]:
+        n = ctypes.c_int64()
+        return int(n.value) if cf.CFNumberGetValue(ref, 4, ctypes.byref(n)) else None
+    if genre == ax.AXUIElementGetTypeID():
+        return Element(ref, garder=True)
+    if genre == ax.AXValueGetTypeID():
+        sorte = ax.AXValueGetType(ref)
+        paire = _Paire()
+        if sorte in (_AX_POINT, _AX_TAILLE) and ax.AXValueGetValue(ref, sorte, ctypes.byref(paire)):
+            return (paire.a, paire.b)
+        return None   # kAXValueAXErrorType : l'élément n'a pas cet attribut
+    if genre == _TYPES["CFArrayGetTypeID"]:
+        return [Element(e, garder=True) for i in range(cf.CFArrayGetCount(ref))
+                if (e := cf.CFArrayGetValueAtIndex(ref, i)) and cf.CFGetTypeID(e) == ax.AXUIElementGetTypeID()]
+    return None
+
+
+def _cadre(position, taille) -> tuple[float, float, float, float] | None:
+    if not (isinstance(position, tuple) and isinstance(taille, tuple)):
+        return None
+    return (float(position[0]), float(position[1]), float(taille[0]), float(taille[1]))
 
 
 def autorise() -> bool:
@@ -307,6 +408,23 @@ def coller(pid: int) -> bool:
         if not e:
             return False
         cg.CGEventSetFlags(e, 0x100000)  # commande
+        cg.CGEventPostToPid(pid, e)
+        cf.CFRelease(e)
+    return True
+
+
+def raccourci(pid: int, touche: int, drapeaux: int = 0) -> bool:
+    """Une touche (code virtuel macOS) avec ses modificateurs (CGEventFlags : ⌘ 0x100000, ⇧ 0x20000, ⌥ 0x80000,
+    ⌃ 0x40000), remise à l'app `pid` seule : ⌘W, ⌘L, Entrée, Échap, une flèche…"""
+    try:
+        cg, (_, cf) = _graphiques(), _bibliotheques()
+    except Exception:
+        return False
+    for bas in (True, False):
+        e = cg.CGEventCreateKeyboardEvent(None, touche, bas)
+        if not e:
+            return False
+        cg.CGEventSetFlags(e, drapeaux)
         cg.CGEventPostToPid(pid, e)
         cf.CFRelease(e)
     return True

@@ -24,3 +24,6 @@ graphiti-core[falkordblite]==0.32.1
 # Lire un PDF, un Word, un Excel ou un PowerPoint en texte, tout en local (lire_document ; facultatif : sans lui,
 # pdftotext et textutil de macOS)
 markitdown[pdf,docx,xlsx,pptx]==0.1.9
+# Les numéros jaunes sur les boutons, pour le direct avec Gemini (reperes.py ; facultatif : sans lui, l'image part
+# sans numéros et Gemini vise au pixel)
+pillow==13.0.0

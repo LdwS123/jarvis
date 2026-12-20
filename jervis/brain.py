@@ -1280,7 +1280,10 @@ class Cerveau:
             # Jamais quand la demande vient de loin (iMessage, WhatsApp, téléphone) : l'écran ne la concerne pas.
             if nouveau:  # conversation neuve : le texte de l'écran repart en entier
                 self._ecran_cle = object()
-            ici = config.VISION and not self._gardien.a_distance
+            # À la demande (VISION_DEMANDE) : l'écran n'est joint que si ta phrase en parle.
+            ici = vision.a_regarder(texte) and not self._gardien.a_distance
+            if ici and config.VISION_DEMANDE and vision.vue() is None:  # les yeux viennent de s'ouvrir : 1re image
+                await asyncio.to_thread(vision.premiere_image, 1.5)
             cle = (id(self._client), self._ecran_cle)
             ecran = vision.pour_claude(cle=cle) if ici else ""
             # … et l'image elle-même, prise dans le même flux (pas de capture), numéros et secrets passés au noir.

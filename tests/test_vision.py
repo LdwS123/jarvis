@@ -223,7 +223,8 @@ verifier("ses propres fenêtres : ce processus, la petite fenêtre, le tableau (
           vision._lui_meme("Google Chrome", 1, config.PRENOM), vision._lui_meme("Google Chrome", 1, "YouTube")],
          [True, True, True, False])
 
-# ── les allures : grand ouvert quand tu parles, au calme après ──
+# ── les allures : grand ouvert quand tu parles, au calme après (yeux ouverts entre deux conversations) ──
+config.VISION_CONTINU = True
 vision.reveiller = vrai_reveiller
 vrai_lancer, lances = vision._lancer, []
 vision._lancer = lambda allure="actif": lances.append(allure) or True
@@ -402,6 +403,17 @@ verifier("ta phrase et l'image partent en un seul message",
          [(b["type"], b.get("source", {}).get("media_type"), b.get("text")) for b in message[0]["message"]["content"]],
          [("image", "image/jpeg", None), ("text", None, "[Écran…] tu vois qui ?")])
 verifier("…l'image en base64", base64.b64decode(message[0]["message"]["content"][0]["source"]["data"]), b"\xff\xd8jpeg")
+
+# ── à la demande : il ne regarde que si ta phrase parle de l'écran ──
+for phrase, attendu in (("Steve, regarde avec moi", True), ("tu vois la vidéo ?", True),
+                        ("clique sur Connexion", True), ("ferme l'onglet", True), ("c'est quoi ça ?", True),
+                        ("Look at this page", True), ("quelle heure est-il", False), ("envoie un mail à Paul", False),
+                        ("rappelle-moi demain", False), ("quelle est la météo", False)):
+    verifier(f"« {phrase} » : {'regarde' if attendu else 'ne regarde pas'}", vision.parle_de_l_ecran(phrase), attendu)
+config.VISION_DEMANDE = False
+verifier("VISION_DEMANDE=non : il regarde à chaque phrase", vision.a_regarder("quelle heure est-il"), True)
+config.VISION_DEMANDE = True
+verifier("VISION_DEMANDE=oui : pas pour une phrase sans écran", vision.a_regarder("quelle heure est-il"), False)
 
 print(f"\n{'✅' if not echecs else '❌'} vision : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

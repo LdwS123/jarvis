@@ -49,7 +49,8 @@ DISCUSSION = re.compile(r"^(?:(?:allez|bon|viens)\W+)?(?:on (?:discute|papote|pa
                         r"mode (?:discussion|conversation)|reste (?:à l'écoute|avec moi|là))"
                         r"(?: un peu| un moment| ensemble)?\b\W*", re.IGNORECASE)
 OUI = re.compile(r"\b(oui|ouais|ouep|yes|vas[- ]y|ok|okay|d'accord|confirme|go|bien sûr|carrément|exactement"
-                 r"|évidemment|fais[- ]le|envoie|valide|parfait|c'est bon|je veux|allez|c['’]est (?:fait|réglé)|done)\b",
+                 r"|évidemment|fais[- ]le|envoie|valide|parfait|c'est bon|je veux|allez|c['’]est (?:fait|réglé)|done"
+                 r"|(?:tu )?y vas|on y va|fonce)\b",
                  re.IGNORECASE)
 NON = re.compile(r"\b(non|nan|surtout pas|annule|arrête|stop|laisse tomber|attends|pas maintenant|pas ça"
                  r"|ne (?:le |l')?(?:fais|envoie) pas|n'envoie pas|ne fais rien|pas encore|pas (?:encore )?fait)\b",
@@ -1139,7 +1140,9 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     async def converser(commande: str | None) -> None:
         """Après chaque réponse, tu peux enchaîner sans redire son nom."""
         while commande:
-            if config.VISION:  # il ouvre grand les yeux pendant que tu lui parles, puis repasse au calme (vision.py)
+            # il ouvre grand les yeux pendant que tu lui parles, puis repasse au calme (vision.py) ; à la demande,
+            # seulement si ta phrase parle de l'écran
+            if vision.a_regarder(commande):
                 threading.Thread(target=vision.reveiller, daemon=True, name="regard").start()
             if fin_de_conversation(commande):
                 discussion["active"] = False

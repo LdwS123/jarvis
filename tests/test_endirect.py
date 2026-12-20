@@ -70,7 +70,7 @@ verifier("la langue (sinon accent américain)", r["generationConfig"]["speechCon
 verifier("sa voix", r["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"],
          config.ENDIRECT_VOIX)
 verifier("ses outils", [f["name"] for f in r["tools"][0]["functionDeclarations"]],
-         ["geste", "cliquer_point", "confier_a_steve", "terminer"])
+         ["cliquer", "touches", "ouvrir_page", "ecrire", "geste", "cliquer_point", "confier_a_steve", "terminer"])
 verifier("la fenêtre glisse (sans ça : 2 min avec images)",
          r["contextWindowCompression"], {"triggerTokens": str(config.ENDIRECT_CONTEXTE),
                                          "slidingWindow": {"targetTokens": str(config.ENDIRECT_CONTEXTE // 3)}})
@@ -94,6 +94,8 @@ verifier("pause 0 : celle de Gemini ; sans « tout voir » : rien d'imposé",
          (t["automaticActivityDetection"], "turnCoverage" in t), ({}, False))
 config.ENDIRECT_PAUSE_MS, config.ENDIRECT_TOUT_VOIR = 500, True
 verifier("les consignes en français, masques compris", "rectangles noirs" in endirect.consignes(), True)
+verifier("les consignes : les numéros jaunes, pas de coordonnées devinées",
+         all(m in endirect.consignes() for m in ("NUMÉRO", "`cliquer`", "ecran_apres", "cmd+w")), True)
 m = json.loads(endirect.audio(b"\x01\x02"))["realtimeInput"]["audio"]
 verifier("le son part en PCM 16 kHz", (base64.b64decode(m["data"]), m["mimeType"]), (b"\x01\x02", "audio/pcm;rate=16000"))
 m = json.loads(endirect.image(b"JPEG"))["realtimeInput"]["video"]
@@ -143,6 +145,113 @@ r = endirect.cliquer_point(300, 500, "la vignette")
 verifier("l'écran a changé depuis l'image vue par Gemini : refusé", (r["fait"], clics[1:]), (False, []))
 ecran.titre = "YouTube"
 verifier("x pas un nombre côté outil : refusé sans planter", endirect.point_ecran(-1, 5, ecran), None)
+
+# ── cliquer : le numéro jaune (Set-of-Mark), relu à sa place d'en ce moment ──
+from jervis.reperes import Repere  # noqa: E402
+
+
+class FauxElement:
+    def __init__(self, cadre):
+        self.cadre_ = cadre
+
+    def cadre(self):
+        return self.cadre_
+
+
+del clics[:]
+noms_sous_le_point[:] = []
+bouton = FauxElement((200.0, 100.0, 40.0, 20.0))
+endirect._vu["reperes"] = [Repere(1, "AXButton", "Fermer l'onglet", 100, 100, 40, 20, element=bouton, rang=0),
+                           Repere(2, "AXButton", "Payer", 300, 300, 60, 20, element=FauxElement((300, 300, 60, 20)),
+                                  rang=0),
+                           Repere(3, "texte", "Crêpes", 500, 500, 50, 10)]
+verifier("le 1 : cliqué à sa place relue (la page a bougé)", (endirect.cliquer_repere(1, "fermer"), clics),
+         ({"fait": True}, [(220, 110)]))
+verifier("un numéro qui n'existe pas : refusé", endirect.cliquer_repere(9)["fait"], False)
+r = endirect.cliquer_repere(2, "le bouton")
+verifier("le 2 s'appelle « Payer » : refusé", (r["fait"], clics[1:]), (False, []))
+bouton.cadre_ = None
+verifier("le 1 n'est plus là : refusé", endirect.cliquer_repere(1)["fait"], False)
+bouton.cadre_ = (200.0, 100.0, 40.0, 20.0)
+verifier("un texte lu : cliqué s'il est toujours là", endirect.cliquer_repere(3, "la recette")["fait"], False)
+ecran.textes.append(Texte("Crêpes", 505, 502, 50, 10))
+verifier("…le même texte relu à côté : cliqué", (endirect.cliquer_repere(3, "la recette"), clics[-1]),
+         ({"fait": True}, (530, 507)))
+ecran.titre = "Gmail"
+verifier("l'écran a changé depuis l'image : refusé", endirect.cliquer_repere(1)["fait"], False)
+ecran.titre = "YouTube"
+ecran.app = "Messages"
+endirect._vu["vue"].app = "Messages"
+verifier("dans Messages : refusé", endirect.cliquer_repere(1)["fait"], False)
+ecran.app = endirect._vu["vue"].app = "Safari"
+ecran.textes.pop()
+del clics[:]
+
+# ── touches, ouvrir_page, ecrire ──
+verifier("« cmd+w »", endirect.lire_touches("cmd+w")[:2], ("cmd", "w"))
+verifier("« ⌘⇧T »", endirect.lire_touches("⌘⇧T")[:3], ("cmd+maj", "t", 0x100000 | 0x20000))
+verifier("« Entrée »", endirect.lire_touches("Entrée")[1:], ("entree", 0, 36))
+verifier("« commande L »", endirect.lire_touches("commande L")[3], 37)
+verifier("une touche inconnue", endirect.lire_touches("cmd+banane"), None)
+from jervis import ax  # noqa: E402
+vrais_ax = ax.pid_devant, ax.raccourci, ax.application, ax.taper
+envoyees: list = []
+ax.pid_devant = lambda: 42
+ax.raccourci = lambda pid, code, drapeaux=0: envoyees.append((pid, code, drapeaux)) or True
+verifier("cmd+w : envoyé à l'app devant", (endirect.touches("cmd+w"), envoyees), ({"fait": True}, [(42, 13, 0x100000)]))
+for combi in ("cmd+q", "cmd+option+echap", "cmd+effacer", "cmd+maj+effacer"):
+    verifier(f"{combi} : refusé", endirect.touches(combi)["fait"], False)
+for combi in ("cmd+entree", "ctrl+entree", "maj+entree"):
+    verifier(f"{combi} (envoie souvent) : refusé", endirect.touches(combi)["fait"], False)
+ecran.app = "Terminal"
+verifier("dans un terminal : pas de touche", endirect.touches("entree")["fait"], False)
+ecran.app = "Safari"
+verifier("toujours une seule touche partie", len(envoyees), 1)
+
+verifier("un domaine nu : https", endirect.adresse_web("youtube.com"), "https://youtube.com")
+verifier("une adresse complète : telle quelle", endirect.adresse_web("https://fr.wikipedia.org/wiki/Paris"),
+         "https://fr.wikipedia.org/wiki/Paris")
+verifier("des mots : une recherche Google", endirect.adresse_web("météo Paris"),
+         "https://www.google.com/search?q=m%C3%A9t%C3%A9o+Paris")
+for lien in ("javascript:alert(1)", "file:///etc/passwd", "x-apple.systempreferences:"):
+    verifier(f"pas une page web : {lien}", endirect.adresse_web(lien), None)
+
+
+class FauxChamp:
+    def __init__(self, sous_role, role="AXTextField", titre=None):
+        self.sous_role, self.role, self.titre = sous_role, role, titre
+
+    def texte(self, attribut):
+        return {"AXSubrole": self.sous_role, "AXRole": self.role, "AXTitle": self.titre}.get(attribut)
+
+
+class FausseApp:
+    champ = FauxChamp(None)
+
+    def element(self, attribut):
+        return self.champ if attribut == "AXFocusedUIElement" else None
+
+
+tapes: list = []
+ax.application = lambda pid, patience=2.0: FausseApp()
+ax.taper = lambda pid, texte="", entree=False: tapes.append((texte, entree)) or True
+verifier("écrire dans le champ actif", (endirect.ecrire("crêpes", True), tapes), ({"fait": True}, [("crêpes", True)]))
+verifier("un numéro de carte : refusé", endirect.ecrire("4970 1012 3456 7890")["fait"], False)
+FausseApp.champ = FauxChamp("AXSecureTextField")
+verifier("un champ de mot de passe : refusé", endirect.ecrire("secret")["fait"], False)
+FausseApp.champ = FauxChamp(None, role="AXTextArea")
+verifier("Entrée dans une zone de message : refusée", endirect.ecrire("salut", True)["fait"], False)
+FausseApp.champ = FauxChamp(None)
+for lien in ("javascript:alert(1)", "file:///etc/passwd", " data:text/html,x"):
+    verifier(f"taper « {lien} » : refusé", endirect.ecrire(lien, True)["fait"], False)
+FausseApp.champ = FauxChamp(None, role="AXButton", titre="Envoyer")
+verifier("Entrée sur « Envoyer » : refusée", endirect.touches("entree")["fait"], False)
+verifier("espace sur « Envoyer » : refusé", endirect.touches("espace")["fait"], False)
+FausseApp.champ = None
+verifier("aucun champ actif : refusé", endirect.ecrire("x")["fait"], False)
+verifier("espace sans élément actif (pause d'une vidéo) : envoyé", endirect.touches("espace")["fait"], True)
+verifier("rien de plus tapé", len(tapes), 1)
+ax.pid_devant, ax.raccourci, ax.application, ax.taper = vrais_ax
 
 # ── ses gestes : par le chemin des ordres simples ──
 gestes: list = []
@@ -211,7 +320,7 @@ def dit(qui: str, texte: str) -> dict:
     return {"serverContent": {f"{qui}Transcription": {"text": texte}}}
 
 
-def lancer(prises, images=(b"JPEG1",)):
+def lancer(prises, images=(b"JPEG1",), etat_ecran=None):
     """Une session sur les faux websockets `prises` (un par connexion). Rend (bilan, joue, coupes, journal, ws)."""
     joue, coupes, journal = [], [], []
     a_donner = list(images)
@@ -233,7 +342,8 @@ def lancer(prises, images=(b"JPEG1",)):
             return b"APRES"
         return a_donner.pop(0) if a_donner else b""
 
-    s = endirect.Session(ouvrir, micro, joue.append, lambda: coupes.append(1), image_ecran, journal.append)
+    s = endirect.Session(ouvrir, micro, joue.append, lambda: coupes.append(1), image_ecran, journal.append,
+                         etat_ecran=etat_ecran)
     return asyncio.run(s.lancer()), joue, coupes, journal
 
 
@@ -341,6 +451,31 @@ verifier("réglage à 0 : pas d'image d'après", (apres_demandes, any("toolRespo
          ([], True))
 config.ENDIRECT_APRES_GESTE_S = 0.4
 
+# Après un geste réussi : ce que le Mac lit vraiment, joint à la réponse (il juge sur ça, pas sur « fait »)
+etats: list = []
+ws = FauxWS([dit("input", "ferme l'onglet YouTube"),
+             {"toolCall": {"functionCalls": [{"id": "k", "name": "touches", "args": {"combinaison": "cmd+w"}},
+                                             {"id": "x", "name": "cliquer", "args": {"numero": "douze"}}]}},
+             {"serverContent": {"turnComplete": True}}, Pause(0.2), dit("input", "c'est bon")])
+vrai_touches = endirect.touches
+endirect.touches = lambda combinaison: {"fait": combinaison == "cmd+w"}
+lancer([ws], etat_ecran=lambda change: etats.append(change) or {"ecran_change": change, "onglets": ["Gmail"]})
+endirect.touches = vrai_touches
+reponse = next(e["toolResponse"] for e in ws.envoyes if "toolResponse" in e)["functionResponses"]
+verifier("ecran_apres joint au geste réussi", reponse[0]["response"],
+         {"fait": True, "ecran_apres": {"ecran_change": True, "onglets": ["Gmail"]}})
+verifier("…pas au raté (numéro farfelu)", ("ecran_apres" in reponse[1]["response"], reponse[1]["response"]["fait"]),
+         (False, False))
+verifier("…lu une fois, après l'image d'après", etats, [True])
+ws = FauxWS([{"toolCall": {"functionCalls": [{"id": "o", "name": "ouvrir_page", "args": {"adresse": "x.com"}},
+                                             {"id": "e", "name": "ecrire", "args": {"texte": "a"}},
+                                             {"id": "k", "name": "touches", "args": {"combinaison": "cmd+w"}}]}},
+             Pause(0.2), dit("input", "c'est bon")])
+lancer([ws])
+reponse = next(e["toolResponse"] for e in ws.envoyes if "toolResponse" in e)["functionResponses"]
+verifier("sans parole de toi : ni page, ni texte, ni touche", [r["response"]["fait"] for r in reponse],
+         [False, False, False])
+
 # goAway : il se reconnecte avec le jeton de reprise, et la conversation continue
 ws1 = FauxWS([{"sessionResumptionUpdate": {"newHandle": "h1", "resumable": True}}, Pause(0.1),
               {"goAway": {"timeLeft": "50s"}}])
@@ -414,6 +549,11 @@ for phrase in ("résume ce mail", "ouvre la page d'Oqro", "lis cette page et fai
 from jervis import fond  # noqa: E402
 verifier("tâches de fond : regarder_en_direct leur est coupé",
          '__regarder_en_direct"' in open(fond.__file__, encoding="utf-8").read(), True)
+
+from jervis.__main__ import NON, OUI  # noqa: E402
+for phrase in ("Tu y vas ou…", "fonce", "on y va"):
+    verifier(f"le oui avant de confier à Claude : {phrase}", (bool(OUI.search(phrase)), bool(NON.search(phrase))),
+             (True, False))
 
 
 print(f"\n{'✅' if not echecs else '❌'} direct : {total - len(echecs)}/{total} vérifications OK", flush=True)

@@ -534,8 +534,13 @@ INSTANTANE = _env("INSTANTANE", "oui").lower() not in {"non", "off", "0"}
 # sans Claude, et Claude reçoit ce texte (et l'image) avec ta phrase au lieu de prendre une capture.
 # JERVIS_VISION=non : coupé.
 VISION = _env("VISION", "oui").lower() not in {"non", "off", "0"}
+# À la demande (oui, par défaut) : il ne regarde l'écran que si ta phrase en parle (« regarde », « tu vois »,
+# « clique sur… », « cette page », « l'écran »…) ; sinon, rien n'est filmé ni joint à ta phrase. Claude peut
+# toujours prendre une capture s'il en a besoin (regarder_ecran). non : il regarde à chaque phrase, comme avant.
+VISION_DEMANDE = _env("VISION_DEMANDE", "oui").lower() not in {"non", "off", "0"}
 # oui : il garde les yeux ouverts au calme entre deux conversations (il sait ce que tu faisais) ; non : il les ferme.
-VISION_CONTINU = _env("VISION_CONTINU", "oui").lower() not in {"non", "off", "0"}
+# Fermés par défaut quand il regarde à la demande.
+VISION_CONTINU = _env("VISION_CONTINU", "non" if VISION_DEMANDE else "oui").lower() not in {"non", "off", "0"}
 VISION_ECHELLE = float(_env("VISION_ECHELLE", "1.5"))   # finesse de l'image lue (1 = un pixel par point d'écran)
 VISION_PAS_S = float(_env("VISION_PAS_S", "0.5"))       # au plus une image lue toutes les N secondes
 VISION_VEILLE_S = float(_env("VISION_VEILLE_S", "120"))  # au calme N secondes après ta dernière phrase
@@ -569,6 +574,11 @@ ENDIRECT_APRES_GESTE_S = float(_env("ENDIRECT_APRES_GESTE_S", "0.4"))  # l'image
 # Ce qu'il confie à Claude (« réponds à ce mail ») : ton oui de vive voix d'abord, car pendant le direct ta voix
 # n'est pas vérifiée et la demande est reformulée par Gemini. JERVIS_ENDIRECT_CONFIRMER=non : plus de question.
 ENDIRECT_CONFIRMER = _env("ENDIRECT_CONFIRMER", "oui").lower() not in {"non", "off", "0"}
+# Les repères (jervis/reperes.py) : un numéro jaune sur chaque bouton, lien, onglet ou champ de l'image envoyée,
+# lus par l'accessibilité du Mac ; Gemini clique « le 12 » au lieu de deviner un point. N s au plus pour les lire.
+ENDIRECT_REPERES = _env("ENDIRECT_REPERES", "oui").lower() not in {"non", "off", "0"}
+ENDIRECT_REPERES_MAX = int(_env("ENDIRECT_REPERES_MAX", "60"))
+ENDIRECT_REPERES_S = float(_env("ENDIRECT_REPERES_S", "0.6"))
 # La ligne directe (jervis/ligne.py) : la connexion au service de voix est ouverte d'avance et ressert d'une
 # phrase à l'autre, et le début d'une réponse est demandé deux fois pour garder la demande la plus rapide.
 # JERVIS_VOIX_DIRECTE=non pour revenir à une connexion neuve par phrase.

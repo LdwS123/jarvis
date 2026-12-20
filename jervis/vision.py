@@ -24,10 +24,13 @@ Léger pour rester ouvert : le programme ne relit que les bandes de l'écran qui
 qu'une lettre tapée devienne un mot, ignore une vidéo qui tourne, et n'écrit une ligne que si le texte a changé.
 Deux allures : « actif » pendant que vous parlez (`reveiller`), « calme » VISION_VEILLE_S secondes après ta dernière
 phrase. JERVIS_VISION_CONTINU=non : il ferme les yeux à la place, et ne les ouvre qu'à ta phrase suivante.
+À la demande (JERVIS_VISION_DEMANDE=oui, par défaut) : il n'ouvre les yeux, et ne joint l'écran à ta phrase, que si
+elle parle de l'écran (`parle_de_l_ecran` : « regarde », « tu vois », « clique sur… », « cette page »…), et les
+referme VISION_VEILLE_S secondes plus tard. Le reste du temps, rien n'est filmé.
 Tant qu'il regarde, macOS montre le point violet d'enregistrement de l'écran. Il faut que Steve soit autorisé dans
 Réglages Système › Confidentialité › Enregistrement de l'écran.
 
-Réglages : JERVIS_VISION (oui), JERVIS_VISION_CONTINU (oui), JERVIS_VISION_PAS_S (0.5), JERVIS_VISION_VEILLE_S (120),
+Réglages : JERVIS_VISION (oui), JERVIS_VISION_DEMANDE (oui), JERVIS_VISION_CONTINU (non à la demande, sinon oui), JERVIS_VISION_PAS_S (0.5), JERVIS_VISION_VEILLE_S (120),
 JERVIS_VISION_PRECIS (oui), JERVIS_VISION_ECHELLE (1.5), JERVIS_VISION_CLAUDE (1500 caractères, 0 = rien n'est
 joint à ta phrase), JERVIS_VISION_IMAGE (1024 pixels de côté, 0 = pas d'image jointe), JERVIS_VISION_IMAGES_MAX
 (30 images par conversation).
@@ -301,6 +304,36 @@ def demarrer() -> bool:
         return False
     with _lancement:
         return _lancer("calme")
+
+
+# Ce qui, dans ta phrase, parle de l'écran (sans accents, en minuscules) : avec VISION_DEMANDE, il ne regarde
+# que pour ces phrases-là.
+_PARLE_ECRAN = re.compile(
+    r"\b(regard\w*|vois|voir|vu|voit|ecran|clique\w*|click\w*|appuie\w*|bouton\w*|pages?|onglets?|sites?|"
+    r"videos?|fenetres?|liens?|images?|photos?|ici|la-dessus|ca dit quoi|c'?est quoi ca|ce truc|devant moi|"
+    r"sous (les|mes) yeux|affiche\w*|ecrit|erreur|descends|remonte|en bas|en haut|scroll\w*|lis|lis-moi|"
+    r"lire|selectionn\w*|coche\w*|souris|curseur|screen|look\w*|see|seeing|tab|tabs|button|window|this page)\b")
+
+
+def parle_de_l_ecran(texte: str) -> bool:
+    """Ta phrase parle-t-elle de ce qu'il y a à l'écran ? (« regarde ça », « clique sur Connexion », « tu vois la
+    vidéo ? »)"""
+    import unicodedata
+    simple = "".join(c for c in unicodedata.normalize("NFD", (texte or "").lower().replace("’", "'"))
+                     if unicodedata.category(c) != "Mn")
+    return bool(_PARLE_ECRAN.search(simple))
+
+
+def a_regarder(texte: str) -> bool:
+    """Doit-il regarder l'écran pour cette phrase ? Toujours sans VISION_DEMANDE ; sinon, si elle en parle."""
+    return config.VISION and (not config.VISION_DEMANDE or parle_de_l_ecran(texte))
+
+
+def premiere_image(secondes: float) -> Vue | None:
+    """Ouvre les yeux s'ils sont fermés et attend leur première image (au plus `secondes`)."""
+    if vue() is None and not reveiller():
+        return None
+    return vue() or attendre(0.0, secondes)
 
 
 def reveiller() -> bool:
