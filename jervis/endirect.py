@@ -314,6 +314,18 @@ def point_ecran(x: float, y: float, v) -> tuple[float, float] | None:
     return ox + x / 1000 * l, oy + y / 1000 * h
 
 
+AIMANT_PTS = 6.0          # points : un clic deviné aussi près d'un repère compte comme un clic sur lui
+AIMANT_MAX = (220.0, 80.0)  # seulement les repères de taille bouton (pas un lecteur vidéo, où l'endroit compte)
+
+
+def repere_sous(px: float, py: float, reperes: list) -> Any:
+    """Le plus petit repère (de taille bouton) sous le point de l'écran, à AIMANT_PTS près, ou None. Gemini devine
+    souvent des coordonnées au lieu de donner le numéro : un point à quelques pixels de la croix d'un onglet la rate."""
+    sous = [r for r in reperes if r.l <= AIMANT_MAX[0] and r.h <= AIMANT_MAX[1]
+            and r.x - AIMANT_PTS <= px <= r.x + r.l + AIMANT_PTS and r.y - AIMANT_PTS <= py <= r.y + r.h + AIMANT_PTS]
+    return min(sous, key=lambda r: r.l * r.h, default=None)
+
+
 def cliquer_point(x: float, y: float, quoi: str = "") -> dict[str, Any]:
     """Un clic sur une chose sans texte, vue sur l'image. Refusé si l'écran a changé depuis l'image que Gemini a
     vue, si le texte près du point, le nom du bouton sous le point (accessibilité) ou ce que Gemini dit viser engage
@@ -326,6 +338,10 @@ def cliquer_point(x: float, y: float, quoi: str = "") -> dict[str, Any]:
     if (ou := point_ecran(float(x), float(y), vu)) is None:
         return {"fait": False, "pourquoi": "je ne sais pas où est ce point sur l'écran"}
     px, py = ou
+    if (r := repere_sous(px, py, _vu["reperes"])) is not None:
+        # Sur (ou tout près d') un bouton numéroté : le clic va au milieu du bouton, relu à sa place d'en ce moment,
+        # avec les mêmes refus. Et Gemini apprend le numéro pour la fois suivante.
+        return {**cliquer_repere(r.n, quoi), "repere": r.n}
     proches = [t.s for t in v.textes if t.x - PRES_DU_POINT <= px <= t.x + t.l + PRES_DU_POINT
                and t.y - PRES_DU_POINT <= py <= t.y + t.h + PRES_DU_POINT]
     if (instantane.engage(quoi) or any(instantane.engage(s) for s in proches)

@@ -187,6 +187,22 @@ ecran.app = endirect._vu["vue"].app = "Safari"
 ecran.textes.pop()
 del clics[:]
 
+# ── l'aimant : un point deviné tout près d'un bouton numéroté va au bouton ──
+verifier("2 points à gauche de la croix : c'est le 1", endirect.repere_sous(98, 112, endirect._vu["reperes"]).n, 1)
+verifier("loin de tout repère : aucun", endirect.repere_sous(700, 700, endirect._vu["reperes"]), None)
+lecteur = Repere(4, "AXGroup", "Lecteur vidéo", 50, 50, 900, 500)
+verifier("un grand lecteur vidéo n'aimante pas (l'endroit compte)", endirect.repere_sous(700, 400, [lecteur]), None)
+verifier("le plus petit des deux sous le point",
+         endirect.repere_sous(110, 105, [Repere(5, "AXLink", "Onglet", 90, 95, 200, 40), *endirect._vu["reperes"]]).n, 1)
+r = endirect.cliquer_point(98 / 1512 * 1000, 112 / 982 * 1000, "croix de l'onglet")
+verifier("cliquer_point près de la croix : cliquée au milieu du bouton, relu à sa place",
+         (r, clics), ({"fait": True, "repere": 1}, [(220, 110)]))
+r = endirect.cliquer_point(330 / 1512 * 1000, 310 / 982 * 1000, "le bouton")
+verifier("…près de « Payer » : refusé comme le repère", (r["fait"], clics[1:]), (False, []))
+verifier("…loin des repères : le point tel quel", (endirect.cliquer_point(300, 500, "la vignette"), clics[1:]),
+         ({"fait": True}, [(454, 491)]))
+del clics[:]
+
 # ── touches, ouvrir_page, ecrire ──
 verifier("« cmd+w »", endirect.lire_touches("cmd+w")[:2], ("cmd", "w"))
 verifier("« ⌘⇧T »", endirect.lire_touches("⌘⇧T")[:3], ("cmd+maj", "t", 0x100000 | 0x20000))
