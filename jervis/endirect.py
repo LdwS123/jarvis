@@ -571,11 +571,13 @@ class Session:
     tests) déjà connecté ; `micro` : une fonction bloquante qui rend le bloc de son suivant (int16, 16 kHz) ou None
     pour arrêter ; `jouer(échantillons 48 kHz)` / `couper()` : le haut-parleur ; `image_ecran()` : un JPEG, b"" si
     rien n'a changé, None si pas d'image ; `journal(texte)` ; `etat_ecran(change)` : ce que le Mac lit juste
-    après un geste (joint à la réponse de l'outil), ou None."""
+    après un geste (joint à la réponse de l'outil), ou None ; `partage_coupe()` : tu as arrêté le partage."""
 
-    def __init__(self, ouvrir, micro, jouer, couper, image_ecran, journal=print, etat_ecran=None) -> None:
+    def __init__(self, ouvrir, micro, jouer, couper, image_ecran, journal=print, etat_ecran=None,
+                 partage_coupe=None) -> None:
         self._ouvrir, self._micro, self._jouer, self._couper = ouvrir, micro, jouer, couper
         self._image_ecran, self._journal, self._etat_ecran = image_ecran, journal, etat_ecran
+        self._partage_coupe = partage_coupe
         self.bilan = Bilan()
         self._fini = asyncio.Event()
         self._arret_micro = threading.Event()
@@ -657,6 +659,10 @@ class Session:
     async def _surveiller(self, fin_max: float) -> None:
         while True:
             await asyncio.sleep(1.0)
+            # Tu as coupé le partage : le direct se ferme (plus rien chez Google, plus rien de compté)
+            if self._partage_coupe is not None and self._partage_coupe():
+                self.fermer("ecran")
+                return
             if time.monotonic() > fin_max:
                 self.fermer("duree")
                 return
@@ -894,7 +900,9 @@ async def regarder_avec_moi(oreilles, journal=print) -> Bilan:
             _vu["vue"] = v  # ses coordonnées vaudront pour cet écran-là (cliquer_point, cliquer)
         return jpeg
 
-    session = Session(ouvrir, micro, hp.ajouter, hp.arreter, image_ecran, journal, etat_ecran=etat_ecran)
+    session = Session(ouvrir, micro, hp.ajouter, hp.arreter, image_ecran, journal, etat_ecran=etat_ecran,
+                      partage_coupe=vision.coupe)
+    vision.reprendre()  # « regarde avec moi » : tu redemandes à être regardé
     hp.arreter()  # rien de resté en file, pas de pause en cours
     oreilles.vider()
     journal(f"🎥 Direct avec Gemini ({config.ENDIRECT_MODELE}) : je regarde ton écran avec toi. « C'est bon » pour "

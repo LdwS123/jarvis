@@ -10,6 +10,7 @@ clics aussi.
 import asyncio
 import base64
 import json
+import time
 import os
 import threading
 
@@ -422,6 +423,19 @@ bilan, *_ = lancer([ws])
 verifier("pas de setupComplete : rien d'autre ne part", [list(e) for e in ws.envoyes], [["setup"]])
 verifier("…et le silence le ferme", bilan.raison, "silence")
 config.ENDIRECT_SILENCE_S = 90
+
+# Tu coupes le partage de l'écran pendant le direct : il se ferme tout de suite, sans attendre le silence
+ws = FauxWS([{"setupComplete": {}}, Pause(3.0)])
+s = endirect.Session(None, lambda: time.sleep(0.05) or np.zeros(1280, dtype=np.int16), lambda x: None, lambda: None,
+                     lambda apres=None: None, lambda t: None, partage_coupe=lambda: True)
+
+
+async def ouvrir_coupe(ws=ws):
+    return ws
+
+
+s._ouvrir = ouvrir_coupe
+verifier("partage coupé : le direct se ferme", asyncio.run(s.lancer()).raison, "ecran")
 
 # Il confie la suite à Steve (Claude)
 ws = FauxWS([dit("input", "Réponds à ce mail pour dire oui"), dit("output", "Je le confie à Steve."),

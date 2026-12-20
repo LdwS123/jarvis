@@ -97,7 +97,7 @@ class Vue:
 _verrou = threading.Lock()
 _nouvelle = threading.Condition(_verrou)
 _etat: dict = {"proc": None, "vue": None, "erreur": None, "dernier": 0.0, "dit": set(), "allure": "calme",
-               "fil": [], "joint": None, "garde": None, "image": None, "photos": None}
+               "fil": [], "joint": None, "garde": None, "image": None, "photos": None, "coupe": False}
 _ecriture = threading.Lock()  # une commande à la fois sur l'entrée du programme
 
 FIL_MAX = 12          # moments gardés (en mémoire vive seulement)
@@ -110,6 +110,42 @@ def _journal(texte: str) -> None:
     if texte not in _etat["dit"]:  # une fois par panne, pas à chaque phrase
         _etat["dit"].add(texte)
         print(texte, flush=True)
+
+
+# ─────────────────────────────── le partage que tu coupes ────────────────────────────────
+
+class Coupe(str):
+    """La panne « tu as arrêté le partage » : la seule après laquelle il ne rouvre pas tout seul."""
+
+
+COUPE_DIT = "tu as coupé le partage de l'écran ; dis « regarde mon écran » pour que je regarde à nouveau"
+# Seulement une demande nette : « regarde sur internet » ou « tu vois ce que je veux dire » ne rouvrent rien
+REGARDE_A_NOUVEAU = re.compile(r"\b(?:regarder?|regardes|mate) (?:mon |l')ecran\b|\bregarde (?:avec moi|ensemble|ca|ici)\b"
+                               r"|\bon regarde\b|\brepartage\w*|\brouvre (?:les|tes) yeux\b")
+PAS_REGARDER = re.compile(r"\b(?:ne|pas|arrete\w*|stop|coupe\w*)\b|\bn'")
+
+
+def coupe() -> bool:
+    """Tu as arrêté le partage, et pas redemandé à être regardé depuis."""
+    return bool(_etat["coupe"])
+
+
+def reprendre() -> None:
+    """Tu redemandes à être regardé : la coupure est levée."""
+    if _etat["coupe"]:
+        _etat["coupe"], _etat["erreur"], _etat["pannes"] = False, None, 0
+
+
+def reprendre_si_demande(texte: str) -> None:
+    s = _simple_phrase(texte)
+    if REGARDE_A_NOUVEAU.search(s) and not PAS_REGARDER.search(s):
+        reprendre()
+
+
+def _simple_phrase(texte: str) -> str:
+    """Minuscules, sans accents, l'apostrophe droite (la ponctuation reste)."""
+    s = unicodedata.normalize("NFD", texte.lower().replace("’", "'"))
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
 
 
 # ─────────────────────────────── les yeux ────────────────────────────────
@@ -154,7 +190,7 @@ def lire_ligne(ligne: str) -> Vue | str | None:
     if not isinstance(donnees, dict):
         return None
     if "erreur" in donnees:
-        return str(donnees["erreur"])
+        return (Coupe if donnees.get("coupe") else str)(donnees["erreur"])
     if "textes" not in donnees:
         return None
     textes = []
@@ -223,6 +259,11 @@ def _ecouter(proc: subprocess.Popen) -> None:
                 _etat["vue"], _etat["erreur"], _etat["pannes"] = lu, None, 0
                 _noter(lu)
                 _nouvelle.notify_all()
+        elif isinstance(lu, Coupe):
+            with _verrou:  # ce qu'il avait lu part avec : tu ne voulais plus qu'il voie
+                _etat["coupe"], _etat["vue"], _etat["fil"], _etat["joint"] = True, None, [], None
+            print("   ✋ Regard : tu as coupé le partage. Je ne regarde plus tant que tu ne le redemandes pas.",
+                  flush=True)
         elif isinstance(lu, str):
             _etat["erreur"] = lu
             _journal(f"   ⚠️  Regard : {lu}")
@@ -359,6 +400,8 @@ REESSAI_S = (10.0, 30.0, 60.0)  # après une panne (autorisation manquante, Mac 
 
 
 def _lancer(allure: str = "actif") -> bool:
+    if _etat["coupe"]:
+        return False
     with _verrou:
         if _etat["proc"] is not None and _etat["proc"].poll() is None:
             return True
@@ -401,7 +444,7 @@ def arreter() -> None:
 
 def erreur() -> str | None:
     """La dernière panne du regard (« il manque l'autorisation… »), ou None."""
-    return _etat["erreur"]
+    return COUPE_DIT if _etat["coupe"] else _etat["erreur"]
 
 
 def vue(age_max: float | None = None) -> Vue | None:

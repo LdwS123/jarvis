@@ -1113,6 +1113,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         if bilan.raison in {"panne", "coupe"} and not bilan.echanges:
             await parler("Le direct n'a pas marché. Le détail est dans mon journal ; je reprends normalement.",
                          interruptible=False)
+        elif bilan.raison == "ecran":
+            await parler("Tu as coupé le partage : je ne regarde plus. Le reste continue.", interruptible=False)
         elif bilan.raison == "silence":
             await parler("Je ne regarde plus, personne ne parlait.", interruptible=False)
         elif bilan.raison == "duree":
@@ -1151,6 +1153,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         while commande:
             # il ouvre grand les yeux pendant que tu lui parles, puis repasse au calme (vision.py) ; à la demande,
             # seulement si ta phrase parle de l'écran
+            if not oreilles.au_telephone:  # tu avais coupé le partage, et tu redemandes à être regardé
+                vision.reprendre_si_demande(commande)
             if vision.a_regarder(commande):
                 threading.Thread(target=vision.reveiller, daemon=True, name="regard").start()
             if fin_de_conversation(commande):

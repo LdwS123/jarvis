@@ -502,6 +502,9 @@ Ce qu'il faut savoir :
   - deux allures : **grand ouvert** pendant que vous parlez (une lecture toutes les 0,5 s au plus), **au calme**
     2 minutes après ta dernière phrase (toutes les 2 s au plus). `JERVIS_VISION_CONTINU=non` : il ferme les yeux à
     la place, et ne les rouvre qu'à ta phrase suivante (il ne sait alors pas ce que tu faisais avant).
+  **Tu coupes le partage** (« Arrêter le partage » dans la barre des menus) : il ne rouvre pas les yeux tout seul,
+  et oublie ce qu'il venait de lire. La voix, les agents et le reste continuent. Dis « regarde mon écran »,
+  « regarde avec moi » ou « je repartage » pour qu'il regarde à nouveau (au redémarrage de Steve aussi).
   Écran verrouillé ou éteint : il attend que tu reviennes. Le point violet d'enregistrement d'écran de macOS reste
   allumé tant qu'il regarde : c'est lui. Il faut l'autorisation Réglages → Confidentialité → Enregistrement de
   l'écran (Steve l'a déjà pour ses captures). Le journal dit « 👁 Regard ouvert : N textes lus » quand il voit, et
@@ -725,6 +728,8 @@ le texte ou d'aller lire la transcription de la vidéo. Steve passe la main à G
 seulement quand il change), te répond de sa voix, et tu peux lui couper la parole comme au téléphone. Une vidéo
 qui joue, même petite dans un coin de l'écran, compte comme un changement : il la suit image par image (les
 vidéos protégées, Netflix ou Apple TV+, restent noires pour toute capture d'écran, la sienne comprise).
+Couper le partage de l'écran pendant le direct le ferme : plus rien ne part chez Google, et Steve reprend
+normalement.
 
 **Le tour de parole à la Skydive.** L'idée d'OpenAI avec Skydive : un flux continu (son + écran) plutôt qu'une
 capture par question, et un modèle qui commence avant la fin de ta phrase. Le direct fait pareil, avec trois

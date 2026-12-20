@@ -134,7 +134,8 @@ final class Regard: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        sortir(["erreur": "\(error.localizedDescription)"])
+        // -3817 (userStopped) : toi, « Arrêter le partage » dans la barre des menus. Steve ne doit pas rouvrir.
+        sortir(["erreur": "\(error.localizedDescription)", "coupe": (error as NSError).code == -3817])
         exit(3)
     }
 

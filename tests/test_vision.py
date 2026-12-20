@@ -7,6 +7,7 @@ vraie souris (l'image passe par un faux programme qui répond comme le vrai).
 À la fin, la source Swift est compilée dans un dossier temporaire (si swiftc est là) : rien n'est lancé.
 """
 
+import json
 import os
 import tempfile
 import threading
@@ -416,6 +417,31 @@ config.VISION_DEMANDE = False
 verifier("VISION_DEMANDE=non : il regarde à chaque phrase", vision.a_regarder("quelle heure est-il"), True)
 config.VISION_DEMANDE = True
 verifier("VISION_DEMANDE=oui : pas pour une phrase sans écran", vision.a_regarder("quelle heure est-il"), False)
+
+# ── tu coupes le partage : il ne rouvre pas tout seul ──
+ligne_coupe = json.dumps({"erreur": "L'utilisateur a interrompu la diffusion.", "coupe": True})
+verifier("« arrêter le partage » est reconnu", isinstance(vision.lire_ligne(ligne_coupe), vision.Coupe), True)
+verifier("une autre panne ne coupe rien",
+         isinstance(vision.lire_ligne(json.dumps({"erreur": "écran", "coupe": False})), vision.Coupe), False)
+
+
+class Fini:
+    stdout = [ligne_coupe + "\n"]
+
+
+vision._etat["proc"], vision._etat["erreur"], vision._etat["fil"] = None, None, [(time.time(), "Safari — Banque")]
+vision._ecouter(Fini())
+verifier("coupé : plus rien de lu en mémoire", (vision.coupe(), vision._etat["fil"], vision.vue()), (True, [], None))
+verifier("…il ne rouvre pas, même à ta phrase suivante", (vision.reveiller(), vision._etat["proc"]), (False, None))
+verifier("…et il dit pourquoi", vision.erreur(), vision.COUPE_DIT)
+for phrase in ("regarde sur internet le prix", "tu vois ce que je veux dire", "arrête de regarder mon écran",
+               "ne regarde pas mon écran", "clique sur Connexion"):
+    vision.reprendre_si_demande(phrase)
+    verifier(f"« {phrase} » : reste coupé", vision.coupe(), True)
+for phrase in ("regarde mon écran", "Steve, regarde avec moi", "tu peux regarder l’écran ?", "je repartage"):
+    vision._etat["coupe"] = True
+    vision.reprendre_si_demande(phrase)
+    verifier(f"« {phrase} » : il regarde à nouveau", vision.coupe(), False)
 
 print(f"\n{'✅' if not echecs else '❌'} vision : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)
