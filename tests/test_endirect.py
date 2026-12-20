@@ -436,6 +436,10 @@ async def ouvrir_coupe(ws=ws):
 
 s._ouvrir = ouvrir_coupe
 verifier("partage coupé : le direct se ferme", asyncio.run(s.lancer()).raison, "ecran")
+vision._etat["coupe"] = True
+verifier("…et un direct demandé par Claude ne le rouvre pas",
+         (asyncio.run(endirect.regarder_avec_moi(None)).raison, vision.coupe()), ("ecran", True))
+vision._etat["coupe"] = False
 
 # Il confie la suite à Steve (Claude)
 ws = FauxWS([dit("input", "Réponds à ce mail pour dire oui"), dit("output", "Je le confie à Steve."),

@@ -1101,6 +1101,10 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             await parler("Pour regarder avec toi en direct, il me faut le micro avec l'anti-écho, et il n'est pas "
                          "actif là.", interruptible=False)
             return None
+        if vision.coupe():  # demandé par Claude sans que tu aies redemandé à être regardé : il ne rouvre pas
+            await parler("Tu as coupé le partage de l'écran. Dis « regarde avec moi » pour que je regarde à nouveau.",
+                         interruptible=False)
+            return None
         if not await endirect.cle():
             await parler(endirect.SANS_CLE, interruptible=False)
             return None
@@ -1178,6 +1182,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             # « Regarde avec moi » : le direct avec Gemini, qui voit l'écran en continu (endirect.py). « C'est bon » :
             # retour ici. Ce qu'il confie à Steve (écrire, envoyer, chercher…) part chez Claude, avec ses vérifications.
             if config.ENDIRECT and not oreilles.au_telephone and endirect.demande(_sans_nom(commande)):
+                vision.reprendre()  # c'est toi qui le demandes : un partage coupé rouvre
                 await en_direct()
                 commande = await ecouter_suite()
                 continue

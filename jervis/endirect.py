@@ -856,6 +856,8 @@ async def regarder_avec_moi(oreilles, journal=print) -> Bilan:
     import aiohttp
 
     from . import reperes, vision
+    if vision.coupe():  # seule ta phrase lève la coupure (__main__), jamais ce direct : Claude peut le demander
+        return Bilan(raison="ecran")
     secret = await cle()
     if not secret:
         return Bilan(raison="sans_cle")
@@ -902,7 +904,6 @@ async def regarder_avec_moi(oreilles, journal=print) -> Bilan:
 
     session = Session(ouvrir, micro, hp.ajouter, hp.arreter, image_ecran, journal, etat_ecran=etat_ecran,
                       partage_coupe=vision.coupe)
-    vision.reprendre()  # « regarde avec moi » : tu redemandes à être regardé
     hp.arreter()  # rien de resté en file, pas de pause en cours
     oreilles.vider()
     journal(f"🎥 Direct avec Gemini ({config.ENDIRECT_MODELE}) : je regarde ton écran avec toi. « C'est bon » pour "
