@@ -420,6 +420,14 @@ verifier("par-dessus un « Je regarde. » qu'il vient de finir : pas une coupure
          m.sur_un_voyons([[10.0, "Je regarde."]], 10.2), True)
 verifier("par-dessus un « Voyons… » qu'il dit encore", m.sur_un_voyons([[INF, "Voyons…"]], 3.0), True)
 verifier("par-dessus une vraie phrase : coupure", m.sur_un_voyons([[INF, "Ton vol part à 9 h."]], 3.0), False)
+# Le direct ne redit pas « Je regarde avec toi » si sa réponse vient de l'annoncer
+verifier("direct déjà annoncé par sa réponse", m.direct_deja_annonce([[10.0, "C'est parti, je regarde avec toi."]], 12.0), True)
+verifier("annonce encore en train d'être dite", m.direct_deja_annonce([[INF, "On regarde ça ensemble."]], 12.0), True)
+verifier("réponse sans annonce : il le dit", m.direct_deja_annonce([[10.0, "D'accord."]], 12.0), False)
+verifier("annonce trop ancienne : il le redit", m.direct_deja_annonce([[10.0, "Je regarde avec toi."]], 60.0), False)
+verifier("un « Je regarde. » de patience ne compte pas comme annonce",
+         m.direct_deja_annonce([[10.0, "Je regarde."]], 11.0), "Je regarde." not in m.config.PHRASES_PATIENCE)
+verifier("rien dit : il l'annonce", m.direct_deja_annonce([], 5.0), False)
 verifier("un « Voyons… » fini depuis longtemps ne compte plus", m.sur_un_voyons([[5.0, "Voyons…"]], 9.0), False)
 verifier("écho : « stop » qu'il vient de dire lui-même", m.est_interruption("stop", "Je mets stop au minuteur."), False)
 verifier("écho : un « arrête » qu'il n'a pas dit", m.est_interruption("arrête", "Je regarde tes mails."), True)

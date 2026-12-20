@@ -335,6 +335,13 @@ def sur_un_voyons(recents: list, debut: float) -> bool:
     return bool(disait) and all(texte in config.PHRASES_PATIENCE for texte in disait)
 
 
+def direct_deja_annonce(recents: list, maintenant: float, fenetre: float = 20.0) -> bool:
+    """Sa réponse vient de dire « c'est parti, je regarde avec toi » ? Le direct ne le redit pas : deux fois la même
+    phrase, c'est une seconde de perdue avant que Gemini t'entende. `recents` : ses dernières phrases [fin, texte]."""
+    return any(maintenant - fin <= fenetre and texte not in config.PHRASES_PATIENCE
+               and re.search(r"\bregard", texte, re.IGNORECASE) for fin, texte in recents[-2:])
+
+
 def est_interruption(entendu: str, dit: str) -> bool:
     """Le micro entend aussi sa propre voix : un mot ne compte que s'il n'est pas dans sa phrase à lui."""
     dit = dit.casefold()
@@ -1089,7 +1096,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
 
     async def regarder_ensemble() -> str | None:
         """Le direct avec Gemini (endirect.py), le micro pour lui seul. Rend ce qu'il confie à Claude (avec ce qui
-        s'est dit pendant le direct), ou None."""
+        s'est dit pendant le direct), ou None. « Je regarde avec toi. » seulement si sa réponse ne l'a pas déjà dit."""
         if oreilles.haut_parleur is None:  # sans le flux duplex, pas d'anti-écho : il s'entendrait parler
             await parler("Pour regarder avec toi en direct, il me faut le micro avec l'anti-écho, et il n'est pas "
                          "actif là.", interruptible=False)
@@ -1097,7 +1104,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         if not await endirect.cle():
             await parler(endirect.SANS_CLE, interruptible=False)
             return None
-        await parler("Je regarde avec toi.", interruptible=False)
+        if not direct_deja_annonce(guet["recents"], time.monotonic()):
+            await parler("Je regarde avec toi.", interruptible=False)
         etat("parle")
         async with micro:
             bilan = await endirect.regarder_avec_moi(oreilles, journal=lambda texte: print(texte, flush=True))
@@ -1122,7 +1130,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                 await parler("Ce que Gemini me confie est trop long pour que je te le relise : redis-le-moi "
                              "directement.", interruptible=False)
                 return None
-            if not await confirmer(f"Je m'occupe de ça : {bilan.consigne} ?"):
+            if not await confirmer(f"Je m'occupe de ça : {bilan.consigne.rstrip(' .!?…')} ?"):
                 await parler("D'accord, je n'y touche pas.", interruptible=False)
                 return None
             confirme = True
