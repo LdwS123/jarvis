@@ -92,10 +92,11 @@ derniere: str | None = None  # la langue de ta dernière phrase dite à voix hau
 
 
 def phrases_patience() -> list[str]:
-    """Ses « Voyons… » dans la langue où tu viens de lui parler (aucun s'il n'en connaît pas dans cette langue)."""
+    """Ses « Voyons… » dans la langue où tu viens de lui parler (aucun s'il n'en connaît pas dans cette langue).
+    Avec JERVIS_UNE_VOIX (par défaut) : toujours les siens, dans ta langue principale."""
     from . import config
 
-    if derniere in (None, config.LANGUE):
+    if config.UNE_VOIX or derniere in (None, config.LANGUE):  # une seule voix : ses « Voyons… » à lui
         return config.PHRASES_PATIENCE
     return [p for p in _PATIENCES.get(derniere, "").split("|") if p]
 

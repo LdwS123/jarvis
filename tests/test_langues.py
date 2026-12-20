@@ -178,6 +178,14 @@ if _vrai_mx is None:
 else:
     sys.modules["mlx.core"] = _vrai_mx
 
+# Une seule voix (par défaut) : une vidéo en anglais derrière toi ne lui fait plus dire « Let's see… » d'une autre voix.
+verifier("une voix : réglée par défaut", config.UNE_VOIX, True)
+langues.derniere = "en"
+verifier("une voix : ses « Voyons… » restent les siens", langues.phrases_patience(), config.PHRASES_PATIENCE)
+verifier("une voix : la même pour l'anglais et le chinois",
+         tts._langues_des(["I will check that for you right now.", "好的，我马上看。"]), [None, None])
+config.UNE_VOIX = False  # la suite : JERVIS_UNE_VOIX=non, chaque langue sa voix
+
 # Ses « Voyons… » : dans la langue où tu viens de parler.
 langues.derniere = "zh"
 verifier("patience : en chinois", langues.phrases_patience(), ["我看看。", "稍等。"])

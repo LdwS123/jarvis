@@ -5,7 +5,8 @@ Quand le micro tourne en duplex (voir audio.py), le son est décodé et joué pa
 l'anti-écho connaît alors exactement ce qui sort des enceintes et le retire du micro.
 Sinon (micro en pause, flux duplex impossible), on joue avec `afplay` comme avant.
 
-Quand tu lui parles plusieurs langues (JERVIS_LANGUES), chaque phrase prend la voix de sa langue : chinois,
+Par défaut, une seule voix : la sienne (JERVIS_UNE_VOIX=oui). Sinon, quand tu lui parles plusieurs langues
+(JERVIS_LANGUES), chaque phrase prend la voix de sa langue : chinois,
 géorgien, anglais… (voir langues.py). Sa voix locale ne dit que la langue de son modèle ; les autres passent
 par la voix Microsoft de cette langue, puis par une voix macOS de cette langue.
 """
@@ -94,8 +95,8 @@ _DELAI_VOIX_LOCALE = 45.0  # au démarrage, le temps qu'on laisse à sa voix loc
 def _langues_des(phrases: list[str]) -> list[str | None]:
     """La langue de chaque phrase, pour lui donner la bonne voix. Une phrase qui ne dit pas la sienne (« OK. »,
     « 14 h 30. ») garde celle de la précédente ; la première part de la langue où tu viens de lui parler.
-    Avec une seule langue : None partout, ses voix habituelles (rien ne change)."""
-    if not langues.plusieurs():
+    Avec une seule langue, ou une seule voix (JERVIS_UNE_VOIX) : None partout, ses voix habituelles."""
+    if config.UNE_VOIX or not langues.plusieurs():
         return [None] * len(phrases)
     courante, resultat = langues.derniere or config.LANGUE, []
     for phrase in phrases:

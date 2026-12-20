@@ -73,6 +73,10 @@ LANGUE = _env("LANGUE", "fr")
 # l'anglais si la principale est l'anglais) : les deux qu'il doit parler ; les autres se cochent dans Réglages. Une
 # vidéo en russe n'est alors jamais prise pour toi (une langue de plus que le français et l'anglais : ~0,3 s de plus).
 LANGUES = _env("LANGUES", "en,fr" if LANGUE == "en" else f"{LANGUE},en")
+# Une seule voix : la sienne, pour toutes ses phrases, et ses « Voyons… » toujours dans ta langue principale.
+# Sans ça, une vidéo en anglais qui passe derrière toi suffisait à lui faire dire « Let's see… » avec une
+# autre voix. JERVIS_UNE_VOIX=non : chaque phrase reprend la voix de sa langue (chinois, géorgien…).
+UNE_VOIX = _env("UNE_VOIX", "oui").lower() not in {"non", "off", "0"}
 # Ce qu'il dit quand il est prêt. (« Steve en ligne. », sans verbe, sa voix locale le disait de travers.)
 ANNONCE = _langues.annonce(LANGUE, PRENOM)
 

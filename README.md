@@ -572,6 +572,11 @@ savoir. Les autres se cochent dans la page Réglages (chacune ajoute ~0,3 s à l
 avec une voix de cette langue : du chinois en chinois, de l'anglais en anglais, du géorgien en géorgien. Tu peux
 changer de langue d'une phrase à l'autre. `JERVIS_LANGUES=toutes` : n'importe laquelle des 99 de Whisper.
 
+**Une seule voix, par défaut** (`JERVIS_UNE_VOIX=oui`) : il te répond dans ta langue, mais toujours avec *sa*
+voix, et ses « Voyons… » restent en français. Avant, une vidéo en anglais derrière toi suffisait à lui faire dire
+« Let's see… » d'une autre voix. `JERVIS_UNE_VOIX=non` : chaque phrase reprend la voix de sa langue, comme
+décrit plus haut.
+
 - **Ce qu'il entend** reste sur le Mac. Parakeet écrit d'abord ta phrase (~0,1 s) : si elle est à coup sûr en
   français ou en anglais (ses petits mots, ses accents), c'est fini, sans attendre Whisper (~0,3 s de gagnées à
   chaque phrase). Sinon Whisper écoute ta phrase et choisit parmi *tes* langues (pas les autres : une vidéo en
@@ -2428,6 +2433,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_PRENOM` | Steve | le nom auquel il répond et qu'il se donne (`Jarvis` = l'ancien) |
 | `JERVIS_LANGUE` | fr | ta langue principale : ses annonces, ses « Voyons… », sa voix de tous les jours (`en`, `zh`, `ka`, `es`…) |
 | `JERVIS_LANGUES` | ta langue principale et l'anglais | les langues que tu lui parles : `fr,en,zh,ka`, ou `toutes` (voir [Ses langues](#ses-langues-中文-english-ქართული)) |
+| `JERVIS_UNE_VOIX` | oui | une seule voix pour tout ce qu'il dit, et ses « Voyons… » dans ta langue principale ; `non` : la voix de chaque langue |
 | `JERVIS_VOIX_ZH`, `JERVIS_VOIX_KA`, `JERVIS_VOIX_EN`… | une voix par langue | sa voix Microsoft dans cette langue (`zh-CN-XiaoxiaoNeural`, `ka-GE-EkaNeural`…) |
 | `JERVIS_REGLAGES` | `reglages.json` | le fichier de la page Réglages ; `non` = l'ignorer |
 | `JERVIS_TOUCHE_FN` | oui | la touche fn (🌐) le réveille sans dire son nom ; `non` l'éteint |
