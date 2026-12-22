@@ -144,7 +144,8 @@ ARRETE_LE_REGARD = re.compile(
     r"|\b(?:arrete\w*|stop\w*) de (?:me )?(?:filmer|regarder|mater)\b"
     r"|\bne (?:me )?(?:filme|regarde|mate) plus\b")
 # « arrête de regarder la vidéo » est une demande de Claude, pas de couper l'écran : le verbe doit viser lui ou l'écran
-CIBLE_CLAIRE = re.compile(r"\b(?:camera|partage|ecran|filmer)\b|\bme (?:regarde|mate)\b|\bregarde plus\b")
+CIBLE_CLAIRE = re.compile(r"\b(?:camera|partage|ecran|filmer|yeux|vision)\b|\bme (?:regarder?|mater?|filmer?)\b"
+                         r"|\b(?:regarde|filme|mate) plus\b")
 PAS_LE_REGARD = re.compile(r"\b(?:video|musique|film|serie|youtube|page|mail|message|texte|fichier|document)\b")
 
 

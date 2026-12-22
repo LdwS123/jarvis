@@ -104,9 +104,14 @@ def voulu(texte: str) -> bool:
 
 def fin(texte: str) -> bool:
     """« C'est bon », « merci c'est tout »… dit seul : fermer le direct."""
+    return bool(FIN.fullmatch(_simple(texte))) or arret_camera(texte)
+
+
+def arret_camera(texte: str) -> bool:
+    """« Arrête la caméra » entendu dans les derniers mots du tour (le début d'un long tour ne le cache pas). Une seule
+    décision pour fermer le direct et pour couper le regard."""
     from . import vision
-    # l'arrêt de la caméra, entendu dans les derniers mots (le début d'un long tour ne le cache pas)
-    return bool(FIN.fullmatch(_simple(texte))) or vision.arret_demande(" ".join(texte.split()[-8:]))
+    return vision.arret_demande(" ".join(texte.split()[-8:]))
 
 
 # ─────────────────────────────── le son ────────────────────────────────
@@ -746,8 +751,8 @@ class Session:
                     self._noter_tours()
                 self._toi.append(t)
                 if fin("".join(self._toi)):
-                    from . import vision
-                    if vision.arret_demande("".join(self._toi)):  # « arrête la caméra » : le regard se coupe aussi
+                    if arret_camera("".join(self._toi)):  # « arrête la caméra » : le regard se coupe aussi
+                        from . import vision
                         vision.couper_a_la_demande()
                     self._noter_tours()
                     self.fermer("fin")

@@ -459,5 +459,10 @@ verifier("…et ta phrase suivante le rouvre", vision.coupe(), False)
 verifier("« arrête la caméra de la vidéo » coupe quand même (cible claire)", vision.arret_demande("arrête la caméra de la vidéo"), True)
 verifier("une phrase d'arrêt n'ouvre pas les yeux", vision.a_regarder("arrête la caméra"), False)
 
+for cible in ("la camera", "le partage", "me filmer", "de me regarder", "tes yeux", "de me mater"):
+    for autre in ("la video", "le message", "la page"):
+        phrase = f"ouvre {autre} puis arrête {cible}"
+        verifier(f"« {phrase} » : il coupe", vision.arret_demande(phrase), True)
+
 print(f"\n{'✅' if not echecs else '❌'} vision : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)
