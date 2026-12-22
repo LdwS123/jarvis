@@ -443,5 +443,18 @@ for phrase in ("regarde mon écran", "Steve, regarde avec moi", "tu peux regarde
     vision.reprendre_si_demande(phrase)
     verifier(f"« {phrase} » : il regarde à nouveau", vision.coupe(), False)
 
+for phrase in ("arrête la caméra", "Steve, arrête de me filmer", "coupe le partage d'écran", "stop caméra",
+               "ne me regarde plus", "arrête de regarder mon écran", "ferme tes yeux"):
+    verifier(f"« {phrase} » : il coupe", vision.arret_demande(phrase), True)
+for phrase in ("arrête de regarder la vidéo", "arrête la musique", "regarde mon écran", "ouvre Safari",
+               "arrête de lire ce mail"):
+    verifier(f"« {phrase} » : il ne coupe pas", vision.arret_demande(phrase), False)
+vision._etat["coupe"] = False
+vision.couper_a_la_demande()
+verifier("coupé à la voix : même état que l'arrêt du partage", (vision.coupe(), vision.vue(), vision.reveiller()),
+         (True, None, False))
+vision.reprendre_si_demande("regarde mon écran")
+verifier("…et ta phrase suivante le rouvre", vision.coupe(), False)
+
 print(f"\n{'✅' if not echecs else '❌'} vision : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

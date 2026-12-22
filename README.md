@@ -767,6 +767,7 @@ réglages :
   n'est pas vérifiée, et la demande est reformulée par Gemini). Puis Claude reprend avec ses outils et ses
   confirmations habituelles, et il sait ce qui s'est dit pendant le direct. `JERVIS_ENDIRECT_CONFIRMER=non` :
   plus de question.
+- **« Arrête la caméra »**, « arrête de me filmer », « coupe le partage » (dits à voix haute, au direct ou non) : le regard se coupe tout de suite, sans Claude, comme le bouton d'arrêt du partage ; il ne rouvre que si tu dis « regarde mon écran ». « Arrête de regarder la vidéo » ne coupe rien (c'est pour Claude).
 - **« C'est bon »**, « merci c'est tout », « arrête de regarder » : fin du direct, retour à Steve. Il s'arrête
   aussi tout seul après 90 s sans que personne ne parle (`JERVIS_ENDIRECT_SILENCE_S`) et au bout de 15 minutes
   (`JERVIS_ENDIRECT_MAX_MIN`).

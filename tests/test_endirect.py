@@ -600,5 +600,10 @@ for phrase in ("Tu y vas ou…", "fonce", "on y va"):
              (True, False))
 
 
+for phrase in ("arrête la caméra", "Steve, arrête de me filmer", "coupe le partage"):
+    verifier(f"direct : « {phrase} » le ferme", endirect.fin(phrase), True)
+verifier("direct : une longue phrase qui parle de l'écran ne le ferme pas",
+         endirect.fin("regarde, quand tu arrêtes de scroller sur l'écran tu vois le bouton bleu en haut"), False)
+
 print(f"\n{'✅' if not echecs else '❌'} direct : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

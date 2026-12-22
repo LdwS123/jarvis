@@ -136,6 +136,32 @@ def reprendre() -> None:
         _etat["coupe"], _etat["erreur"], _etat["pannes"] = False, None, 0
 
 
+# « Arrête la caméra », « arrête de me filmer », « coupe le partage » : tu le dis, il le fait, sans Claude. Une phrase
+# nette seulement (un verbe d'arrêt et un mot de l'écran ou de la caméra) : « arrête de lire ça » ne coupe rien.
+ARRETE_LE_REGARD = re.compile(
+    r"\b(?:arrete\w*|coupe\w*|stop\w*|ferme\w*|desactive\w*|eteins|eteindre)\b[^.!?]{0,25}"
+    r"\b(?:camera|partage|ecran|regard\w*|filmer|filme|yeux|vision|mater|mate)\b"
+    r"|\b(?:arrete\w*|stop\w*) de (?:me )?(?:filmer|regarder|mater)\b"
+    r"|\bne (?:me )?(?:filme|regarde|mate) plus\b")
+# « arrête de regarder la vidéo » est une demande de Claude, pas de couper l'écran : le verbe doit viser lui ou l'écran
+PAS_LE_REGARD = re.compile(r"\b(?:video|musique|film|serie|youtube|page|mail|message|texte|fichier|document)\b")
+
+
+def arret_demande(texte: str) -> bool:
+    """Tu dis d'arrêter la caméra, le partage ou de te regarder."""
+    s = _simple_phrase(texte)
+    return bool(ARRETE_LE_REGARD.search(s)) and not PAS_LE_REGARD.search(s)
+
+
+def couper_a_la_demande() -> None:
+    """Tu l'as dit à voix haute : même état que le bouton d'arrêt du partage (rien lu, rien gardé, pas de réouverture
+    tant que tu ne redemandes pas), et les yeux se ferment."""
+    with _verrou:
+        _etat["coupe"], _etat["vue"], _etat["fil"], _etat["joint"] = True, None, [], None
+    arreter()
+    print("   ✋ Regard : coupé à ta demande. Je ne regarde plus tant que tu ne le redemandes pas.", flush=True)
+
+
 def reprendre_si_demande(texte: str) -> None:
     s = _simple_phrase(texte)
     if REGARDE_A_NOUVEAU.search(s) and not PAS_REGARDER.search(s):

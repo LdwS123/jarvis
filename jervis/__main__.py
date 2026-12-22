@@ -1159,6 +1159,11 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             # seulement si ta phrase parle de l'écran
             if not oreilles.au_telephone:  # tu avais coupé le partage, et tu redemandes à être regardé
                 vision.reprendre_si_demande(commande)
+            if vision.arret_demande(commande):  # « arrête la caméra » : fait tout de suite, sans Claude
+                vision.couper_a_la_demande()
+                await parler("C'est coupé, je ne regarde plus.", interruptible=False)
+                commande = await ecouter_suite()
+                continue
             if vision.a_regarder(commande):
                 threading.Thread(target=vision.reveiller, daemon=True, name="regard").start()
             if fin_de_conversation(commande):
