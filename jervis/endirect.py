@@ -583,6 +583,7 @@ class Session:
         self._arret_micro = threading.Event()
         self._dernier_signe = time.monotonic()   # la dernière parole entendue ou dite
         self._derniere_parole = float("-inf")    # la dernière fois que quelqu'un lui a parlé (ses gestes en dépendent)
+        self._attend_son = False                 # tu viens de parler : on mesure quand Gemini répond (config.CHRONO)
         self._handle: str | None = None
         self._toi: list[str] = []
         self._lui: list[str] = []
@@ -738,6 +739,7 @@ class Session:
                 self._couper()
             if (t := (contenu.get("inputTranscription") or {}).get("text")):
                 self._dernier_signe = self._derniere_parole = time.monotonic()
+                self._attend_son = True
                 if self._lui:
                     self._noter_tours()
                 self._toi.append(t)
@@ -751,11 +753,16 @@ class Session:
                 donnee = (part.get("inlineData") or {})
                 if str(donnee.get("mimeType", "")).startswith("audio/") and donnee.get("data"):
                     self._dernier_signe = time.monotonic()
+                    if self._attend_son:
+                        self._attend_son = False
+                        if config.CHRONO and self._derniere_parole > 0:
+                            self._journal(f"   \033[2m⏱ direct : sa voix {time.monotonic() - self._derniere_parole:.1f}"
+                                          f" s après ta dernière parole entendue\033[0m".replace(".", ","))
                     self._jouer(self._doubleur(base64.b64decode(donnee["data"])))
             if contenu.get("turnComplete"):
                 self._noter_tours()
         if appel := d.get("toolCall"):
-            resultats = []
+            resultats, debut_appel = [], time.monotonic()
             for f in appel.get("functionCalls") or []:
                 nom, args, ident = str(f.get("name") or ""), f.get("args") or {}, str(f.get("id") or "")
                 self._journal(f"   🎬 {nom} {json.dumps(args, ensure_ascii=False)[:160]}")
@@ -816,6 +823,9 @@ class Session:
                                 if r.get("fait"):
                                     r["ecran_apres"] = etat
                 await ws.send_str(reponses(resultats))
+                if config.CHRONO:
+                    self._journal(f"   \033[2m⏱ direct : {len(resultats)} geste(s) rendu(s) à Gemini en "
+                                  f"{time.monotonic() - debut_appel:.1f} s (écran d'après compris)\033[0m".replace(".", ","))
 
 
 def _json(message) -> dict[str, Any] | None:

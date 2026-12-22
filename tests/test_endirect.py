@@ -398,6 +398,9 @@ i_apres = next(i for i, e in enumerate(ws.envoyes) if "realtimeInput" in e and "
 verifier("…juste avant sa réponse (il vérifie sur l'image fraîche)", "toolResponse" in ws.envoyes[i_apres + 1], True)
 verifier("…une image prise après le geste", len(apres_demandes), 1)
 verifier("sa voix au haut-parleur, en 48 kHz", [len(x) for x in joue], [4])
+verifier("le chrono du direct : sa voix, puis le geste rendu (mesures, pas devinées)",
+         ([l for l in journal if "⏱ direct : sa voix" in l and "s après ta dernière parole" in l] != [],
+          [l for l in journal if "⏱ direct : 1 geste(s) rendu(s) à Gemini en" in l] != []), (True, True))
 verifier("tu le coupes : sa voix s'arrête", coupes, [1])
 verifier("le geste fait par Steve", gestes_faits, ["descends un peu"])
 reponse = next(e["toolResponse"] for e in ws.envoyes if "toolResponse" in e)

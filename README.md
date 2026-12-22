@@ -2503,7 +2503,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_FOLLOW_UP_S` | 30 | secondes pour commencer ta phrase suivante sans redire son nom (repart à chaque échange) |
 | `JERVIS_FOLLOW_UP_QUESTION_S` | 45 | pareil, quand il vient de te poser une question |
 | `JERVIS_DISCUSSION_S` | 600 | en mode « on discute » : combien de silence avant qu'il repasse en veille |
-| `JERVIS_CHRONO` | oui | après chaque réponse, une ligne grise « ⏱ 1,6 s (fin de phrase · texte · Claude · voix) » : où passe son temps de réponse |
+| `JERVIS_CHRONO` | oui | après chaque réponse, une ligne grise « ⏱ 1,6 s (fin de phrase · texte · Claude · voix) » : où passe son temps de réponse. Dans le direct Gemini, deux lignes de plus : « sa voix N s après ta dernière parole entendue » et « N geste(s) rendu(s) à Gemini en N s » |
 | `JERVIS_PATIENCE` | oui | `non` = plus de « Voyons… » quand il réfléchit longtemps |
 | `JERVIS_PATIENCE_S` | 1.8 | après combien de secondes de silence il dit « Voyons… » |
 | `JERVIS_PHRASES_PATIENCE` | Voyons…\|Alors…\|Une seconde.\|Je regarde. | ses petites phrases d'attente, séparées par `\|` |
