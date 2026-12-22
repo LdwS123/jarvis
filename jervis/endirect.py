@@ -105,8 +105,8 @@ def voulu(texte: str) -> bool:
 def fin(texte: str) -> bool:
     """« C'est bon », « merci c'est tout »… dit seul : fermer le direct."""
     from . import vision
-    # l'arrêt de la caméra, dit court (une longue phrase qui en parle en passant ne ferme rien)
-    return bool(FIN.fullmatch(_simple(texte))) or (len(texte.split()) <= 8 and vision.arret_demande(texte))
+    # l'arrêt de la caméra, entendu dans les derniers mots (le début d'un long tour ne le cache pas)
+    return bool(FIN.fullmatch(_simple(texte))) or vision.arret_demande(" ".join(texte.split()[-8:]))
 
 
 # ─────────────────────────────── le son ────────────────────────────────

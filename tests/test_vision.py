@@ -456,5 +456,8 @@ verifier("coupé à la voix : même état que l'arrêt du partage", (vision.coup
 vision.reprendre_si_demande("regarde mon écran")
 verifier("…et ta phrase suivante le rouvre", vision.coupe(), False)
 
+verifier("« arrête la caméra de la vidéo » coupe quand même (cible claire)", vision.arret_demande("arrête la caméra de la vidéo"), True)
+verifier("une phrase d'arrêt n'ouvre pas les yeux", vision.a_regarder("arrête la caméra"), False)
+
 print(f"\n{'✅' if not echecs else '❌'} vision : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

@@ -1282,6 +1282,8 @@ class Cerveau:
             if nouveau:  # conversation neuve : le texte de l'écran repart en entier
                 self._ecran_cle = object()
             # À la demande (VISION_DEMANDE) : l'écran n'est joint que si ta phrase en parle.
+            if vision.arret_demande(texte):  # aussi pour une demande écrite ou venue du téléphone
+                vision.couper_a_la_demande()
             ici = vision.a_regarder(texte) and not self._gardien.a_distance
             if ici and config.VISION_DEMANDE and vision.vue() is None:  # les yeux viennent de s'ouvrir : 1re image
                 await asyncio.to_thread(vision.premiere_image, 1.5)

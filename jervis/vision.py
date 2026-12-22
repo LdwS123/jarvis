@@ -144,13 +144,17 @@ ARRETE_LE_REGARD = re.compile(
     r"|\b(?:arrete\w*|stop\w*) de (?:me )?(?:filmer|regarder|mater)\b"
     r"|\bne (?:me )?(?:filme|regarde|mate) plus\b")
 # « arrête de regarder la vidéo » est une demande de Claude, pas de couper l'écran : le verbe doit viser lui ou l'écran
+CIBLE_CLAIRE = re.compile(r"\b(?:camera|partage|ecran|filmer)\b|\bme (?:regarde|mate)\b|\bregarde plus\b")
 PAS_LE_REGARD = re.compile(r"\b(?:video|musique|film|serie|youtube|page|mail|message|texte|fichier|document)\b")
 
 
 def arret_demande(texte: str) -> bool:
-    """Tu dis d'arrêter la caméra, le partage ou de te regarder."""
+    """Tu dis d'arrêter la caméra, le partage ou de te regarder. Une cible claire (caméra, partage, écran, « me
+    filmer ») coupe toujours ; seul le vague « arrête de regarder » laisse passer ce qui vise autre chose (la vidéo…)."""
     s = _simple_phrase(texte)
-    return bool(ARRETE_LE_REGARD.search(s)) and not PAS_LE_REGARD.search(s)
+    if not ARRETE_LE_REGARD.search(s):
+        return False
+    return bool(CIBLE_CLAIRE.search(s)) or not PAS_LE_REGARD.search(s)
 
 
 def couper_a_la_demande() -> None:
@@ -395,7 +399,8 @@ def parle_de_l_ecran(texte: str) -> bool:
 
 def a_regarder(texte: str) -> bool:
     """Doit-il regarder l'écran pour cette phrase ? Toujours sans VISION_DEMANDE ; sinon, si elle en parle."""
-    return config.VISION and (not config.VISION_DEMANDE or parle_de_l_ecran(texte))
+    return (config.VISION and not arret_demande(texte)  # « arrête la caméra » : rien n'est lu pour cette phrase
+            and (not config.VISION_DEMANDE or parle_de_l_ecran(texte)))
 
 
 def premiere_image(secondes: float) -> Vue | None:
@@ -449,6 +454,9 @@ def _lancer(allure: str = "actif") -> bool:
         _journal(f"   ⚠️  Regard : impossible de le lancer ({e})")
         return False
     with _verrou:
+        if _etat["coupe"]:  # tu as coupé pendant qu'il s'ouvrait : il se referme, rien n'est gardé
+            proc.kill()
+            return False
         _etat["proc"], _etat["allure"] = proc, allure
     threading.Thread(target=_ecouter, args=(proc,), daemon=True, name="regard").start()
     return True
