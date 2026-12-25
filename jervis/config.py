@@ -154,9 +154,10 @@ ANNONCE_ATTENTE_MAX_S = float(_env("ANNONCE_ATTENTE_MAX_S", "20"))
 QUESTION_FOND_S = float(_env("QUESTION_FOND_S", "1800"))
 # Un agent attend au plus ce temps que les connecteurs claude.ai (Gmail, Agenda…) soient prêts avant de démarrer.
 CONNECTEURS_FOND_S = float(_env("CONNECTEURS_FOND_S", "10"))
-# Après ce temps sans lui parler, il repart sur une conversation neuve (il garde sa mémoire et vos derniers
-# échanges, voir RAPPEL_HEURES). Sinon toute la journée est relue à chaque phrase : plus lent, et ça mange ton abonnement.
-OUBLI_MIN = float(_env("OUBLI_MIN", "15"))
+# Après ce temps sans lui parler (8 h : une nuit), il repart sur une conversation neuve (il garde sa mémoire et vos
+# derniers échanges, voir RAPPEL_HEURES). C'était 15 minutes : il oubliait le détail de la conversation à chaque pause,
+# bien avant que sa mémoire de travail ne soit pleine. Plus court = plus rapide, et moins d'abonnement.
+OUBLI_MIN = float(_env("OUBLI_MIN", "480"))
 # Ce qu'il te redonne de vos échanges quand la conversation repart à neuf (pause, relance, redémarrage) : les
 # dernières RAPPEL_HEURES heures, en entier (comptes rendus d'agents et brouillons compris), RAPPEL_CARACTERES au plus.
 RAPPEL_HEURES = float(_env("RAPPEL_HEURES", "4"))
@@ -169,10 +170,13 @@ if CONTEXTE_1M:
     os.environ.pop("CLAUDE_CODE_DISABLE_1M_CONTEXT", None)   # pour Steve, ses agents de fond, sa mémoire…
 else:
     os.environ["CLAUDE_CODE_DISABLE_1M_CONTEXT"] = "1"
-# Ce qu'un appel relit au plus (en jetons) : au-delà, il repart sur une conversation neuve entre deux demandes, avec
-# le fil, avant que Claude Code ne se mette à résumer en boucle (« Autocompact is thrashing » : 20 s de plus par
-# phrase). Plus haut = il se souvient de plus, mais chaque phrase relit plus (plus lent, plus d'abonnement). 0 : jamais.
-CONTEXTE_MAX = int(_env("CONTEXTE_MAX", "300000" if CONTEXTE_1M else "150000"))
+CONTEXTE_FENETRE = 1_000_000 if CONTEXTE_1M else 200_000
+# À partir de quelle part de cette mémoire il fait de la place (en %) : jamais avant. Entre deux demandes, Steve repart
+# sur une conversation neuve, avec le fil ; au milieu d'un long travail (lui ou ses agents), Claude Code résume et
+# continue. Plus haut = il se souvient de plus, mais chaque phrase relit plus (plus lent, plus d'abonnement).
+CONTEXTE_COMPACT = min(95.0, max(10.0, float(_env("CONTEXTE_COMPACT", "50"))))
+# Le même seuil en jetons, si tu préfères le fixer toi-même. 0 : Steve ne repart jamais à neuf, Claude Code décide seul.
+CONTEXTE_MAX = int(_env("CONTEXTE_MAX", str(int(CONTEXTE_FENETRE * CONTEXTE_COMPACT / 100))))
 # « 💰 2,1 cents · aujourd'hui 0,84 $ » après chaque réponse (équivalent prix API). JERVIS_COUT=non pour le masquer.
 AFFICHER_COUT = _env("COUT", "oui").lower() not in {"non", "off", "0"}
 

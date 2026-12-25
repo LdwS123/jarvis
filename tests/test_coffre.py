@@ -148,6 +148,7 @@ class FauxCerveau:
     _glisses: list[str] = []
     _precisions: list = []
     _muet = False
+    _progres = brain.progres.Progres()
 
     def _journal(self, _t):
         pass

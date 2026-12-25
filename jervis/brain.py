@@ -12,9 +12,9 @@ from datetime import datetime
 from typing import Awaitable, Callable
 
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, HookMatcher, RateLimitEvent,
-                              ResultMessage, StreamEvent, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, query)
+                              ResultMessage, StreamEvent, SystemMessage, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, query)
 
-from . import (accelerer, attente, coffre, comptes, compteur, config, extras, graphe, habitudes, langues, lecons, lexique, limites, naturel, noms, obsidian,
+from . import (accelerer, attente, coffre, comptes, compteur, config, extras, graphe, habitudes, langues, lecons, lexique, limites, naturel, noms, obsidian, progres,
                objectifs, vision, outils, proactif, reponses, savoir_faire)
 from .permissions import Gardien, lu_dehors_depuis, noter_outil
 
@@ -771,6 +771,20 @@ def env_outils() -> dict[str, str]:
     return {"ENABLE_TOOL_SEARCH": config.RECHERCHE_OUTILS} if config.RECHERCHE_OUTILS else {}
 
 
+# Claude Code résume 33 000 jetons avant le bout de la fenêtre qu'on lui donne (la place du résumé) : mesuré sur la
+# 2.1.330 avec get_context_usage. Son réglage en pourcentage (CLAUDE_AUTOCOMPACT_PCT_OVERRIDE) n'y changeait rien.
+MARGE_RESUME = 33_000
+
+
+def env_claude() -> dict[str, str]:
+    """L'environnement de Claude Code, pour Steve et ses agents : ses outils à la demande, et le moment où il résume
+    une conversation trop longue (CONTEXTE_MAX, la moitié de sa mémoire de travail par défaut)."""
+    fenetre = config.CONTEXTE_MAX + MARGE_RESUME
+    if config.CONTEXTE_MAX <= 0 or fenetre >= config.CONTEXTE_FENETRE:
+        return env_outils()   # Claude Code décide seul
+    return {**env_outils(), "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(max(100_000, fenetre))}   # son minimum à lui
+
+
 # L'extension Claude in Chrome : branchée par l'option --chrome de Claude Code (comme `claude --chrome`).
 NOM_CHROME = "claude-in-chrome"
 GARDES = {outils.NOM_SERVEUR, outils.NOM_NAVIGATEUR, outils.NOM_MAC, outils.NOM_ECRAN, NOM_CHROME, "metapilot-native"}
@@ -1062,17 +1076,19 @@ class Cerveau:
             mcp_servers=serveurs,
             disallowed_tools=[*outils.OUTILS_MAC_COUPES, *outils.OUTILS_ECRAN_COUPES],
             can_use_tool=self._gardien,
-            env=env_outils(),
+            env=env_claude(),
             include_partial_messages=True,  # le texte arrive mot à mot : il parle dès la première phrase finie
             extra_args={"chrome": None} if config.CHROME_PERSO else {},  # ton Chrome, via l'extension Claude
             max_buffer_size=config.TAMPON_MAX,  # une capture d'écran dépasse le 1 Mo par défaut (et le faisait planter)
             # Après chaque outil : sa sortie masquée par le coffre, et ce que tu lui as dit entre-temps (glisser).
             hooks={"PostToolUse": [HookMatcher(hooks=[self._apres_outil])],
+                   "PostToolUseFailure": [HookMatcher(hooks=[self._outil_rate])],
                    # Pas d'« attends 3 secondes » seul sur Chrome : un tour entier avec Claude pour rien (accelerer.py).
                    "PreToolUse": [HookMatcher(matcher=accelerer.CHROME_COMPUTER, hooks=[accelerer.Accelerateur().avant])]},
         )
         self._client: ClaudeSDKClient | None = None
         self._interrompu = False
+        self._progres = progres.Progres()   # le même geste, le même résultat, trois fois : on le lui dit
         self._parole: asyncio.Queue[str | None] | None = None  # les phrases qui attendent leur tour de voix
         self.derniere_reponse = ""
         self.premiere_phrase: float | None = None  # quand la 1re phrase de la réponse est arrivée (chrono)
@@ -1225,6 +1241,7 @@ class Cerveau:
         if reprise_de and reprise_de.get("dehors"):
             self._gardien.a_lu_dehors()
         self._interrompu = False
+        self._progres.oublier()
         self.relance = False  # il te rendait la balle, il s'y remet : ton « non » l'arrête (voir __main__)
         refuse = False  # un outil refusé (toi, le gardien) : pas de relance derrière
         self._au_travail, self._glisses, self._muet, self._non_dit = False, [], False, False
@@ -1411,6 +1428,9 @@ class Cerveau:
                             # Sa première phrase est longue : il en dit déjà le début (le chrono le plus visible).
                             morceau, tampon = debut
                             dire(morceau)
+                elif isinstance(message, SystemMessage) and message.subtype == "compact_boundary":
+                    self._contexte = 0   # Claude Code vient de résumer : la place est faite, inutile de repartir à neuf
+                    self._journal("   \033[2m(mémoire de travail résumée : il continue)\033[0m")
                 elif isinstance(message, AssistantMessage) and not message.parent_tool_use_id:
                     self._contexte = max(self._contexte, contexte_de(message.usage))
                     for bloc in message.content:
@@ -1751,9 +1771,19 @@ class Cerveau:
                     lu()
                 except Exception:
                     pass
+        if en_rond := self._progres.noter(entree):
+            self._journal("   \033[2m(il tourne en rond : on le lui dit)\033[0m")
+            ajouts.append(en_rond)
         if ajouts:
             sortie = {**sortie, "additionalContext": "\n".join(ajouts)}
         return {"hookSpecificOutput": {"hookEventName": "PostToolUse", **sortie}} if sortie else {}
+
+    async def _outil_rate(self, entree: dict, _id: str | None, _contexte) -> dict:
+        """(Crochet PostToolUseFailure) Un outil a raté : la même erreur trois fois de suite, on le lui dit."""
+        if entree.get("agent_id") or not (en_rond := self._progres.noter(entree)):
+            return {}
+        self._journal("   \033[2m(la même erreur en boucle : on le lui dit)\033[0m")
+        return {"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": en_rond}}
 
     def couper(self, tout: bool = False) -> None:
         """Tu lui as coupé la parole : il se tait et abandonne la réponse en cours.

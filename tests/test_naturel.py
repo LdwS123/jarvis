@@ -352,6 +352,30 @@ async def tester_presque_plein():
 asyncio.run(tester_presque_plein())
 
 
+async def tester_resume():
+    """Claude Code a résumé au milieu d'un long travail : la place est faite, Steve ne vide pas la conversation en plus."""
+    from claude_agent_sdk import SystemMessage
+
+    async def parler(p): pass
+    async def confirmer(q): return True
+    c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None, patience=False)
+    dire = lambda texte, relus: AssistantMessage(content=[TextBlock(texte)], model="m", parent_tool_use_id=None,
+                                                 usage={"cache_read_input_tokens": relus})
+    c._client = FauxClaudePlein([dire("Je range.", config.CONTEXTE_MAX + 5),
+                                 SystemMessage(subtype="compact_boundary", data={}), dire("C'est fait.", 40_000)])
+    await c.demander("range mon bureau")
+    verifier("résumé en route : il mesure ce qui reste", c._contexte, 40_000)
+    await asyncio.sleep(2.4)
+    c._menage_en_cours.cancel()
+    verifier("résumé en route : pas de conversation neuve en plus", "/clear" in c._client.envoye, False)
+
+asyncio.run(tester_resume())
+for maxi, attendu in [(500_000, "533000"), (100_000, "133000"), (20_000, "100000"), (990_000, None), (0, None)]:
+    vrai_max, config.CONTEXTE_MAX = config.CONTEXTE_MAX, maxi
+    verifier(f"Claude Code résume à {maxi} jetons", brain.env_claude().get("CLAUDE_CODE_AUTO_COMPACT_WINDOW"), attendu)
+    config.CONTEXTE_MAX = vrai_max
+
+
 def _config_avec(**variables):
     """Ce que config fait de l'environnement, dans un Python neuf : (le frein 1M encore là ?, CONTEXTE_MAX)."""
     import subprocess
@@ -363,9 +387,10 @@ def _config_avec(**variables):
     return sortie.stdout.split()
 
 
-verifier("1M : le frein hérité de Claude Code est enlevé, plafond 300 k", _config_avec(), ["None", "300000"])
-verifier("JERVIS_CONTEXTE_1M=non : 200 k, plafond 150 k", _config_avec(JERVIS_CONTEXTE_1M="non"), ["1", "150000"])
-verifier("JERVIS_CONTEXTE_MAX garde la main", _config_avec(JERVIS_CONTEXTE_MAX="500000"), ["None", "500000"])
+verifier("1M : le frein hérité de Claude Code est enlevé, la moitié (500 k)", _config_avec(), ["None", "500000"])
+verifier("JERVIS_CONTEXTE_1M=non : 200 k, la moitié (100 k)", _config_avec(JERVIS_CONTEXTE_1M="non"), ["1", "100000"])
+verifier("JERVIS_CONTEXTE_COMPACT=70 : 700 k", _config_avec(JERVIS_CONTEXTE_COMPACT="70"), ["None", "700000"])
+verifier("JERVIS_CONTEXTE_MAX garde la main", _config_avec(JERVIS_CONTEXTE_MAX="250000"), ["None", "250000"])
 for usage, attendu in [(None, 0), ({}, 0), ({"input_tokens": 3, "cache_read_input_tokens": 7}, 10),
                        ({"input_tokens": None, "cache_creation_input_tokens": 5}, 5)]:
     verifier(f"jetons relus : {usage}", brain.contexte_de(usage), attendu)

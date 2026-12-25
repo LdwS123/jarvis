@@ -85,7 +85,7 @@ Les idées reprises sont réécrites pour Steve, sans copier leur code.
 
 | Projet | Son point fort | Ce que Steve en tire |
 |---|---|---|
-| [Freefall](https://github.com/walidboulanouar/freefall) (MIT, 43 000 ★) | agit pendant que tu parles encore | plus rapide sur le papier ; Steve ne court pas après ça |
+| [Freefall](https://github.com/walidboulanouar/freefall) (MIT, 43 000 ★) | agit pendant que tu parles encore, et vérifie qu'un geste a changé quelque chose | fait pour la vérification : au 3ᵉ appel identique au résultat identique, Steve (ou son agent) le lit et change de méthode |
 | [hermes-agent](https://github.com/NousResearch/hermes-agent) (276 000 ★) | l'agent libre le plus suivi | la référence générale ; Steve vise un seul Mac, à la voix, en français |
 | [Hindsight](https://github.com/hindsightai/hindsight) (MIT, 76 000 ★) | des croyances avec leurs preuves | fait, en plus simple : une leçon revue un autre jour prend du poids, une leçon remplacée est rangée avec sa date (« Il apprend de son travail ») |
 | [claude-video](https://github.com/bradautomates/claude-video) (MIT, 24 000 ★), [talkthrough-mcp](https://github.com/korovin-aa97/talkthrough-mcp) (MIT, 37 ★) | transforment une vidéo en texte et en images | fait : « Il retient tes vidéos », en gardant le résultat ; les images sont prises quand la personne montre l'écran |
@@ -1933,18 +1933,25 @@ appel, alors que `cliquer_texte` fait le clic ordinaire) et, quand il pilote ton
 charge d'un coup (ToolSearch), puis ils restent là. C'est l'idée de Skydive : peu d'outils sous la main, une
 mémoire de travail légère, donc des réponses rapides.
 
-Et il surveille ce que relit chaque appel. Dès qu'un appel dépasse `JERVIS_CONTEXTE_MAX` jetons (300 000 par
-défaut), il repart sur une conversation neuve deux secondes après sa réponse, pendant que tu ne dis rien, avec ta
-mémoire et le fil de vos derniers échanges. Avant, il attendait que Claude Code déborde et se mette à résumer en
-boucle au milieu de ta phrase suivante (« Autocompact is thrashing », 20 à 50 s de plus par réponse).
+**La grande mémoire de travail.** Steve, ses agents de fond et ses boucles ont 1 million de jetons, et n'y font de la
+place qu'à partir de **la moitié** (`JERVIS_CONTEXTE_COMPACT`, 50 %, soit 500 000 jetons) :
 
-**La grande mémoire de travail.** Haiku 5.5 tient 1 million de jetons, mais Steve plafonnait à 200 000 : quand on
-le relance depuis une session Claude Code, il hérite de `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` (un réglage de ton
-`~/.claude/settings.json`, que Claude Code transmet à tout ce qu'il lance). Steve l'enlève maintenant pour lui, ses
-agents de fond et sa mémoire, sans toucher à ton réglage. `JERVIS_CONTEXTE_1M=non` remet le plafond de 200 000
-(et `JERVIS_CONTEXTE_MAX` repasse à 150 000). Plus de mémoire = chaque phrase relit plus : un peu plus lent, et
-ça entame ton abonnement plus vite. Rien n'est facturé en plus tant que l'« usage supplémentaire » n'est pas activé
-sur ton compte Claude.
+- entre deux demandes, il repart sur une conversation neuve deux secondes après sa réponse, pendant que tu ne dis
+  rien, avec ta mémoire et le fil de vos derniers échanges ;
+- au milieu d'un long travail (lui ou un agent), Claude Code résume ce qui précède et continue.
+
+Une pause ne vide plus la conversation au bout de 15 minutes, mais de 8 heures (`JERVIS_OUBLI_MIN`, 480) : c'est elle
+qui lui faisait oublier le détail, bien avant que sa mémoire ne soit pleine.
+
+Quand on le relance depuis une session Claude Code, il hérite parfois de `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`, qui
+plafonne à 200 000 : Steve l'enlève pour lui et ses agents, sans toucher à ton réglage. `JERVIS_CONTEXTE_1M=non` remet
+ce plafond (la moitié devient 100 000). Plus de mémoire = chaque phrase relit plus : un peu plus lent, et ça entame ton
+abonnement plus vite, surtout après une longue pause. S'il devient lent, baisse `JERVIS_CONTEXTE_COMPACT` ou
+`JERVIS_OUBLI_MIN`. Rien n'est facturé en plus tant que l'« usage supplémentaire » n'est pas activé sur ton compte Claude.
+
+**Il ne tourne plus en rond.** Un bouton qui ne répond pas, une page relue pour rien : au troisième appel identique qui
+rend exactement le même résultat, Steve ou son agent le lit aussitôt et doit essayer autre chose ; au cinquième, il doit
+abandonner cette voie ou te dire ce qui bloque. Rien n'est bloqué, et corriger puis relancer les tests ne compte pas.
 
 **Ajouter les tiens.** Crée `~/Jervis/mcp.json` au format de Claude Code, puis relance Steve :
 
@@ -2632,9 +2639,10 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_TELEPHONE_APRES_S` | 8 | combien de secondes le Mac reste ainsi après sa réponse, le temps que ton téléphone commence à la lire |
 | `JERVIS_EVEIL_HEURES` | 0 | « Rester éveillé » se coupe tout seul au bout de N heures (0 = seulement quand tu l'éteins) |
 | `JERVIS_CONFIRMATIONS` | autonome | `autonome` = il fait tout seul, il ne demande que pour l'argent ; `confiance` = il confirme ce qui détruit, les secrets, le Terminal et ce qui ne vient pas de toi ; `essentielles` = en plus, chaque message envoyé ; `toutes` = avant chaque création ou modification |
-| `JERVIS_OUBLI_MIN` | 15 | après cette pause, conversation neuve (il garde sa mémoire et vos 3 derniers échanges) : moins cher et plus rapide. Elle est préparée en fond pendant la pause : ta phrase suivante n'attend plus les 2 s du /clear |
-| `JERVIS_CONTEXTE_1M` | oui | `non` = mémoire de travail plafonnée à 200 000 jetons au lieu d'un million (Haiku 5.5) |
-| `JERVIS_CONTEXTE_MAX` | 300000 (150000 si `CONTEXTE_1M=non`) | au-delà de ce que relit un appel (en jetons), conversation neuve entre deux demandes, avec le fil, avant que sa mémoire de travail ne déborde. 0 = jamais |
+| `JERVIS_OUBLI_MIN` | 480 | après cette pause, conversation neuve (il garde sa mémoire et vos 3 derniers échanges) : moins cher et plus rapide. Elle est préparée en fond pendant la pause : ta phrase suivante n'attend plus les 2 s du /clear |
+| `JERVIS_CONTEXTE_1M` | oui | `non` = mémoire de travail plafonnée à 200 000 jetons au lieu d'un million |
+| `JERVIS_CONTEXTE_COMPACT` | 50 | à partir de quelle part de sa mémoire de travail (en %) il fait de la place, lui et ses agents ; jamais avant |
+| `JERVIS_CONTEXTE_MAX` | 500000 (la moitié) | le même seuil, fixé en jetons ; il passe avant le pourcentage. 0 = Steve ne repart jamais à neuf, Claude Code décide seul |
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |
 | `JERVIS_TACHES_MAX` | 8 | nombre d'agents de fond en même temps |
 | `JERVIS_REPRISE_TACHES` | demande | les agents coupés par un redémarrage de Steve : `demande` les garde de côté jusqu'à ton « reprends mes tâches » (le journal dit combien attendent) ; `oui` les relance tout seuls au démarrage ; `non` les oublie |

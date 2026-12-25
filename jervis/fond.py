@@ -29,8 +29,8 @@ from claude_agent_sdk import (AgentDefinition, AssistantMessage, ClaudeAgentOpti
                               ToolUseBlock, tool)
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-from . import apis, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, lot, naturel, outils, permissions, processus, savoir_faire
-from .brain import (EXPERT, OUTILS_INTEGRES, _maintenant, avec_extras, carnet, documents, env_outils, navigateur_fond,
+from . import apis, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, lot, naturel, outils, permissions, processus, progres, savoir_faire
+from .brain import (EXPERT, OUTILS_INTEGRES, _maintenant, avec_extras, carnet, documents, env_claude, navigateur_fond,
                     preparer_connecteurs)
 from .permissions import Gardien, est_lecture, noter_outil
 
@@ -138,6 +138,7 @@ class Tache:
     # attend sa fin pour être lue, et « où il en est » le dit (« dans une commande depuis 4 min »).
     outil_depuis: float | None = field(default=None, repr=False)
     outil_nom: str = field(default="", repr=False)
+    progres: progres.Progres = field(default_factory=progres.Progres, repr=False)  # il tourne en rond ? on le lui dit
     # Son gardien, le même d'un essai à l'autre : une session reprise garde en tête ce qu'elle a lu, lui aussi.
     garde: Any = field(default=None, repr=False)
     pause: str = ""                  # il attend tout seul avant de repartir (« la limite de l'abonnement, jusqu'à 19 h 31 »)
@@ -710,8 +711,8 @@ class Taches:
             sortie = (await coffre.crochet(entree, _id, contexte)).get("hookSpecificOutput", {})
             if not entree.get("agent_id"):
                 tache.outil_depuis = None
-                if lu := self._lire_consignes(tache):
-                    sortie = {**sortie, "additionalContext": lu}
+                if ajout := self._a_lui_dire(tache, entree):
+                    sortie = {**sortie, "additionalContext": ajout}
             return {"hookSpecificOutput": {"hookEventName": "PostToolUse", **sortie}} if sortie else {}
 
         crochets = {"PostToolUse": [HookMatcher(hooks=[apres_outil])],
@@ -723,7 +724,7 @@ class Taches:
                 # Pas de web : un mail piégé ne doit pas pouvoir lui faire ouvrir une adresse (fuite par l'URL).
                 tools=[], setting_sources=[], cwd=str(config.ESPACE),
                 mcp_servers={outils.NOM_SERVEUR: outils.serveur_jervis()}, max_buffer_size=config.TAMPON_MAX,
-                can_use_tool=lecture_seule, max_turns=30, hooks=crochets,
+                can_use_tool=lecture_seule, max_turns=30, hooks=crochets, env=env_claude(),
             )
         expert = EXPERT.replace("{navigateur_fond}", navigateur_fond(profil is not None))
         consignes = (f"{expert.replace('{prenom}', config.PRENOM).replace('{code}', tache.code)}\n"
@@ -740,7 +741,7 @@ class Taches:
             setting_sources=[],
             cwd=str(config.ESPACE),
             mcp_servers=serveurs,
-            env=env_outils(),
+            env=env_claude(),
             max_buffer_size=config.TAMPON_MAX,
             # Pas de carnet, de lexique ni de recettes pour eux : ils lisent seuls des pages et des mails, qu'un piège
             # ne s'y inscrive pas pour toujours. Ce qu'ils ont appris revient par leur compte rendu : Steve en fait
@@ -766,6 +767,13 @@ class Taches:
         else:
             tache.garde.nouvel_essai()
         return tache.garde
+
+    def _a_lui_dire(self, tache: Tache, entree: dict) -> str:
+        """Après un outil : ta consigne en attente, et s'il refait la même chose sans avancer (progres.py)."""
+        en_rond = tache.progres.noter(entree)
+        if en_rond:
+            self._journal(f"   \033[2m🧵 Tâche {tache.numero} : elle tourne en rond, on le lui dit\033[0m")
+        return "\n".join(t for t in (self._lire_consignes(tache), en_rond) if t)
 
     def _lire_consignes(self, tache: Tache) -> str:
         """Ses consignes en attente, prêtes à lui glisser (signées de son code) ; vide s'il n'y en a pas."""
@@ -798,8 +806,8 @@ class Taches:
             if entree.get("agent_id"):
                 return {}
             tache.outil_depuis = None
-            if lu := self._lire_consignes(tache):
-                return {"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": lu}}
+            if ajout := self._a_lui_dire(tache, entree):
+                return {"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": ajout}}
             return {}
 
         async def avant_de_finir(_entree: dict, _id: str | None, _contexte) -> dict:
@@ -898,6 +906,8 @@ class Taches:
                 if session and session != tache.session:  # noté sur le disque : reprenable après un redémarrage
                     tache.session = session
                     self._noter_vivantes()
+                if getattr(message, "subtype", "") == "compact_boundary":
+                    self._journal(f"   \033[2m🧵 Tâche {tache.numero} : mémoire de travail résumée, elle continue\033[0m")
                 if isinstance(message, AssistantMessage):
                     for bloc in message.content:
                         if isinstance(bloc, TextBlock) and bloc.text.strip():
