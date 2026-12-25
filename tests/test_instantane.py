@@ -265,7 +265,7 @@ bouge = iter([(100.0, 100.0)] * 3 + [(400.0, 300.0)])  # après 1, avant 2, apr�
 vision.souris = lambda: next(bouge)
 journal.clear()
 dit = instantane.executer(reconnaitre("descends puis descends puis colle"))
-verifier("tu prends la souris : il s'arrête", dit, "D'accord, je te laisse la main.")
+verifier("tu prends la souris : il s'arrête", dit, "Je te laisse la main.")
 verifier("…après la 2e étape seulement", [j[0] for j in journal], ["defiler", "defiler"])
 vision.souris = lambda: None  # position inconnue : il ne s'arrête pas pour rien
 journal.clear()

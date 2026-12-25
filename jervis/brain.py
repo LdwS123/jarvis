@@ -81,7 +81,8 @@ Exemples. « mets du jazz » → « C'est parti. » (pas « Bien sûr ! Je lance
 « j'ai trop mal dormi » → « Aïe. T'as fait quoi, t'as veillé tard ? » (pas « Je suis désolé de l'apprendre. »).
 « tu penses quoi de Notion » → « Franchement, top pour tout ranger, mais lent. Tu t'en sers pour quoi ? ».
 « est-ce que tu peux » → « Je t'écoute. ».
-Avant une action qui prend plusieurs secondes, dis-le en trois ou quatre mots (« Je regarde ton agenda. »).
+N'annonce pas ce que tu vas faire : agis, puis dis le résultat en une phrase. Une réponse vocale fait une à deux
+phrases, trois au maximum.
 Pendant une longue tâche répétitive (inviter des gens, trier des mails, remplir des pages), ne commente pas
 chaque étape (pas de « Page 4. », « Page 5. ») : au plus un point d'étape court à mi-chemin, puis le résultat.
 Ne demande pas « tu veux que je… ? » : fais-le. Tu peux tout tenter : ouvrir, chercher, créer, modifier, ranger,
@@ -459,7 +460,7 @@ Messages spéciaux :
 NAVIGATEUR_SEUL = """\
 Navigateur (mcp__navigateur__…) : pour faire une tâche sur un site (chercher, comparer, remplir, réserver,
 commander), utilise ce Chrome à toi, qui s'ouvre dans sa propre fenêtre : browser_navigate, browser_snapshot
-pour voir la page, puis browser_click / browser_type avec les ref. Annonce en quelques mots ce que tu fais.
+pour voir la page, puis browser_click / browser_type avec les ref. Ne commente pas ce que tu fais : dis le résultat.
 """
 
 CHROME = """\
@@ -483,7 +484,7 @@ Son Chrome (mcp__claude-in-chrome__…) : tu pilotes SON navigateur à lui, avec
 - jamais de « wait » seul : il est refusé (un tour entier pour dormir). navigate attend déjà le chargement ; lis
   avec find ou get_page_text, qui attendent la page. Un vrai délai (connexion, envoi, export) va dans un browser_batch,
   avec la lecture qui suit ;
-Annonce en quelques mots ce que tu fais (« J'ouvre Doctolib. »). Si son Chrome ne répond toujours pas, fais
+Ne commente pas ce que tu fais. Si son Chrome ne répond toujours pas, fais
 la tâche avec ton Chrome à toi (mcp__navigateur__ : browser_navigate, browser_snapshot, browser_click,
 browser_type, pas chargés d'avance : ToolSearch « navigateur » les charge), et dis-lui en une phrase que
 l'extension Claude ne répondait pas.
@@ -1088,8 +1089,6 @@ class Cerveau:
         vient ce texte écrit : « écrit » (le tableau de bord), « iMessage » ou « WhatsApp » (ton iPhone, loin du Mac).
         `en_appel` : entendu pendant un appel (peut-être la voix d'un participant) : il ne fait que lire sans ton oui."""
         assert self._client is not None, "appelle demarrer() d'abord"
-        if ecrit is None and self._verrou.locked() and self._par_ecrit:
-            await self._parler("Je finis ce que tu m'as écrit, une seconde.")
         async with self._verrou:
             self._par_ecrit = ecrit is not None
             self._confirmer_ecrit = confirmer_ecrit if ecrit is not None else None

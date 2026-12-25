@@ -53,10 +53,8 @@ _DEMANDE = {"origine": "", "quand": -1e9}   # d'où venait ta dernière demande 
 _DEMANDE_S = 600   # elle dit encore où tu es pendant 10 min
 
 PHRASES = {
-    "deverrouiller": "Ton Mac est verrouillé et j'ai besoin de voir l'écran : déverrouille-le (Touch ID ou ton mot "
-                     "de passe), je reprends tout seul.",
-    "mot_de_passe": "Le Mac te demande ton mot de passe ou Touch ID : c'est toi qui le donnes, jamais moi. Je "
-                    "reprends dès que c'est fait.",
+    "deverrouiller": "Déverrouille ton Mac (Touch ID ou mot de passe), je reprends tout seul.",
+    "mot_de_passe": "Mot de passe ou Touch ID : c'est à toi, je reprends ensuite.",
     "autorisation": "Il me manque l'autorisation « {volet} » de macOS : je t'ai ouvert Réglages Système, allume "
                     "l'interrupteur « Jervis ». Je reprends tout seul.",
     "telephone": "{site} te demande sur ton téléphone si c'est bien toi : approuve la demande, je reprends ensuite.",

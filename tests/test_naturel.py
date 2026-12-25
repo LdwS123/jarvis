@@ -20,6 +20,7 @@ from claude_agent_sdk import AssistantMessage, StreamEvent, TextBlock  # noqa: E
 from jervis import audio, brain, chat, config, fond, outils, reglages, reunion, stt, tts  # noqa: E402
 from jervis import __main__ as m  # noqa: E402
 config.VISION = False  # son vrai regard (vision.py) ne s'ouvre pas pendant les tests
+from jervis import naturel as _nat  # noqa: E402
 from jervis.naturel import (avis_limite, corriger_transcription, decoder_epellation, epellation_en_cours,  # noqa: E402
                             hesite, hors_alphabet, nettoyer, recoller)
 
@@ -956,6 +957,13 @@ verifier("chaque demande est plus longue que la précédente",
          len(m.DEMANDES_PHRASE[1]) > len(m.DEMANDES_PHRASE[0]), True)
 verifier("ancienne boucle : « oui, vas-y » ne suffit plus comme phrase demandée",
          all("« oui, vas-y »" not in d for d in m.DEMANDES_PHRASE), True)
+
+verifier("un tic seul (« Je comprends. ») ne se dit pas", (_nat.nettoyer("Je comprends.", True), _nat.nettoyer("Parfait.", True)), ("", "Parfait."))
+verifier("« Si tu veux, je peux… » en fin de réponse est enlevé",
+         _nat.nettoyer("Si tu veux, je peux aussi le ranger.", False), "")
+verifier("la santé du Mac ne parle plus toute seule", __import__("jervis.config", fromlist=["x"]).SANTE_INTERVALLE_MIN, 0)
+verifier("ses consignes ne lui font plus annoncer ses actions",
+         "N'annonce pas ce que tu vas faire" in __import__("jervis.brain", fromlist=["x"])._consignes(False), True)
 
 print(f"\n{'✅' if not echecs else '❌'} naturel : {total - len(echecs)}/{total} vérifications OK "
       f"({len(REPONSES) + len(TRANSCRIPTIONS) + len(PHRASES) + len(CERVEAU)} phrases d'exemple)", flush=True)

@@ -832,14 +832,14 @@ FICHIER_MODES = DOSSIER / "modes.json"            # tes modes (« mode travail �
 FICHIER_RANGEMENT = DOSSIER / "rangement.json"    # tes règles de rangement (« les factures vont dans… »)
 DOSSIER_ANNULER_RANGEMENT = DOSSIER / "espace" / "rangements"  # de quoi défaire le dernier rangement
 # Santé du Mac : il te prévient de lui-même (une fois par jour et par souci) quand le disque, la batterie ou la
-# mémoire coincent. JERVIS_SANTE_INTERVALLE_MIN=0 pour ne jamais vérifier seul.
-SANTE_INTERVALLE_MIN = float(_env("SANTE_INTERVALLE_MIN", "30"))
+# mémoire coincent. Coupé par défaut (0) : plus d'alerte parlée du Mac, tu l'as demandé ; JERVIS_SANTE_INTERVALLE_MIN=30 pour la rallumer.
+SANTE_INTERVALLE_MIN = float(_env("SANTE_INTERVALLE_MIN", "0"))
 SANTE_DISQUE_MIN_GO = float(_env("SANTE_DISQUE_MIN_GO", "15"))
 SANTE_BATTERIE_MIN = int(_env("SANTE_BATTERIE_MIN", "10"))
 SANTE_CPU_MAX = float(_env("SANTE_CPU_MAX", "90"))   # une app à plus de 90 % du processeur pendant 10 min
 # La mémoire, regardée plus souvent (elle coince en quelques minutes) : il te prévient quand plus de SANTE_SWAP_MAX_GO
 # Go débordent sur le disque, ou quand macOS dit « tendue », puis te le redit toutes les SANTE_MEMOIRE_RAPPEL_H heures.
-SANTE_MEMOIRE_INTERVALLE_MIN = float(_env("SANTE_MEMOIRE_INTERVALLE_MIN", "5"))   # 0 = ne pas la surveiller
+SANTE_MEMOIRE_INTERVALLE_MIN = float(_env("SANTE_MEMOIRE_INTERVALLE_MIN", "0"))   # 0 = ne pas la surveiller
 SANTE_SWAP_MAX_GO = float(_env("SANTE_SWAP_MAX_GO", "8"))
 SANTE_MEMOIRE_RAPPEL_H = float(_env("SANTE_MEMOIRE_RAPPEL_H", "3"))
 # Éteindre, redémarrer, fermer ta session (outil alimentation) : après ton oui, il attend encore ce délai, le temps

@@ -26,6 +26,7 @@ CAPTCHA ou son mot de passe, c'est BLOQUÉ. Chaque envoi est noté dans journal.
 from __future__ import annotations
 
 import json
+import os
 import re
 import unicodedata
 from datetime import datetime, timedelta
@@ -159,7 +160,9 @@ def lire() -> dict[str, Any]:
 
 def _garder(etat: dict[str, Any]) -> None:
     FICHIER.parent.mkdir(parents=True, exist_ok=True)
-    FICHIER.write_text(json.dumps(etat, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp = FICHIER.with_name(FICHIER.name + ".tmp")   # écriture atomique : un crash en route ne tronque pas l'état
+    tmp.write_text(json.dumps(etat, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, FICHIER)
 
 
 def _trouver(etat: dict[str, Any], objectif: str) -> dict[str, Any] | None:

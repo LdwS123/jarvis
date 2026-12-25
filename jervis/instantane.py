@@ -476,7 +476,7 @@ def _executer_suite(etapes: tuple[Action, ...]) -> str | None:
     depuis = None       # après une ouverture : un clic attend une image prise après la pause
     for i, etape in enumerate(etapes):
         if i and vision.a_bouge(ici):  # tu as pris la souris : tu as la priorité, il s'arrête là
-            return " ".join(dits + ["D'accord, je te laisse la main."])
+            return " ".join(dits + ["Je te laisse la main."])
         dit = executer(etape, depuis)
         if dit is None:
             if i == 0:

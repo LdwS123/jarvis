@@ -2684,11 +2684,11 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_REUNION_MORCEAU_S` | 30 | la taille des morceaux transcrits (coupés dans un blanc) |
 | `JERVIS_REUNION_MAX_MIN` | 180 | au-delà, le compte rendu s'arrête seul |
 | `JERVIS_DOSSIER_REUNIONS` | `espace/reunions` | où vont les transcriptions |
-| `JERVIS_SANTE_INTERVALLE_MIN` | 30 | tous les combien il regarde la santé du Mac ; `0` = jamais tout seul |
+| `JERVIS_SANTE_INTERVALLE_MIN` | 0 | tous les combien il regarde la santé du Mac et te prévient à voix haute ; `0` = jamais tout seul (par défaut : plus d'alerte spontanée), `30` pour la rallumer |
 | `JERVIS_SANTE_DISQUE_MIN_GO` | 15 | il te prévient sous cet espace libre |
 | `JERVIS_SANTE_BATTERIE_MIN` | 10 | … sous ce pourcentage de batterie (pas en charge) |
 | `JERVIS_SANTE_CPU_MAX` | 90 | … quand une app dépasse ce pourcentage du processeur pendant 10 min |
-| `JERVIS_SANTE_MEMOIRE_INTERVALLE_MIN` | 5 | tous les combien il mesure la mémoire (à part du reste) ; `0` = jamais. Plus d'alerte parlée : tu l'as demandé, il ne te le dit que si tu lui demandes |
+| `JERVIS_SANTE_MEMOIRE_INTERVALLE_MIN` | 0 | tous les combien il mesure la mémoire (à part du reste) ; `0` = jamais. Plus d'alerte parlée : tu l'as demandé, il ne te le dit que si tu lui demandes |
 | `JERVIS_SANTE_SWAP_MAX_GO` | 8 | le seuil de swap que le bilan signale quand tu demandes « comment va le Mac ? » (avec les apps les plus gourmandes) |
 | `JERVIS_SANTE_MEMOIRE_RAPPEL_H` | 3 | (inutilisé tant que l'alerte mémoire parlée est coupée) |
 | `JERVIS_RECHERCHE_MAX` | 15 | le nombre de fichiers que rend `chercher_fichiers` |

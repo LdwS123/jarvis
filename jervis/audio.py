@@ -371,7 +371,10 @@ class Oreilles:
                     print(f"   ⚠️  Anti-écho coupé ({e}) : il t'entend toujours, mais coupe-lui la parole "
                           "seulement quand il a fini de parler.", flush=True)
                     self._anti_echo = None
-            self._ajouter(mic)
+            try:
+                self._ajouter(mic)
+            except Exception as e:  # un bloc qui plante est jeté : le fil doit survivre, sinon Steve devient sourd
+                print(f"   ⚠️  Un bloc de son a été jeté ({type(e).__name__}: {e}).", flush=True)
 
     # Après sa voix, l'écho qui traîne dans la pièce : le gain et le détecteur de chuchotements attendent ce temps-là.
     APRES_SA_VOIX_S = 0.5

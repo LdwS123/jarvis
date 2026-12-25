@@ -21,6 +21,8 @@ _CLICHE = (r"bien sûr|bien entendu|avec plaisir|(?:très |excellente |bonne )?(
 # Ouvertures qui passent seules (« Parfait. » confirme une commande) mais pas en tête d'une phrase plus longue.
 _TIC = r"parfait|pas de (?:souci|soucis|problème)|je comprends|je vois|entendu|super|génial|très bien"
 _OUI = r"oui|ouais|ok|okay|d'accord"
+# Un tic seul (« Je comprends. », « Je vois. ») : pas une réponse. « Parfait. », « Super. » confirment une commande : on les garde.
+_TIC_SEUL = re.compile(r"(?:je comprends|je vois|pas de (?:souci|soucis|problème))\s*[.!…]*", re.IGNORECASE)
 
 _OUVERTURE_CLICHE = re.compile(rf"^(?:(?P<oui>{_OUI})\s*[,!.]?\s*)?(?:{_CLICHE})\s*(?:[,!.…]+\s*|$)", _I)
 _OUVERTURE_TIC = re.compile(rf"^(?:{_TIC})\s*[,!]\s*(?=\w)", _I)
@@ -38,6 +40,8 @@ _REMPLISSAGE = re.compile(
     r"|(?:est-ce que )?(?:tu veux|tu voudrais) que je (?:fasse|regarde) (?:quelque chose|autre chose)"
     r"|(?:y a-t-il |il y a |y a )?autre chose(?: (?:pour toi|que je peux faire))?\s*\?"
     r"|je reste (?:à ta disposition|dispo)"
+    r"|(?:dis-moi|fais-moi signe) si tu veux que je\b"
+    r"|si tu veux, je (?:peux|te)\b"
     r"|j'espère que (?:ça|cela) (?:t'aide|te sera utile|répond)"
     r"|je suis là si (?:tu as|t'as) besoin"
     r"|je (?:te |t')(?:l'|les |en )?(?:ouvre|lis|montre|résume|détaille|dis plus)\b[^.!]*\?$"  # « Je t'en lis un ? »
@@ -56,6 +60,8 @@ def nettoyer(phrase: str, premiere: bool, apres_coupure: bool = False) -> str:
     `premiere` : c'est la première phrase qu'il prononce ; `apres_coupure` : tu venais de lui couper la parole."""
     phrase = phrase.strip()
     if not phrase:
+        return ""
+    if _TIC_SEUL.fullmatch(phrase):   # « Je comprends. » tout seul ne dit rien : on se tait
         return ""
     if _RECIT_COUPURE.search(phrase):
         return "Oui ?" if premiere else ""
