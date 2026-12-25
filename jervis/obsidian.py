@@ -1,7 +1,7 @@
 """Obsidian : la même mémoire, dans tes notes.
 
-Avec JERVIS_OBSIDIAN=/chemin/de/ton/coffre, sa mémoire (memoire.md), son carnet de leçons, son lexique et ses
-objectifs vivent dans le dossier « Steve » de ton coffre Obsidian. Ce sont de simples fichiers Markdown : un seul
+Avec JERVIS_OBSIDIAN=/chemin/de/ton/coffre, sa mémoire (memoire.md), son carnet de leçons, son lexique, ses
+objectifs et tes habitudes vivent dans le dossier « Steve » de ton coffre Obsidian. Ce sont de simples fichiers Markdown : un seul
 exemplaire, lu et écrit par lui comme par toi. Pas de synchronisation, donc rien qui se perde entre deux copies.
 
 Au démarrage, `preparer()` :
@@ -9,7 +9,7 @@ Au démarrage, `preparer()` :
 - y COPIE ce qui était dans ~/Jervis (sans rien supprimer là-bas : l'original reste, c'est ta sauvegarde) ;
 - si le coffre a déjà un fichier du même nom qui diffère, ne l'écrase JAMAIS : il garde celui du coffre, et met
   l'ancien de côté dans sauvegardes/avant-obsidian/ ;
-- écrit une note d'accueil « Steve.md » qui renvoie vers les quatre fichiers ([[memoire]], [[lecons]]…).
+- écrit une note d'accueil « Steve.md » qui renvoie vers ces fichiers ([[memoire]], [[lecons]]…).
 
 Rien ne sort du Mac. Obsidian lui-même n'est pas nécessaire pour que ça marche : c'est un dossier de notes.
 Test : PYTHONPATH=. .venv/bin/python tests/test_obsidian.py
@@ -23,7 +23,7 @@ from pathlib import Path
 
 from . import config
 
-FICHIERS = ("memoire.md", "lecons.md", "lexique.md", "objectifs.md")
+FICHIERS = ("memoire.md", "lecons.md", "lexique.md", "objectifs.md", "habitudes.md")
 
 FAITS: list[str] = []   # ce que `preparer` a fait au démarrage (affiché une fois par le journal)
 
@@ -37,6 +37,7 @@ conversation suivante.
 - [[lecons]] : ce qu'il a appris sur sa façon de travailler
 - [[lexique]] : les mots que la reconnaissance vocale écorche chez toi
 - [[objectifs]] : les chantiers que tu lui as confiés
+- [[habitudes]] : ce que tu lui demandes souvent (il le remarque tout seul)
 - le dossier « videos » : une note par vidéo retenue (ce qu'il faut en garder, le code à l'écran, la transcription)
 
 Pour qu'il oublie quelque chose : supprime la ligne. Pour qu'il le retienne : ajoute une ligne « - … ».

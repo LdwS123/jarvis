@@ -395,7 +395,10 @@ def demarrer() -> bool:
 # Ce qui, dans ta phrase, parle de l'écran (sans accents, en minuscules) : avec VISION_DEMANDE, il ne regarde
 # que pour ces phrases-là.
 _PARLE_ECRAN = re.compile(
-    r"\b(regard\w*|vois|voir|vu|voit|ecran|clique\w*|click\w*|appuie\w*|bouton\w*|pages?|onglets?|sites?|"
+    r"\b(regard\w*|reagrd\w*|regrd\w*|regrad\w*|recgard\w*|montre[- ](?:moi|le|la|les|ca)|"  # et ses fautes de frappe
+    r"vois?|voir|(?:t'?as|tu as|t'?a) vu|voit|ecran|clique\w*|click\w*|appuie\w*|bouton\w*|pages?|onglets?|"
+    r"(?:ce|le|du|au) site|(?:sur|dans|ouvert|ouvre) edits|c'?est (?:deja )?ouvert|"
+    r"(?:ca|il|elle|c'?est) (?:beug\w*|bugu?\w*)|(?:ca |s')(?:ne )?(?:marche|affiche) (?:pas|plus)|"
     r"videos?|fenetres?|liens?|images?|photos?|ici|la-dessus|ca dit quoi|c'?est quoi ca|ce truc|devant moi|"
     r"sous (les|mes) yeux|affiche\w*|ecrit|erreur|descends|remonte|en bas|en haut|scroll\w*|lis|lis-moi|"
     r"lire|selectionn\w*|coche\w*|souris|curseur|screen|look\w*|see|seeing|tab|tabs|button|window|this page)\b")

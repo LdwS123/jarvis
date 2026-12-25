@@ -36,6 +36,7 @@ def verifier(nom: str, obtenu, attendu) -> None:
 
 TMP = Path(tempfile.mkdtemp(prefix="jervis-test-apprendre-"))
 lexique.FICHIER = TMP / "lexique.md"
+outils.habitudes.FICHIER, outils.habitudes.ETAT = TMP / "habitudes.md", TMP / "habitudes.json"
 savoir_faire.DOSSIER = TMP / "savoir-faire"
 lecons.FICHIER = TMP / "lecons.md"
 outils.MEMOIRE = TMP / "memoire.md"

@@ -864,7 +864,8 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
     if action == "lancer_tache_de_fond":
         return f"Je confie à un agent « {entree.get('titre') or ''} » : {entree.get('brief') or ''}. Je peux ?"
     if action == "dire_a_un_agent":
-        return f"Je dis à l'agent {entree.get('numero') or '?'} : « {entree.get('texte') or ''} ». Je peux ?"
+        a = ", ".join(str(n) for n in [entree.get("numero") or "?", *(entree.get("aussi") or [])])
+        return f"Je dis à l'agent {a} : « {entree.get('texte') or ''} ». Je peux ?"
     if action == "demander_accord":
         return f"{entree.get('action', 'Je continue').strip().rstrip('.')}. Je peux ?"
     if action == "attendre_validation":  # la phrase vient du code (comptes.GESTES_A_VALIDER), jamais de Claude
@@ -1206,7 +1207,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        r"lancer_lot|lancer_concours|lots_en_cours|arreter_lot|autonomie|corriger_autonomie|"
                        r"redonner_confiance|"
                        # Son lexique et ses recettes : ce qu'il a écrit lui-même (lexique.py, savoir_faire.py).
-                       r"noter_mot|noter_savoir_faire|bilan_savoir_faire|chercher_savoir_faire|"
+                       r"mes_habitudes|noter_mot|noter_savoir_faire|bilan_savoir_faire|chercher_savoir_faire|"
                        # Une clé d'API rangée dans le Trousseau, ou mise dans un projet : il ne lit que « c'est
                        # rangé » ou « c'est fait » (apis.py).
                        r"ranger_cle_api|mettre_cle_dans_projet|"

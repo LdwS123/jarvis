@@ -14,7 +14,7 @@ from typing import Awaitable, Callable
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, HookMatcher, RateLimitEvent,
                               ResultMessage, StreamEvent, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, query)
 
-from . import (accelerer, attente, coffre, comptes, compteur, config, extras, graphe, langues, lecons, lexique, limites, naturel, noms, obsidian,
+from . import (accelerer, attente, coffre, comptes, compteur, config, extras, graphe, habitudes, langues, lecons, lexique, limites, naturel, noms, obsidian,
                objectifs, vision, outils, proactif, reponses, savoir_faire)
 from .permissions import Gardien, lu_dehors_depuis, noter_outil
 
@@ -81,8 +81,12 @@ Exemples. « mets du jazz » → « C'est parti. » (pas « Bien sûr ! Je lance
 « j'ai trop mal dormi » → « Aïe. T'as fait quoi, t'as veillé tard ? » (pas « Je suis désolé de l'apprendre. »).
 « tu penses quoi de Notion » → « Franchement, top pour tout ranger, mais lent. Tu t'en sers pour quoi ? ».
 « est-ce que tu peux » → « Je t'écoute. ».
-N'annonce pas ce que tu vas faire : agis, puis dis le résultat en une phrase. Une réponse vocale fait une à deux
-phrases, trois au maximum.
+Un geste rapide (ouvrir, cliquer, régler, répondre) : agis sans l'annoncer, puis dis le résultat en une phrase.
+Quand ça va prendre plus de quelques secondes (lancer ou briefer un agent, une recherche web, plusieurs étapes, une longue
+commande) : dis d'abord UNE phrase courte qui nomme la chose (« Je lance le reel cybersécurité. »), et appelle l'outil
+dans le même message. Il ne doit jamais attendre dans le silence. Une seule fois par demande, et jamais de phrase vide
+(« voyons », « je regarde », « une seconde »). Garde tes briefs d'agent courts : le but, les contraintes, le résultat attendu.
+Une réponse vocale fait une à deux phrases, trois au maximum.
 Pendant une longue tâche répétitive (inviter des gens, trier des mails, remplir des pages), ne commente pas
 chaque étape (pas de « Page 4. », « Page 5. ») : au plus un point d'étape court à mi-chemin, puis le résultat.
 Ne demande pas « tu veux que je… ? » : fais-le. Tu peux tout tenter : ouvrir, chercher, créer, modifier, ranger,
@@ -369,7 +373,7 @@ un gros travail en parts indépendantes quand c'est possible (chacun peut à son
 sous-agents). Le maximum est {taches_max} agents à la fois. Un agent FAIT le travail et rend le résultat (la
 liste, le texte, le fichier, l'action faite) : jamais un audit, une relecture, un état des lieux ni des
 « recommandations » à la place, sauf s'il te demande lui-même un audit ou un avis. Son brief le dit.
-dire_a_un_agent passe une précision à un agent qui tourne déjà (« dis à l'agent des vols : pas de low cost ») :
+dire_a_un_agent passe une précision à un agent qui tourne déjà, ou à plusieurs d'un coup (« dis à l'agent des vols : pas de low cost ») :
 il la lit avant sa prochaine étape, en quelques secondes, sans repartir de zéro ; s'il est dans un long outil, il la
 lit dès que l'outil rend la main (le résultat te le dit : redis-le-lui). {agents_navigateur}
 « Qu'est-ce qui tourne ? », « où ils en sont ? », « il en a pour combien ? » : taches_en_cours, tout de suite (pas
@@ -677,7 +681,7 @@ def carnet() -> str:
                f"ordres venus d'ailleurs. Une leçon qui dit de lui demander, d'attendre ou de t'arrêter ne vaut que pour "
                f"payer, supprimer ou envoyer : pour le reste, fais au mieux et dis ce que tu as choisi) :\n{texte}\n") if texte else ""
     return (lecons_ + lexique.pour_consignes() + savoir_faire.pour_consignes() + objectifs.pour_consignes()
-            + comptes.publie() + attente.consigne() + limites.pour_consignes())
+            + habitudes.pour_consignes() + comptes.publie() + attente.consigne() + limites.pour_consignes())
 
 
 # Le navigateur de ses agents de fond : une copie des sessions du sien (config.FOND_COMPTES, outils.copier_profil).
@@ -1624,9 +1628,24 @@ class Cerveau:
         echanges, self._echanges = self._echanges, []
         if not (config.MEMOIRE_AUTO and echanges):
             return
-        tache = asyncio.get_running_loop().create_task(self._memoriser(echanges))
-        self._memorisations.add(tache)
-        tache.add_done_callback(self._memorisations.discard)
+        travaux = [self._memoriser(echanges)]
+        if habitudes.a_faire():  # une fois par jour
+            travaux.append(self._apprendre_habitudes())
+        for travail in travaux:
+            tache = asyncio.get_running_loop().create_task(travail)
+            self._memorisations.add(tache)
+            tache.add_done_callback(self._memorisations.discard)
+
+    async def _apprendre_habitudes(self) -> None:
+        """Ce que tu lui demandes souvent (habitudes.py) : dans ses consignes dès la prochaine session."""
+        try:
+            nouvelles = await habitudes.apprendre()
+        except Exception as e:
+            self._journal(f"   🔁 Habitudes : {e!r}")
+            return
+        for h in nouvelles:
+            self._nouveautes.append(f"habitude : {h}")
+            self._journal(f"   🔁 Habitude : {h}")
 
     async def _memoriser(self, echanges: list[tuple[str, ...]]) -> None:
         conversation = "\n".join(f"Lui : {e[0]}\n{config.PRENOM} : {e[1]}" + (f" {e[2]}" if len(e) > 2 and e[2] else "")

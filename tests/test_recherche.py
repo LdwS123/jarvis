@@ -51,6 +51,7 @@ def installer(nom: str) -> Path:
     (d / "reunions").mkdir()
     r.FICHIER, r.MEMOIRE, r.LECONS = d / "index" / "recherche.db", d / "memoire.md", d / "lecons.md"
     r.OBJECTIFS, r.JOURNAL = d / "objectifs.md", d / "conversations.jsonl"
+    r.HABITUDES = d / "habitudes.md"
     r.REUNIONS, r.VIDEOS = d / "reunions", d / "videos"
     return d
 

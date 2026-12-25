@@ -23,7 +23,7 @@ from urllib.parse import quote
 
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
-from . import (apis, appels, attente, bureau, coffre, comptes, compteur, config, dev, distance, graphe, gratuit, infos, infos2, lecons,
+from . import (apis, appels, attente, bureau, coffre, comptes, compteur, config, dev, distance, graphe, gratuit, habitudes, infos, infos2, lecons,
                lecture, lexique, limites, noms, objectifs, obsidian, permissions, proactif, processus, recherche, reponses, reunion,
                savoir_faire, videos, vocal)
 
@@ -248,6 +248,11 @@ async def oublier(args: dict[str, Any]) -> dict[str, Any]:
     rubriques = {r: [l for l in lignes if cible not in _sans_accents(l)] for r, lignes in rubriques.items()}
     _ecrire_rubriques(rubriques)
     efface = f"{avant - sum(map(len, rubriques.values()))} ligne(s) effacée(s)"
+    try:
+        if rayees := habitudes.oublier(args["texte"]):
+            efface += f", et {rayees} habitude(s)"
+    except (OSError, UnicodeDecodeError) as e:
+        efface += f" (ses habitudes n'ont pas pu être relues : {repr(e)[:120]})"
     try:
         if liens := await graphe.oublier(args["texte"]):
             efface += f", et {liens} lien(s) du graphe"
@@ -1090,7 +1095,7 @@ a_oublier: str | None = None   # « memoire », « conversations » ou « tout �
 
 
 @tool("effacer_memoire", "Efface TA mémoire à toi (pas la mémoire vive du Mac : pour elle, memoire_du_mac). "
-      "`quoi` = « memoire » (ce que tu sais de lui), « conversations » (le journal de vos échanges) ou « tout » "
+      "`quoi` = « memoire » (ce que tu sais de lui et ses habitudes), « conversations » (le journal de vos échanges) ou « tout » "
       "(les deux, plus ton carnet de leçons, ton lexique, tes savoir-faire, tes chantiers et les vidéos retenues). "
       "Seulement s'il le demande clairement (« efface ta mémoire », « oublie tout ce que tu sais sur moi »). "
       "Les fichiers partent à la corbeille : il peut les en ressortir tant qu'il ne l'a pas vidée.",
@@ -1100,9 +1105,9 @@ a_oublier: str | None = None   # « memoire », « conversations » ou « tout �
 async def effacer_memoire(args: dict[str, Any]) -> dict[str, Any]:
     global a_oublier
     quoi = _sans_accents(str(args.get("quoi") or "")).strip()
-    fichiers = {"memoire": [MEMOIRE], "conversations": [JOURNAL],
+    fichiers = {"memoire": [MEMOIRE, habitudes.FICHIER], "conversations": [JOURNAL],
                 "tout": [MEMOIRE, JOURNAL, lecons.FICHIER, lecons.remplacees(), lexique.FICHIER, savoir_faire.DOSSIER,
-                         objectifs.FICHIER, videos.dossier()]}.get(quoi)
+                         objectifs.FICHIER, habitudes.FICHIER, videos.dossier()]}.get(quoi)
     if fichiers is None:
         return _erreur("`quoi` doit être « memoire », « conversations » ou « tout ».")
     for fichier in fichiers:
@@ -1111,6 +1116,7 @@ async def effacer_memoire(args: dict[str, Any]) -> dict[str, Any]:
                            "effacé. Dis-lui exactement ça.")
     graphe_vide = False
     if quoi in ("memoire", "tout"):
+        habitudes.effacer()  # il ne les réapprend pas dans ce qui a été dit avant
         try:
             graphe_vide = await graphe.effacer()
         except Exception as e:
@@ -1118,8 +1124,8 @@ async def effacer_memoire(args: dict[str, Any]) -> dict[str, Any]:
                            "Dis-lui exactement ça.")
     a_oublier = quoi
     index = await _index_a_jour()
-    efface = {"memoire": "Ta mémoire est effacée", "conversations": "Le journal de vos conversations est effacé",
-              "tout": "Ta mémoire, ton carnet de leçons, ton lexique, tes savoir-faire, tes chantiers, les vidéos retenues "
+    efface = {"memoire": "Ta mémoire et ses habitudes sont effacées", "conversations": "Le journal de vos conversations est effacé",
+              "tout": "Ta mémoire, ses habitudes, ton carnet de leçons, ton lexique, tes savoir-faire, tes chantiers, les vidéos retenues "
                       "et le journal de vos conversations sont effacés"}[quoi]
     if graphe_vide:  # lui n'a pas de copie dans la corbeille (il ne contient que des faits de la mémoire)
         efface += ", et le graphe qui reliait ce que tu savais est vidé"
@@ -1322,6 +1328,7 @@ OUTILS.append(tableau_de_bord)
 OUTILS.append(fenetre_agent)
 OUTILS.extend([mettre_a_la_corbeille, effacer_memoire, memoire_du_mac, verifier_autorisations])
 OUTILS.append(lecons.outil_noter_lecon)  # son carnet de leçons (lecons.py)
+OUTILS.append(habitudes.outil_mes_habitudes)  # ce qu'il a remarqué de tes habitudes (habitudes.py)
 OUTILS.append(lexique.outil_noter_mot)  # les mots qu'il entend mal chez toi (lexique.py)
 OUTILS.extend([savoir_faire.outil_noter_savoir_faire, savoir_faire.outil_bilan_savoir_faire,
                savoir_faire.outil_chercher_savoir_faire])  # ses recettes

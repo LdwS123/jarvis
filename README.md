@@ -106,7 +106,7 @@ que tu as corrigé. C'est là que vont les efforts.
 | 🪟 | Fenêtres, **modes** (« mode travail »), musique, texte sélectionné, **dossiers rangés** (et annulables), **santé du Mac** | sur le Mac |
 | 🔎 | « Retrouve le PDF du devis de mars » : **cherche dans le contenu** de tes fichiers | Spotlight, sur le Mac |
 | 📱 | Un **message vocal** envoyé de l'iPhone (iMessage ou WhatsApp) devient une tâche sur le Mac, et il te **répond par un vocal** | transcrit et dit sur le Mac |
-| 📌 | **Il apprend de toi** : quand tu le corriges, il retient la règle pour toujours | son carnet, `lecons.md` |
+| 📌 | **Il apprend de toi** : quand tu le corriges, il retient la règle pour toujours, et il repère seul tes habitudes | son carnet, `lecons.md`, et `habitudes.md` |
 | 🤖 | Mails, agenda, navigateur, apps du Mac, agents de fond en parallèle, tableau de bord | Claude (ton abonnement) |
 
 ```mermaid
@@ -503,7 +503,7 @@ Ce qu'il faut savoir :
   sans modèle pour le simple vient d'opensky (MIT, © 2026 Saad Kamal et les contributeurs) ; le code est réécrit.
 - **Sa mémoire dans Obsidian** (`jervis/obsidian.py`, `JERVIS_OBSIDIAN`). Mets le chemin de ton coffre Obsidian
   (un simple dossier : `JERVIS_OBSIDIAN=~/Obsidian/Perso`) et sa mémoire (`memoire.md`), son carnet (`lecons.md`), son
-  lexique et ses objectifs vivent dans le dossier « Steve » de ce coffre, avec une note d'accueil `Steve.md`. **Un
+  lexique, ses objectifs et tes habitudes vivent dans le dossier « Steve » de ce coffre, avec une note d'accueil `Steve.md`. **Un
   seul exemplaire** : rien à synchroniser, donc rien qui se perde entre deux copies. Ce qu'il retient, tu le vois
   tout de suite dans Obsidian ; ce que tu corriges ou supprimes dans Obsidian (une ligne = un fait), il le sait à la
   conversation suivante. Au premier démarrage, ses fichiers sont **copiés** dans le coffre (les originaux restent
@@ -518,7 +518,7 @@ Ce qu'il faut savoir :
 - **Son regard : il voit ton écran quand tu le lui demandes** (`jervis/vision.py`, `outils/regard.swift`,
   `JERVIS_VISION`, oui par défaut). **À la demande** (`JERVIS_VISION_DEMANDE`, oui par défaut) : il n'ouvre les
   yeux, et ne joint l'écran à ta phrase, que si elle parle de l'écran (« regarde », « tu vois… ? », « clique sur… »,
-  « ferme l'onglet », « cette page », « c'est quoi ça ? »…), puis les referme 2 minutes après. Une phrase sans
+  « ferme l'onglet », « montre-moi », « ça marche pas », « c'est quoi ça ? »…), puis les referme 2 minutes après. Une phrase sans
   rapport (« quelle heure est-il », « envoie un mail à Paul ») : rien n'est filmé, rien ne part. Claude peut
   toujours prendre une capture s'il en a vraiment besoin. `JERVIS_VISION_DEMANDE=non` : il regarde à chaque phrase
   et garde les yeux ouverts au calme entre deux conversations, comme avant. Quand il regarde, un petit programme du Mac (ScreenCaptureKit) regarde l'écran et lit son texte
@@ -1459,6 +1459,32 @@ lexique ne s'apprend que de ta bouche. Une nouvelle correction du même mot remp
 au-delà de `JERVIS_LEXIQUE_MAX` paires, les plus anciennes s'en vont. Menu → « Les mots qu'il entend mal (son
 lexique) » pour le lire ou rayer une ligne ; `JERVIS_LEXIQUE=non` coupe la correction. Chaque nouveau mot apparaît
 dans le journal (« 🔤 Lexique : … »).
+
+### Il ne te laisse plus attendre dans le silence
+
+Un geste rapide (ouvrir, cliquer) : il agit et dit le résultat. Un travail plus long (un agent, une recherche, plusieurs
+étapes) : il dit d'abord une phrase qui nomme la chose (« Je lance le reel cybersécurité. ») et s'y met en même temps.
+Une même consigne pour plusieurs agents part en un seul appel (`dire_a_un_agent`, `aussi`).
+
+### Il retient tes habitudes
+
+Tu demandes la même chose tous les matins, tu montes toujours tes vidéos dans la même app : il finit par le savoir sans
+que tu le lui dises. Une fois par jour, au retour en veille, Haiku relit tes demandes des `JERVIS_HABITUDES_JOURS`
+derniers jours (14) et propose ce qui revient. Le code vérifie ensuite chaque proposition dans le journal : les phrases
+citées doivent exister, parler de ça, et tomber **au moins trois jours différents** ; sinon elle est jetée. Le moment
+(« surtout le matin ») est compté, pas deviné. Résultat dans `habitudes.md` (dans Obsidian s'il est branché) :
+« Il demande ses mails · surtout le matin  (vu 6 jours, dernière fois 25/12/2026) ».
+
+Il s'en sert pour comprendre une demande incomplète et prendre la bonne app du premier coup. **Il ne lance rien tout
+seul** à cause d'une habitude. Corrige une ligne : elle garde tes mots. Raye-la (ou dis « oublie que… ») : il ne la
+remettra pas. Ajoute la tienne : elle reste. Une habitude plus vue depuis un mois s'en va. « C'est quoi mes
+habitudes ? » les donne (outil `mes_habitudes`), « relis mes habitudes » refait l'analyse tout de suite, et le menu a
+« Mes habitudes (ce qu'il a remarqué) ».
+
+Ce qui part chez Claude : seulement tes phrases (ni ses réponses, ni les appels entendus, ni ce qui contenait un
+secret), coupées à 140 caractères, les secrets et longs numéros masqués, les liens réduits au nom du site. Rien n'est
+noté sur la santé, la religion, la politique, l'intimité ou l'argent. « Oublie tout ce que tu sais sur moi » efface aussi
+les habitudes, et il ne les réapprend pas dans les anciennes conversations. `JERVIS_HABITUDES=non` coupe tout.
 
 ### Il garde ses recettes (ses savoir-faire)
 
@@ -2670,6 +2696,9 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_LECONS_MAX` | 60 | lignes gardées dans son carnet de leçons (les plus anciennes s'en vont) |
 | `JERVIS_LEXIQUE` | oui | `non` : ses phrases ne sont plus corrigées par son lexique |
 | `JERVIS_LEXIQUE_MAX` | 80 | paires gardées dans son lexique (les plus anciennes s'en vont) |
+| `JERVIS_HABITUDES` | oui | `non` : il ne relit plus tes demandes pour repérer tes habitudes |
+| `JERVIS_HABITUDES_MAX` | 25 | habitudes gardées (les moins récentes s'en vont) |
+| `JERVIS_HABITUDES_JOURS` | 14 | jours de demandes relus à chaque fois |
 | `JERVIS_SAVOIR_FAIRE_MAX` | 40 | recettes au plus dans `espace/savoir-faire/` |
 | `JERVIS_RECETTE_ETAPES` | 12 | à partir de ce nombre d'étapes, une tâche de fond réussie devient une recette (0 = jamais) |
 | `JERVIS_OBJECTIFS_MAX` | 12 | chantiers en cours au plus dans `objectifs.md` |
@@ -2817,7 +2846,7 @@ Ses outils maison (mémoire, écran, iMessage, Cursor, corbeille, autorisations�
 `zsh outils/sauvegarder.command` (ou double-clic) range ses réglages dans un dépôt GitHub **privé** à toi
 (`jervis-sauvegarde`, créé la première fois ; il faut `gh auth login`), puis n'envoie que ce qui a changé. Y
 partent : tes réglages (langues, voix choisie, modes, rangement, autorisations, serveurs MCP), ce qu'il sait de toi
-(`memoire.md`, `lecons.md`, `lexique.md`, `objectifs.md`), sa voix apprise (`voix*.npy`, ton mot d'éveil
+(`memoire.md`, `lecons.md`, `lexique.md`, `objectifs.md`, `habitudes.md`), sa voix apprise (`voix*.npy`, ton mot d'éveil
 entraîné), ses savoir-faire, ses programmes, la liste de ses comptes et de son coffre (les noms, jamais les
 valeurs) et son LaunchAgent. N'y vont jamais : tes mots de passe et les valeurs du coffre (ton Trousseau), les
 cookies de son navigateur, tes documents, vos conversations, son journal, les numéros de téléphone. Chaque fichier
@@ -2862,7 +2891,7 @@ tout remettre sur un Mac neuf : le `LISEZMOI.md` du dépôt.
   les paramètres de la question (une ville, un nom…), sous le même nom générique ; ses consignes lui interdisent
   d'y mettre ton mail, ton adresse ou ta mémoire. Son carnet des API reste sur le Mac. Les clés gratuites restent
   dans ton Trousseau et ne partent que vers leur site.
-- Vos conversations (`espace/conversations.jsonl`), sa mémoire, son carnet (`lecons.md`, et `lecons-remplacees.md`), son lexique (`lexique.md`), ses recettes (`espace/savoir-faire/`), son graphe (`espace/graphe.db`,
+- Vos conversations (`espace/conversations.jsonl`), sa mémoire, son carnet (`lecons.md`, et `lecons-remplacees.md`), son lexique (`lexique.md`), tes habitudes (`habitudes.md`), ses recettes (`espace/savoir-faire/`), son graphe (`espace/graphe.db`,
   dont les empreintes sont calculées par Ollama en local) et les enregistrements de screenpipe (`~/.screenpipe`)
   restent sur le Mac. Il n'en envoie à Claude que les morceaux utiles à la question. Pareil pour tes documents
   (`documents/`) : seule leur liste est dans ses consignes, et il n'en lit un que quand ta demande le demande.

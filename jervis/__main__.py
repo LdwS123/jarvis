@@ -1841,7 +1841,7 @@ def mode_barre() -> None:
     import rumps
     from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
 
-    from . import comptes, eveil, fond, lecons, lexique, outils, tableau
+    from . import comptes, eveil, fond, habitudes, lecons, lexique, outils, tableau
 
     etat = Etat()
 
@@ -1944,6 +1944,7 @@ def mode_barre() -> None:
                                                                                     ouvrir(config.FICHIER_INITIATIVE))),
         rumps.MenuItem("Ce qu'il a appris (son carnet)", callback=lambda _: ouvrir(lecons.preparer())),
         rumps.MenuItem("Les mots qu'il entend mal (son lexique)", callback=lambda _: ouvrir(lexique.preparer())),
+        rumps.MenuItem("Mes habitudes (ce qu'il a remarqué)", callback=lambda _: ouvrir(habitudes.preparer())),
         rumps.MenuItem("Ses savoir-faire (ses recettes)", callback=lambda _: (
             config.DOSSIER_SAVOIR_FAIRE.mkdir(parents=True, exist_ok=True),
             subprocess.Popen(["open", str(config.DOSSIER_SAVOIR_FAIRE)]))),

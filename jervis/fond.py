@@ -1420,9 +1420,15 @@ def outils_fond(taches: Taches, programmateur: Programmateur) -> list:
 
     @tool("dire_a_un_agent", "Passe une précision ou une nouvelle consigne à un agent de fond qui tourne déjà "
           "(numéro vu avec taches_en_cours), sans l'arrêter : il la lit avant sa prochaine étape et adapte son travail. "
-          "« Dis à l'agent des vols : pas de low cost », « ajoute aussi Lyon ».", {"numero": int, "texte": str})
+          "« Dis à l'agent des vols : pas de low cost », « ajoute aussi Lyon ». La même chose pour "
+          "plusieurs agents : un seul appel, les autres numéros dans `aussi`.",
+          {"type": "object",
+           "properties": {"numero": {"type": "integer"}, "texte": {"type": "string"},
+                          "aussi": {"type": "array", "items": {"type": "integer"}}},
+           "required": ["numero", "texte"]})
     async def dire_a_un_agent(args: dict[str, Any]) -> dict[str, Any]:
-        return _t(taches.dire(int(args["numero"]), str(args.get("texte", ""))))
+        numeros = dict.fromkeys(int(n) for n in [args["numero"], *(args.get("aussi") or [])])
+        return _t("\n".join(taches.dire(n, str(args.get("texte", ""))) for n in numeros))
 
     return [*boucle.outils_boucle(programmateur.boucles), *lot.outils_lot(programmateur.lots),
             *confiance.outils_confiance(), lancer_tache_de_fond, taches_en_cours, reprendre_taches_coupees, annuler_tache, dire_a_un_agent, programmer_annonce,

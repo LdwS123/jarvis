@@ -3,7 +3,7 @@
     zsh outils/sauvegarder.command      (ou double-clic dessus)
 
 Ce qui part : tes réglages (langues, modes, rangement, autorisations, serveurs MCP), ce qu'il sait de toi
-(memoire.md, lecons.md, lexique.md, objectifs.md), sa voix apprise de la tienne (voix*.npy, ton mot d'éveil
+(memoire.md, lecons.md, lexique.md, objectifs.md, habitudes.md), sa voix apprise de la tienne (voix*.npy, ton mot d'éveil
 entraîné), ses savoir-faire, ses programmes, la liste de ses comptes et de son coffre (les noms, jamais les
 valeurs) et le LaunchAgent qui le lance au démarrage.
 
@@ -29,11 +29,11 @@ from pathlib import Path
 from . import coffre, config
 
 FICHIERS = ["reglages.json", "voix_choisie.txt", "modes.json", "rangement.json", "autorisations.json",
-            "alternatives.json", "mcp.json", "memoire.md", "lecons.md", "lexique.md", "objectifs.md",
+            "alternatives.json", "mcp.json", "memoire.md", "lecons.md", "lexique.md", "objectifs.md", "habitudes.md",
             "initiative.md", "voix.npy", "voix_depart.npy", "voix_centres.npy",
             "espace/coffre.json", "espace/comptes.jsonl", "espace/apis_connues.json", "espace/programmes.json",
             "espace/limites_sites.json"]
-MEMOIRES = {"memoire.md", "lecons.md", "lexique.md", "objectifs.md"}
+MEMOIRES = {"memoire.md", "lecons.md", "lexique.md", "objectifs.md", "habitudes.md"}
 DOSSIERS = ["espace/savoir-faire", "espace/outils_fiches"]
 MOT_D_EVEIL = "modeles/voix/hey_*"     # ton mot d'éveil entraîné (les autres modèles se retéléchargent)
 LAUNCH_AGENT = Path.home() / "Library" / "LaunchAgents" / "local.jervis.assistant.plist"

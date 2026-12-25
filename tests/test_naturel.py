@@ -1191,8 +1191,9 @@ verifier("un tic seul (« Je comprends. ») ne se dit pas", (_nat.nettoyer("Je c
 verifier("« Si tu veux, je peux… » en fin de réponse est enlevé",
          _nat.nettoyer("Si tu veux, je peux aussi le ranger.", False), "")
 verifier("la santé du Mac ne parle plus toute seule", __import__("jervis.config", fromlist=["x"]).SANTE_INTERVALLE_MIN, 0)
-verifier("ses consignes ne lui font plus annoncer ses actions",
-         "N'annonce pas ce que tu vas faire" in __import__("jervis.brain", fromlist=["x"])._consignes(False), True)
+_consignes = __import__("jervis.brain", fromlist=["x"])._consignes(False)
+verifier("ses consignes : un geste rapide sans annonce, un travail long nommé en une phrase",
+         ("agis sans l'annoncer" in _consignes, "UNE phrase courte qui nomme la chose" in _consignes), (True, True))
 
 print(f"\n{'✅' if not echecs else '❌'} naturel : {total - len(echecs)}/{total} vérifications OK "
       f"({len(REPONSES) + len(TRANSCRIPTIONS) + len(PHRASES) + len(CERVEAU)} phrases d'exemple)", flush=True)

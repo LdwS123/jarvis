@@ -411,7 +411,14 @@ for phrase, attendu in (("Steve, regarde avec moi", True), ("tu vois la vidéo ?
                         ("Look at this page", True), ("quelle heure est-il", False), ("envoie un mail à Paul", False),
                         ("rappelle-moi demain", False), ("quelle est la météo", False),
                         ("(écrit) fais un gros truc", False), ("(écrit) regarde ma page", True),
-                        ("c'est écrit quoi là ?", True)):
+                        ("c'est écrit quoi là ?", True),
+                        # ses vraies phrases, où il ne regardait pas (et devait ensuite capturer l'écran lui-même)
+                        ("montre-moi le résultat", True), ("reagrde stp", True), ("regrade ca", True),
+                        ("(écrit) tu voi", True), ("t'as vu ?", True), ("ça bug encore", True), ("ça marche pas", True),
+                        ("mets-la dans Edits", True), ("c'est déjà ouvert", True), ("le site est cassé", True),
+                        # … et celles où il regardait pour rien
+                        ("fais-moi un site web pour vendre des cours", False), ("vu que demain je pars", False),
+                        ("redonne-moi le lien", True), ("je suis en retard", False), ("il marche dans la rue", False)):
     verifier(f"« {phrase} » : {'regarde' if attendu else 'ne regarde pas'}", vision.parle_de_l_ecran(phrase), attendu)
 config.VISION_DEMANDE = False
 verifier("VISION_DEMANDE=non : il regarde à chaque phrase", vision.a_regarder("quelle heure est-il"), True)

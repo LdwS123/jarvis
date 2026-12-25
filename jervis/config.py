@@ -340,6 +340,11 @@ LECONS_MAX = int(_env("LECONS_MAX", "60"))
 LEXIQUE = _env("LEXIQUE", "oui").lower() not in {"non", "off", "0"}
 FICHIER_LEXIQUE = DOSSIER_MEMOIRE / "lexique.md"
 LEXIQUE_MAX = int(_env("LEXIQUE_MAX", "80"))
+# Ses habitudes (habitudes.py) : une fois par jour, il relit ce que tu lui as demandé et note ce qui revient.
+HABITUDES = _env("HABITUDES", "oui").lower() not in {"non", "off", "0"}
+FICHIER_HABITUDES = DOSSIER_MEMOIRE / "habitudes.md"
+HABITUDES_MAX = int(_env("HABITUDES_MAX", "25"))      # habitudes gardées (les moins récentes s'en vont)
+HABITUDES_JOURS = int(_env("HABITUDES_JOURS", "14"))  # jours de demandes relus
 # Ses savoir-faire (espace/savoir-faire/) : la marche à suivre d'une tâche en plusieurs étapes qui a fini par marcher,
 # relue la fois suivante au lieu de tout redécouvrir.
 DOSSIER_SAVOIR_FAIRE = DOSSIER / "espace" / "savoir-faire"
