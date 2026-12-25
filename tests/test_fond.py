@@ -556,6 +556,8 @@ async def modeles() -> None:
         return _vraies_options(taches, fond.Tache(1, titre, datetime.now(), brief=brief, **k)).model
 
     verifier("modèles : un agent part chez Opus", modele_de("Comparer des vols"), "claude-opus-5-6")
+    verifier("effort : bas quand il te parle, moyen pour ses agents",
+             (config.EFFORT, _vraies_options(taches, fond.Tache(1, "Reel", datetime.now())).effort), ("low", "medium"))
     verifier("modèles : une tâche simple chez Sonnet", modele_de("Prix du train", simple=True), "claude-sonnet-5-6")
     verifier("modèles : une vidéo reste chez Opus, même dite simple",
              [modele_de(t, b, simple=True) for t, b in (("Monter le reel", "x"), ("Script", "écris la VIDÉO"))],

@@ -128,7 +128,7 @@ DEBUT_TOT_CARACTERES = int(_env("DEBUT_TOT_CARACTERES", "35"))
 # (coder, comparer, rédiger un long document…). Il travaille EN ARRIÈRE-PLAN : Steve reste à l'écoute pendant
 # ce temps, et te prévient quand c'est fini. Mêmes outils, mêmes confirmations.
 MODELE_EXPERT = _env("MODELE_EXPERT", "opus")
-EFFORT_EXPERT = _env("EFFORT_EXPERT", "high")
+EFFORT_EXPERT = _env("EFFORT_EXPERT", "medium")
 # Une tâche de fond simple (un prix, une liste courte, un fichier à ranger) : Steve la signale en la lançant, et elle
 # part chez ce modèle-là, plus léger pour ton forfait. Une vidéo reste toujours chez l'expert.
 MODELE_AGENT_SIMPLE = _env("MODELE_AGENT_SIMPLE", "sonnet")

@@ -651,7 +651,7 @@ Ce que ça coûte :
 | « Appelle maman », « appelle le resto » | il trouve le numéro (Contacts, ou la fiche du lieu) et appelle avec ton iPhone, depuis le Mac. Toi tu parles, lui se tait. « Raccroche » (voir « Appeler avec ton iPhone ») |
 | (depuis ton iPhone) « Dis Siri, Steve » → « mets un rappel demain 9 h » | tu lui écris dans ta conversation avec toi-même ; il le fait sur le Mac et te répond dans le même fil, lu par Siri dans tes AirPods (voir « Steve depuis ton iPhone ») |
 | « Tu te souviens du resto qu'on a cherché la semaine dernière ? » | il fouille vos conversations passées (`espace/conversations.jsonl`) |
-| « Fais une recherche sur les vols pour Lisbonne en mars, et compare » | il lance un **agent de fond** (Opus 5.6, qui réfléchit longtemps ; Sonnet 5.6 pour une petite tâche simple, jamais pour une vidéo) et te rend la main tout de suite. Tu peux lui demander autre chose ; quand c'est fini, il te prévient et te résume le résultat. Plusieurs travaux d'un coup (« ajoute des fondateurs sur LinkedIn et trouve-moi des vols ») = un agent chacun, jusqu'à 8 en parallèle. « Où en sont mes agents ? » (il dit ce que chacun fait là, tout de suite), « annule la tâche 2 ». Les agents ont leur propre Chrome, vide : pas connectés à tes comptes |
+| « Fais une recherche sur les vols pour Lisbonne en mars, et compare » | il lance un **agent de fond** (Opus 5.6, effort moyen ; Sonnet 5.6 pour une petite tâche simple, jamais pour une vidéo) et te rend la main tout de suite. Tu peux lui demander autre chose ; quand c'est fini, il te prévient et te résume le résultat. Plusieurs travaux d'un coup (« ajoute des fondateurs sur LinkedIn et trouve-moi des vols ») = un agent chacun, jusqu'à 8 en parallèle. « Où en sont mes agents ? » (il dit ce que chacun fait là, tout de suite), « annule la tâche 2 ». Les agents ont leur propre Chrome, vide : pas connectés à tes comptes |
 | « À 18 h 30, dis-moi de partir à la gare » | une annonce programmée : à l'heure dite, il te le dit à voix haute (et une notification s'affiche) |
 | « Tous les jours à 9 h, regarde si mon train a du retard » | il le fera lui-même chaque jour à 9 h, puis te dira le résultat. « Qu'est-ce que tu as de programmé ? », « annule le 3 » |
 | « Qu'est-ce que je faisais hier vers 15 h ? », « retrouve l'article sur l'IA que j'ai lu ce matin » | avec screenpipe (voir plus bas), il retrouve ce qui est passé sur ton écran |
@@ -2618,7 +2618,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_CHROME_PERSO` | oui | `non` = il n'utilise plus ton Chrome, seulement le sien |
 | `JERVIS_MODELE_EXPERT` | opus | modèle de ses agents (Opus 5.6) : vidéos, travail complexe, lots et boucles |
 | `JERVIS_MODELE_AGENT_SIMPLE` | sonnet | modèle d'un agent pour une petite tâche simple (une vidéo reste toujours chez l'expert) |
-| `JERVIS_EFFORT_EXPERT` | high | effort de l'expert (`xhigh` ou `max` pour les tâches très dures) |
+| `JERVIS_EFFORT_EXPERT` | medium | effort de ses agents (`high`, `xhigh` ou `max` pour les tâches très dures : plus lent, et ton forfait part plus vite) |
 | `JERVIS_CONNECTEURS` | Gmail, Google Calendar, Google Drive, Zapier | connecteurs claude.ai à garder (chacun se connecte sur claude.ai → Paramètres → Connecteurs) |
 | `JERVIS_MAC` | oui | `non` = il ne pilote plus les apps du Mac (Peekaboo) |
 | `JERVIS_PEEKABOO_MCP` | @steipete/peekaboo@4.9.8 | version de Peekaboo |
