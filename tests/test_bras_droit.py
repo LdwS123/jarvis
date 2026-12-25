@@ -1002,7 +1002,10 @@ async def tester_au_rapport():
     verifier("ronde avec du nouveau : une seule annonce, la sienne", [e.texte for e in standard._file], ["(ta ronde) Léa à 15 h."])
     verifier("au_rapport a vu les deux comptes rendus", rapports, ["RIEN", "Léa à 15 h."])
     taches.lancer("Normale", "tâche")
-    await asyncio.sleep(0.05)
+    for _ in range(100):   # (le Mac peut être chargé : on attend l'annonce, pas une durée)
+        await asyncio.sleep(0.05)
+        if any("tâche de fond terminée" in e.texte for e in standard._file):
+            break
     verifier("une tâche normale garde son annonce habituelle",
              standard._file[-1].texte.startswith("(tâche de fond terminée) « Normale »"), True)
 

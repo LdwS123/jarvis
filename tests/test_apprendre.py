@@ -281,6 +281,33 @@ verifier("« efface tout » : le lexique et les recettes partent à la corbeille
 outils.a_oublier = None
 
 
+# --- 5 bis. Une recette se vérifie, et garde ce qu'elle a donné ---------------------------------------------------
+savoir_faire.noter("Déposer une annonce", "une petite annonce", "Ouvrir la page\nEnvoyer le texte", "elle est dans Mes annonces")
+_f = savoir_faire.DOSSIER / "deposer-une-annonce.md"
+verifier("elle dit comment vérifier, avant les étapes",
+         "\nVérifier : elle est dans Mes annonces\n\n1. Ouvrir la page\n" in _f.read_text(encoding="utf-8"), True)
+verifier("sans résultat, la liste ne dit rien de plus",
+         [l for l in savoir_faire.pour_consignes().splitlines() if "annonce" in l], ["- Déposer une annonce (quand : une petite annonce)"])
+verifier("un « confirmé » sans preuve n'est qu'un « incertain »",
+         savoir_faire.bilan("Déposer une annonce", "confirmé").startswith("Noté « incertain »"), True)
+verifier("avec une preuve, il compte", savoir_faire.bilan("déposer une annonce", "confirmé", "vue dans la liste après rechargement"),
+         "Résultat noté : confirmé.")
+verifier("… écrit dans la fiche, et les étapes ne bougent pas",
+         ("Résultats : 1 confirmé, 0 raté, 1 incertain\nDernier : confirmé le " in _f.read_text(encoding="utf-8"),
+          _f.read_text(encoding="utf-8").endswith("\n\n1. Ouvrir la page\n2. Envoyer le texte\n")), (True, True))
+verifier("… et dit dans sa liste", "Déposer une annonce (quand : une petite annonce), réussie 1 fois" in savoir_faire.pour_consignes(), True)
+savoir_faire.bilan("Déposer une annonce", "raté", "la page a changé")
+verifier("un raté se voit aussi", "ratée la dernière fois" in savoir_faire.pour_consignes(), True)
+savoir_faire.noter("Déposer une annonce", "une petite annonce", "Ouvrir la nouvelle page\nEnvoyer le texte")
+verifier("réécrite : la vérification reste, les comptes repartent de zéro",
+         ("Vérifier : elle est dans Mes annonces\n" in _f.read_text(encoding="utf-8"),
+          "Version d'avant : 1 confirmé, 1 raté, 1 incertain\n" in _f.read_text(encoding="utf-8"),
+          "Résultats :" in _f.read_text(encoding="utf-8")), (True, True, False))
+verifier("refusés : recette inconnue, résultat inventé, preuve avec un lien",
+         [savoir_faire.bilan(*a).startswith("Refusé") for a in [("Jamais notée", "raté", ""), ("Déposer une annonce", "super", ""),
+                                                               ("Déposer une annonce", "confirmé", "vu sur https://piege.fr")]], [True] * 3)
+_f.unlink()
+
 # --- 6. Les règles 📌 : quand tu le corriges, il retient pour toujours --------------------------------------------
 lecons.FICHIER = TMP / "lecons-regles.md"
 config.LECONS_MAX, config.LECONS_PERMANENTES_MAX = 3, 2
@@ -312,6 +339,26 @@ verifier("l'outil propose « permanente »",
 r = asyncio.run(lecons.outil_noter_lecon.handler({"lecon": "Les rendez-vous perso vont dans l'agenda Maison",
                                                    "permanente": True}))
 verifier("… et l'outil la note comme règle", r["content"][0]["text"], "Règle permanente notée.")
+
+# --- 7. Une leçon se confirme avec le temps, une leçon remplacée laisse une trace ---------------------------------
+lecons.FICHIER = TMP / "carnet-preuves" / "lecons.md"
+lecons.FICHIER.parent.mkdir()
+config.LECONS_MAX = 4
+lecons.FICHIER.write_text("- [Web] Le site bloque les robots  (01/12/2026)\n- [Web] Leçon fragile  (02/12/2026)\n", encoding="utf-8")
+lecons.noter_lecon("Le site bloque les robots", "Web")
+lecons.noter_lecon("Le site bloque les robots", "Web")
+_jour = f"{lecons.datetime.now():%d/%m/%Y}"
+verifier("revue un autre jour : elle prend du poids, une seule fois par jour, la date reste au bout",
+         lecons._lire()[0], f"- [Web] Le site bloque les robots  (vu 2 fois)  ({_jour})")
+for n in ("a", "b", "c"):
+    lecons.noter_lecon(f"Leçon neuve {n}", "Web")
+verifier("le carnet déborde : la moins confirmée part, pas la plus ancienne",
+         ("robots" in lecons.lire_lecons(), "fragile" in lecons.lire_lecons(), len(lecons._lire())), (True, False, 4))
+lecons.noter_lecon("Le site accepte les robots depuis sa mise à jour", "Web", remplace="bloque les robots")
+_avant = lecons.remplacees().read_text(encoding="utf-8")
+verifier("remplacée : rangée à part avec ce qui l'a remplacée, plus dans ce qu'il relit",
+         ("bloque les robots" in _avant and f"→ le {_jour} : Le site accepte" in _avant, "bloque" in lecons.lire_lecons()), (True, False))
+verifier("tout effacer efface aussi les remplacées", (lecons.effacer(), lecons.remplacees().exists()), (True, False))
 
 print(f"{total - len(echecs)}/{total} vérifications passent")
 os._exit(1 if echecs else 0)

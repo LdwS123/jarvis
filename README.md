@@ -81,14 +81,15 @@ paiement ni de mot de passe), il te demande avant ce qui ne se rattrape pas, et 
 ### Steve face aux autres
 
 Regardé le 25 décembre 2026. Les étoiles viennent de GitHub, le reste de leurs README : rien n'a été installé ni mesuré ici.
+Les idées reprises sont réécrites pour Steve, sans copier leur code.
 
 | Projet | Son point fort | Ce que Steve en tire |
 |---|---|---|
 | [Freefall](https://github.com/walidboulanouar/freefall) (MIT, 43 000 ★) | agit pendant que tu parles encore | plus rapide sur le papier ; Steve ne court pas après ça |
 | [hermes-agent](https://github.com/NousResearch/hermes-agent) (276 000 ★) | l'agent libre le plus suivi | la référence générale ; Steve vise un seul Mac, à la voix, en français |
-| [Hindsight](https://github.com/hindsightai/hindsight) (MIT, 76 000 ★) | des croyances avec leurs preuves | à faire : chaque leçon avec ce qui l'a prouvée |
-| [claude-video](https://github.com/bradautomates/claude-video) (MIT, 24 000 ★), [talkthrough-mcp](https://github.com/korovin-aa97/talkthrough-mcp) (MIT, 37 ★) | transforment une vidéo en texte et en images | fait : « Il retient tes vidéos », en gardant le résultat |
-| [OpenAdapt](https://github.com/OpenAdaptAI/OpenAdapt) (MIT, 2 000 ★) | rejoue une tâche et vérifie le résultat | à faire : des savoir-faire rejoués et vérifiés |
+| [Hindsight](https://github.com/hindsightai/hindsight) (MIT, 76 000 ★) | des croyances avec leurs preuves | fait, en plus simple : une leçon revue un autre jour prend du poids, une leçon remplacée est rangée avec sa date (« Il apprend de son travail ») |
+| [claude-video](https://github.com/bradautomates/claude-video) (MIT, 24 000 ★), [talkthrough-mcp](https://github.com/korovin-aa97/talkthrough-mcp) (MIT, 37 ★) | transforment une vidéo en texte et en images | fait : « Il retient tes vidéos », en gardant le résultat ; les images sont prises quand la personne montre l'écran |
+| [OpenAdapt](https://github.com/OpenAdaptAI/OpenAdapt) (MIT, 2 000 ★) | rejoue une tâche et vérifie le résultat | en partie : chaque recette dit comment vérifier et garde ses résultats (« Il garde ses recettes »). Steve suit la recette, il ne rejoue pas tes clics |
 | [screenpipe](https://github.com/screenpipe/screenpipe) (licence commerciale, 23 000 ★) | enregistre l'écran en continu | non : Steve ne filme que quand tu le demandes |
 
 La voix, les clics ou le direct, tout le monde peut les refaire, et ce code est libre. Ce qui ne se copie pas, c'est ce
@@ -315,7 +316,8 @@ Son nom se change avec `JERVIS_PRENOM` (voir les réglages) ; `JERVIS_PRENOM=Jar
     la tienne ne comptent pas. `JERVIS_ECOUTE_PENDANT_TRAVAIL=non` remet l'ancien « noté pour juste après ».
   - **Il agit au lieu de te rendre la balle** : tu donnes un ordre et il répond « tu veux que je le fasse ? » ou
     « dis-moi lequel » ? Il est relancé une fois, cherche seul ce qui manque, prend le choix le plus probable et te
-    dit lequel. Dis « non » et il s'arrête. Jamais pour payer, envoyer, publier ou supprimer, ni après un refus.
+    dit lequel. Dis « non » et il s'arrête. Jamais pour payer, envoyer, répondre à
+    quelqu'un, publier, réserver, résilier ou supprimer, ni après un refus.
     `JERVIS_RELANCE_ACTION=non` pour l'enlever.
   - **Une vidéo en anglais à côté ne le détourne plus** : pendant qu'il travaille sur une demande en français,
     une phrase en anglais (4 mots ou plus) est ignorée, sauf avec son nom ou un « stop ». Et si tu continues ta phrase
@@ -1133,7 +1135,8 @@ coupe la mémoire automatique, mais « retiens que… » marche toujours.
 « Retiens cette vidéo », « regarde ce tuto et souviens-t'en » : sans lien, il prend l'onglet de ton Chrome ; sinon donne
 un lien ou un fichier du Mac. Il garde **tout ce qui y est dit**, avec les moments, puis note ce qui te servira. Si du
 code ou des réglages sont montrés, dis « et ce qui est à l'écran » : il lit aussi les images (plus long, et ça peut
-s'ajouter après coup). Une vidéo longue continue en arrière-plan et il te prévient quand elle est prête.
+s'ajouter après coup). Quand la personne dit « regardez ici », « cette ligne » ou « as you can see », il prend l'image
+de ce moment-là, et il saute les images où rien n'a bougé. Une vidéo longue continue en arrière-plan et il te prévient quand elle est prête.
 
 Plus tard : « dans quelle vidéo on parlait de la page de prix ? », « refais comme dans le tuto d'hier », « qu'est-ce qu'il
 dit à 12:34 ? », « quelles vidéos tu as retenues ? ».
@@ -1418,8 +1421,10 @@ sur le compte Gmail du boulot », « sur Doctolib, filtrer par secteur 1 d'abord
 c'est Oqro ». Il y écrit de lui-même quand tu le corriges ou quand une tâche a coincé puis marché autrement
 (outil `noter_lecon`), et la relecture de fin de conversation y ajoute ce qu'elle remarque : elle voit quels outils
 ont servi et lesquels ont échoué. Il relit le carnet à chaque session, ses agents de fond aussi, donc il ne refait pas
-deux fois la même erreur. Une leçon devenue fausse est remplacée, pas empilée ; au-delà de `JERVIS_LECONS_MAX` lignes,
-les plus anciennes s'en vont. C'est un simple fichier texte : menu → « Ce qu'il a appris (son carnet) », ou le
+deux fois la même erreur. Une leçon revue un autre jour prend du poids : « (vu 3 fois) ». Une leçon devenue fausse est
+remplacée, pas empilée ; l'ancienne est rangée avec la date dans `lecons-remplacees.md` (les 200 dernières), qu'il ne
+relit pas. Au-delà de `JERVIS_LECONS_MAX` lignes, la moitié la plus récente reste, et dans l'autre ce sont les moins
+confirmées qui s'en vont. C'est un simple fichier texte : menu → « Ce qu'il a appris (son carnet) », ou le
 bouton **Carnet** du tableau de bord, pour le lire et rayer ce que tu veux. « Efface ta mémoire, tout » le vide aussi.
 Comme le carnet entre dans ses consignes, il est protégé contre les textes piégés : une leçon vient de ce que tu lui
 dis ou de ce qu'il constate, jamais du contenu d'un mail ou d'une page ; ses agents de fond et sa ronde (qui lisent
@@ -1433,7 +1438,7 @@ conversation, le fil qu'il reprend après une pause et ses recherches dans vos c
 pas ce texte-là, seulement ce que tu as dit et quels outils ont marché (le journal, lui, garde tout pour toi). Chaque nouvelle leçon apparaît dans le journal (« 📒 Leçon : … »).
 
 **Quand tu le corriges, il retient la règle pour toujours.** « Non, mets-le plutôt là », « la prochaine fois,
-fais… » : la leçon devient une **règle 📌 permanente**. Quand le carnet déborde, les leçons ordinaires s'en vont,
+fais… » : la leçon devient une **règle 📌 permanente**. Quand le carnet déborde, des leçons ordinaires s'en vont,
 les règles 📌 restent (jusqu'à `JERVIS_LECONS_PERMANENTES_MAX`, 40) ; une leçon déjà notée que tu lui redis en le
 corrigeant passe 📌. Une règle ne part que si tu la remplaces (« non, en fait… ») ou si tu rayes sa ligne.
 
@@ -1467,6 +1472,12 @@ partir d'une page ou d'un mail, ni lien, ni adresse, ni numéro, ses agents de f
 en écrire (ils mettent ce qu'ils ont appris dans leur compte rendu), au plus `JERVIS_SAVOIR_FAIRE_MAX` recettes.
 Menu → « Ses savoir-faire (ses recettes) » ouvre le dossier : chaque recette est un texte que tu peux corriger ou
 jeter. « Efface ta mémoire, tout » vide aussi le lexique et les recettes.
+
+**Une recette se vérifie.** Elle dit où regarder pour savoir que c'est vraiment fait (« Vérifier : l'annonce est dans
+Mes annonces »). Après l'avoir suivie, Steve note ce qu'elle a donné : confirmé, raté ou incertain (outil
+`bilan_savoir_faire`). Le « envoyé ! » d'une page ne prouve rien : s'il ne dit pas ce qu'il a relu, c'est
+« incertain ». Dans sa liste, il voit « réussie 3 fois » ou « ratée la dernière fois », et il se méfie de la seconde.
+Une recette réécrite repart de zéro.
 
 **Des recettes toutes seules, après une réussite difficile.** Un agent de fond qui a réussi une tâche longue (au
 moins `JERVIS_RECETTE_ETAPES` étapes, 12 par défaut) finit son compte rendu par une partie « Méthode : » en étapes
@@ -2555,7 +2566,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_CONFIRMATION_VOIX` | oui | un « oui » sensible doit être de ta voix (si elle est apprise) ; `non` pour couper |
 | `JERVIS_MODELE` | sonnet | modèle Claude (`sonnet` conseillé ; `opus` plus fort mais plus lent) |
 | `JERVIS_REFLEXION` | oui | `non` = il ne réfléchit plus avant de répondre (un peu plus rapide, moins malin) |
-| `JERVIS_RELANCE_ACTION` | oui | il te rend la balle après un ordre : relancé une fois pour le faire (jamais pour payer, envoyer, publier, supprimer). `non` = il attend ta réponse |
+| `JERVIS_RELANCE_ACTION` | oui | il te rend la balle après un ordre : relancé une fois pour le faire (jamais pour payer, envoyer, répondre à quelqu'un, publier, réserver, résilier, supprimer, ni après un refus). `non` = il attend ta réponse |
 | `JERVIS_EFFORT` | low | `low` = le plus rapide à l'oral (sa première phrase arrive 0,2 à 0,3 s plus tôt) ; `medium`, `high` = réfléchit plus. Les grosses tâches partent chez l'expert, qui garde son effort |
 | `JERVIS_DEBUT_TOT_CARACTERES` | 35 | une longue première phrase part à la voix dès sa première virgule (après au moins ce nombre de caractères et 6 mots) au lieu d'attendre le point ; `0` = il attend toujours le point |
 | `JERVIS_FOLLOW_UP_S` | 30 | secondes pour commencer ta phrase suivante sans redire son nom (repart à chaque échange) |
@@ -2850,7 +2861,7 @@ tout remettre sur un Mac neuf : le `LISEZMOI.md` du dépôt.
   les paramètres de la question (une ville, un nom…), sous le même nom générique ; ses consignes lui interdisent
   d'y mettre ton mail, ton adresse ou ta mémoire. Son carnet des API reste sur le Mac. Les clés gratuites restent
   dans ton Trousseau et ne partent que vers leur site.
-- Vos conversations (`espace/conversations.jsonl`), sa mémoire, son carnet (`lecons.md`), son lexique (`lexique.md`), ses recettes (`espace/savoir-faire/`), son graphe (`espace/graphe.db`,
+- Vos conversations (`espace/conversations.jsonl`), sa mémoire, son carnet (`lecons.md`, et `lecons-remplacees.md`), son lexique (`lexique.md`), ses recettes (`espace/savoir-faire/`), son graphe (`espace/graphe.db`,
   dont les empreintes sont calculées par Ollama en local) et les enregistrements de screenpipe (`~/.screenpipe`)
   restent sur le Mac. Il n'en envoie à Claude que les morceaux utiles à la question. Pareil pour tes documents
   (`documents/`) : seule leur liste est dans ses consignes, et il n'en lit un que quand ta demande le demande.

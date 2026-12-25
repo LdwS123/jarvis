@@ -139,7 +139,10 @@ STOP = re.compile(r"\b(?:stop+(?:pe[sz]?|per)?|ar+[eêè]te[sz]?(?:[- ]toi|[- ]v
 AUTOUR_DU_STOP = re.compile(r"(?<!\w)(?:non|nan|ok|okay|bon|bah|ben|eh|oh|hé|hey|là|ça|maintenant|juste|net"
                             r"|s'il te pla[iî]t|stp|tout de suite|de parler|deux secondes|une seconde|vas-y)(?!\w)",
                             re.IGNORECASE)
-NON = re.compile(r"\W*(?:non|nan|nope|surtout pas|pas (?:ça|maintenant|la peine)|no)\b", re.IGNORECASE)
+# La même chose en anglais, en tête de phrase : « wait », « don't send it » (jamais pris pour la vidéo d'à côté).
+RETIENS_TOI = re.compile(r"\W*(?:no|nope|don'?t|do not|wait|hold on|cancel|never ?mind)\b", re.IGNORECASE)
+# Un « non » en tête de phrase quand il s'est relancé tout seul. (Un autre nom que NON, plus haut : lui sert à tes confirmations.)
+NON_RELANCE = re.compile(r"\W*(?:non|nan|nope|surtout pas|pas (?:ça|maintenant|la peine)|no)\b", re.IGNORECASE)
 # Phrases que la transcription invente quand il n'entend que du bruit.
 HALLUCINATIONS = re.compile(r"amara\.org|sous-titr|merci d'avoir regardé|abonnez-vous", re.IGNORECASE)
 # « Mm-hmm », « euh », « hein » : tu l'écoutes ou tu réfléchis, ce n'est pas une demande. Il ne répond pas
@@ -211,13 +214,23 @@ def video_en_anglais(texte: str, toi: bool | None) -> bool:
     return en_anglais(texte, meme_si_tu_le_parles=True) or stt.semble_anglais(texte)
 
 
+def non_a_la_relance(entendu: str, voix: float | None, toi: bool | None, dit: str) -> bool:
+    """Il s'est relancé tout seul (JERVIS_RELANCE_ACTION) : ton « non » l'arrête. Une phrase trop courte pour y
+    reconnaître une voix compte ; une voix mal reconnue aussi si c'est un « non » bref, et pas l'écho de la sienne."""
+    if not (NON_RELANCE.match(entendu) or RETIENS_TOI.match(entendu.replace("’", "'"))):
+        return False
+    mots = re.findall(r"\w+", entendu.casefold())
+    return (toi is not False or voix is None
+            or len(mots) <= 4 and f" {' '.join(mots)} " not in f" {' '.join(re.findall(r'\w+', dit.casefold()))} ")
+
+
 def anglais_d_a_cote(texte: str, demande: str) -> bool:
     """Il travaille sur une demande en français, et le micro entend une phrase en anglais : la vidéo ou quelqu'un à
     côté, même si la voix ressemble à la tienne. Son nom, un « stop », ou une demande en anglais : c'est pour lui."""
     mots = set(re.findall(r"[\w']+", demande.casefold().replace("’", "'")))
     return (bool(mots & FRANCAIS) and not en_anglais(demande, meme_si_tu_le_parles=True)
             and en_anglais(texte, meme_si_tu_le_parles=True)
-            and not (NOM.search(texte) or stop_net(texte) or est_interruption(texte, "")))
+            and not (NOM.search(texte) or RETIENS_TOI.match(texte.replace("’", "'")) or stop_net(texte) or est_interruption(texte, "")))
 
 
 # Les mots qu'on trouve dans presque toutes tes phrases. Une phrase de quatre mots ou plus qui n'en contient
@@ -732,6 +745,14 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                                   or debut < guet["fin_voix"] + 0.3 or arretee)
                     entendu = corriger_transcription(
                         await asyncio.to_thread(stt.transcrire, phrase.audio, oreilles.anti_echo) or "")
+                    if (entendu and not arret.is_set() and getattr(cerveau, "relance", False)
+                            and non_a_la_relance(entendu, getattr(phrase, "voix", None), a_toi(phrase), dit_recemment(debut))):
+                        # Il t'a posé une question puis s'y est mis tout seul : ton « non » passe avant tous les filtres.
+                        print(f"✋ Toi : {entendu}")
+                        tts.taire()
+                        cerveau.couper()
+                        coupure["texte"] = entendu
+                        return
                     if hors_alphabet(entendu):
                         entendu = ""  # le bruit d'une vidéo dans une autre écriture : pas toi
                     elif video_en_anglais(entendu, a_toi(phrase)):
@@ -754,13 +775,6 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                         continue
                     pour_lui = False
                     if entendu and not arret.is_set() and est_interruption(entendu, dit_recemment(debut)):
-                        print(f"✋ Toi : {entendu}")
-                        tts.taire()
-                        cerveau.couper()
-                        coupure["texte"] = entendu
-                        return
-                    if entendu and not arret.is_set() and getattr(cerveau, "relance", False) and NON.match(entendu) and a_toi(phrase) is not False:
-                        # Il t'a posé une question puis s'y est mis tout seul (JERVIS_RELANCE_ACTION) : ton « non » l'arrête.
                         print(f"✋ Toi : {entendu}")
                         tts.taire()
                         cerveau.couper()

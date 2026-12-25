@@ -174,11 +174,11 @@ async def faux_telecharger(lien, format_, tmp, nom):
     return tmp / nom
 
 
-async def faux_ecran(media, duree, tmp, avertissements):
+async def faux_ecran(media, duree, tmp, avertissements, montres=()):
     return [(12, "npm run dev"), (40, "# un titre ![x]")]
 
 
-async def ecran_en_panne(media, duree, tmp, avertissements):
+async def ecran_en_panne(media, duree, tmp, avertissements, montres=()):
     raise RuntimeError("OCR indisponible")
 
 
@@ -267,6 +267,12 @@ os.environ["JERVIS_TEST_SECRET"] = "x"
 verifier("ses clés ne passent pas aux programmes", "JERVIS_TEST_SECRET" in videos._environnement(), False)
 
 # ── un vrai petit clip : le son, les images, le ménage ──
+verifier("les moments où il montre l'écran", videos.moments_montres([
+    (3, "salut à tous"), (10, "regardez ici"), (12, "comme vous voyez"), (30, "Look at this line"), (50, "je regarde la télé")]), [10, 30])
+verifier("… jamais plus que la réserve, du début à la fin",
+         (len(m := videos.moments_montres((i * 10, "regarde ici") for i in range(200))), m[0], m[-1]), (videos.MOMENTS_MONTRES_MAX, 0, 1990))
+verifier("image illisible : lue quand même", videos._jumelles(videos._vignette(tmp / "absente.png"), None), False)
+
 ffmpeg = shutil.which("ffmpeg", path="/opt/homebrew/bin:/usr/local/bin:/usr/bin")
 if ffmpeg:
     clip = tmp / "-mon clip.mp4"   # 3 s noir puis 4 s blanc, avec un son
@@ -291,6 +297,30 @@ if ffmpeg:
     verifier("clip : une image par plan, chaque ligne une fois", (len(vues), v.ecran), (2, [(0, "npm run dev"), (3, "PORT = 3000")]))
     verifier("clip : durée et lien local", (v.duree, videos.lien_au_moment(v, 3)), (7, clip.as_uri() + "#t=3"))
     verifier("clip : l'original reste", clip.exists(), True)
+    # 40 s d'un écran immobile, sauf un petit carré de 21 à 23 s : trop peu pour un changement de plan.
+    immobile = tmp / "immobile.mp4"
+    subprocess.run([ffmpeg, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=black:s=640x360:d=40:r=4", "-vf",
+                    "drawbox=x=100:y=100:w=60:h=16:color=white:t=fill:enable='between(t,21,23)'", "-pix_fmt", "yuv420p",
+                    f"file:{immobile}"], check=True)
+
+    def secondes_lues(montres=()):
+        lues: list[int] = []
+
+        async def compter():
+            for s, image in await videos._images(immobile, 40, dossier, montres):
+                lues.append(s)
+        dossier = Path(tempfile.mkdtemp(dir=tmp))
+        asyncio.run(compter())
+        return lues, dossier
+    sans, _ = secondes_lues()
+    avec, _ = secondes_lues([21])
+    verifier("« regarde ici » à 21 s : une image prise exprès à ce moment", (any(21 <= s <= 23 for s in sans), any(21 <= s <= 23 for s in avec)),
+             (False, True))
+    vues.clear()
+    videos.lire_image = lambda image: vues.append(image.name) or ["fixe"]
+    asyncio.run(videos._lire_ecran(immobile, 40, Path(tempfile.mkdtemp(dir=tmp)), [], [21]))
+    verifier("les images jumelles ne sont pas relues, le petit changement si", len(vues), 3)
+    videos.lire_image = faux_ocr
     autre = tmp / "renommé.mp4"
     shutil.copy(clip, autre)
     verifier("le même fichier renommé est reconnu", apprendre(autre).deja, True)

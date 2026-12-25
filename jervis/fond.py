@@ -437,7 +437,11 @@ class Taches:
             # Il l'a déjà réussie : l'agent part de la méthode au lieu de tout redécouvrir (la 2e fois va plus vite).
             tache.recette = recette.splitlines()[0].lstrip("# ").strip()
             brief += ("\n\nTa recette pour ce genre de tâche (écrite par Steve après l'avoir réussie) : suis-la, et "
-                      "adapte ce qui a changé sur la page. Dans ta « Méthode », dis ce qui a changé.\n\n" + recette)
+                      "adapte ce qui a changé sur la page. Dans ta « Méthode », dis ce qui a changé. Avant de rendre "
+                      "ton compte rendu, vérifie le résultat par un autre chemin que l'action elle-même (rouvre la page, "
+                      "relis la liste, regarde le fichier : « envoyé » affiché par le formulaire ne prouve rien), puis "
+                      "écris une ligne « Résultat : confirmé », « raté » ou « incertain », avec ce que tu as vu.\n\n"
+                      + recette)
             self._journal(f"   🧵 Tâche {tache.numero} : je lui donne la recette « {tache.recette} »")
         tache.travail = self._boucle.create_task(self._travailler(tache, brief))
         self._taches[tache.numero] = tache
@@ -744,13 +748,18 @@ class Taches:
     def _garder_la_methode(tache: Tache) -> str:
         """Une tâche difficile (au moins RECETTE_ETAPES étapes) : il garde sa méthode comme recette, pour que la
         prochaine fois aille plus vite. Rien pour une tâche courte, ni si RECETTE_ETAPES=0."""
-        if not config.RECETTE_ETAPES or tache.etapes < config.RECETTE_ETAPES or tache.lecture_seule:
+        if not config.RECETTE_ETAPES or tache.lecture_seule:
             return ""
+        bilan = (f"\nElle suivait ta recette « {tache.recette} » : note ce que ça a donné avec bilan_savoir_faire (sa ligne "
+                 "« Résultat », et sa preuve). Ne le dis pas à voix haute." if tache.recette else "")
+        if tache.etapes < config.RECETTE_ETAPES:
+            return bilan
         deja = (f"Elle suivait ta recette « {tache.recette} » : mets-la à jour (même titre) si la méthode a changé, "
                 "sinon n'y touche pas. " if tache.recette else "")
         return (f"\nC'était une tâche longue ({tache.etapes} étapes). Si elle a réussi et peut revenir, garde sa "
                 f"méthode : {deja}noter_savoir_faire avec la partie « Méthode » de son compte rendu (8 étapes au plus, "
-                "sans lien, adresse ni numéro). Ne le dis pas à voix haute.")
+                "sans lien, adresse ni numéro) et `verifier` : où regarder pour savoir que c'est vraiment fait. Ne le dis pas "
+                "à voix haute." + bilan)
 
     async def _travailler(self, tache: Tache, brief: str) -> None:
         # Une copie du profil de son navigateur : l'agent y retrouve les sites où tu t'es connecté (jetée à la fin).
@@ -856,7 +865,7 @@ TACHES_VIVANTES = config.ESPACE / "taches_vivantes.json"   # les agents en cours
 _INFOS = {f"mcp__{outils.NOM_SERVEUR}__{t.name}" for t in [*infos.OUTILS_INFOS, *infos2.OUTILS_INFOS2,
                                                              *apis.OUTILS_APIS]}
 # Ce que seul Steve écrit pour les fois suivantes (voir _options) : ses agents de fond n'y touchent pas.
-ECRIT_PAR_STEVE = ("noter_lecon", "noter_mot", "noter_savoir_faire", "noter_alternative", "noter_objectif",
+ECRIT_PAR_STEVE = ("noter_lecon", "noter_mot", "noter_savoir_faire", "bilan_savoir_faire", "noter_alternative", "noter_objectif",
                    "autoriser_desormais", "retirer_autorisation",
                    "ranger_secret", "oublier_secret")  # son coffre : rangé ou vidé quand tu le lui dis, à lui
 # Ce qui colle un code ou une clé dans TON Chrome (comptes.py, apis.py) : Steve seulement, quand tu lui parles. Un

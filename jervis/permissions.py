@@ -827,8 +827,14 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
                 f"« {str(entree.get('voulu', '')).strip()} ». Je peux ?")
     if action == "noter_savoir_faire":
         titre, quand = str(entree.get('titre', '')).strip(), ' '.join(str(entree.get('quand') or '').split())
+        verifier = ' '.join(str(entree.get('verifier') or '').split())
         return (f"J'écris ma recette « {titre} »" + (f" (quand : {quand})" if quand else "")
-                + f" : {' '.join(str(entree.get('etapes', '')).split())}. Je peux ?")
+                + f" : {' '.join(str(entree.get('etapes', '')).split())}"
+                + (f". Pour vérifier : {verifier}" if verifier else "") + ". Je peux ?")
+    if action == "bilan_savoir_faire":
+        return (f"Je note le résultat de ma recette « {str(entree.get('titre', '')).strip()} » : "
+                f"{str(entree.get('resultat', '')).strip()} ({' '.join(str(entree.get('preuve') or 'sans preuve').split())}). "
+                "Je peux ?")
     if action == "noter_publication":
         return (f"Je note que {str(entree.get('projet', '')).strip()} est sur {str(entree.get('site', '')).strip()} : "
                 f"« {str(entree.get('resume', '')).strip()} » (lien : {str(entree.get('lien', '')).strip() or 'aucun'}). Je peux ?")
@@ -1200,7 +1206,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        r"lancer_lot|lancer_concours|lots_en_cours|arreter_lot|autonomie|corriger_autonomie|"
                        r"redonner_confiance|"
                        # Son lexique et ses recettes : ce qu'il a écrit lui-même (lexique.py, savoir_faire.py).
-                       r"noter_mot|noter_savoir_faire|chercher_savoir_faire|"
+                       r"noter_mot|noter_savoir_faire|bilan_savoir_faire|chercher_savoir_faire|"
                        # Une clé d'API rangée dans le Trousseau, ou mise dans un projet : il ne lit que « c'est
                        # rangé » ou « c'est fait » (apis.py).
                        r"ranger_cle_api|mettre_cle_dans_projet|"
@@ -1225,7 +1231,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
 # agent (le brief d'une tâche de fond, qui pourrait faire passer l'ordre d'un mail piégé) : après un texte venu
 # d'ailleurs, ou pendant le compte rendu d'un agent, c'est toi qui dis oui, en voyant le texte exact.
 ECRIT_POUR_PLUS_TARD = {"retenir", "oublier", "noter_lecon", "programmer_annonce", "lancer_tache_de_fond", "dire_a_un_agent",
-                         "noter_publication", "noter_mot", "noter_savoir_faire", "definir_mode",
+                         "noter_publication", "noter_mot", "noter_savoir_faire", "bilan_savoir_faire", "definir_mode",
                          "noter_regle_rangement", "noter_alternative", "noter_objectif", "noter_mon_compte", "lancer_boucle",
                          "lancer_lot", "lancer_concours", "redonner_confiance", "changer_reglage"}
 # (noter_video n'y est pas : une note de vidéo reste un texte venu d'ailleurs à chaque relecture, jamais une consigne.)
@@ -1240,7 +1246,8 @@ A_MONTRER: dict[str, dict[str, int]] = {
     "dire_a_un_agent": {"texte": 300},
     "noter_publication": {"projet": 60, "site": 100, "lien": 300, "resume": 200},
     "noter_mot": {"entendu": 40, "voulu": 40},
-    "noter_savoir_faire": {"titre": 80, "quand": 200, "etapes": 1500},
+    "noter_savoir_faire": {"titre": 80, "quand": 200, "etapes": 1500, "verifier": 200},
+    "bilan_savoir_faire": {"titre": 80, "resultat": 20, "preuve": 200},
     "definir_mode": {"nom": 40, "ouvrir": 200, "fermer": 200, "liens": 400, "raccourci": 60, "musique": 100,
                      "fenetres": 20},
     "noter_regle_rangement": {"motif": 60, "dossier": 120},
@@ -2337,6 +2344,7 @@ class Gardien:
         self.hors_iphone_dans_le_fil = False
         # La demande vient de ton iPhone, par iMessage (distance.py) : tu n'es pas devant le Mac.
         self.a_distance = False
+        self.refus = False  # un geste refusé (par toi ou d'office) pendant cette demande : il ne se relance pas tout seul
         # La demande a été entendue pendant un appel : elle peut venir d'un participant (sa voix dans les
         # haut-parleurs). Alors, même en mode autonome, il ne fait que lire sans ton oui (par écrit, un clic).
         self.en_appel = False
@@ -2350,7 +2358,7 @@ class Gardien:
     def nouvelle_demande(self, mefiance: bool = False, en_appel: bool = False) -> None:
         self._reponses.clear()
         self.mefiance, self.contenu_externe, self.en_appel = mefiance or en_appel, False, en_appel
-        self.ailleurs = self.hors_iphone = False
+        self.ailleurs = self.hors_iphone = self.refus = False
         self._mefiance_agent = mefiance
         # Les apps vues juste avant restent valables (« clique sur OK » juste après), jusqu'au prochain see.
         self._vu_cette_demande = False
@@ -2421,6 +2429,7 @@ class Gardien:
 
     async def __call__(self, outil: str, entree: dict[str, Any], ctx: ToolPermissionContext):
         resultat = await self._decider(outil, entree, ctx)
+        self.refus = self.refus or isinstance(resultat, PermissionResultDeny)
         if isinstance(resultat, PermissionResultDeny) and not resultat.message.startswith("L'utilisateur a refusé"):
             # refusé d'office (une question posée, elle, est notée avec ta réponse)
             noter_blocage(outil, entree, pourquoi=resultat.message, cible=None, autorisable=False,

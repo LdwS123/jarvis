@@ -51,6 +51,7 @@ DELAI_INFOS_S = 90
 DELAI_TELECHARGEMENT_S = 20 * 60
 DELAI_FFMPEG_S = 30 * 60
 IMAGES_MAX = 400                       # images lues par vidéo : l'écart minimum entre deux s'allonge avec sa durée
+MOMENTS_MONTRES_MAX = 40               # images prises exprès quand on montre l'écran (« regarde ici »), comprises dedans
 ECRAN_PAS_S = 15.0                     # sans changement de plan (du code qui s'écrit), une image quand même
 ECRAN_CAR_MAX = 200_000
 POINTS_MAX, POINT_CAR_MAX = 40, 500
@@ -517,14 +518,52 @@ def _lire_image_apple(image: Path) -> list[str]:
 lire_image: Callable[[Path], list[str]] = _lire_image_apple
 
 
-async def _images(media: Path, duree: float, tmp: Path) -> list[tuple[int, Path]]:
+# Il montre quelque chose : l'image de ce moment-là compte plus que les autres. (Idée prise à claude-video, MIT,
+# © 2026 Bradley Bonanno, réécrite ici : images calées sur les paroles, images jumelles sautées.)
+_IL_MONTRE = re.compile(
+    r"\b(?:regarde[zr]?|vous voyez|tu vois|on voit|voilà|voici|juste) (?:bien )?(?:ici|là|ça|ce|cette|le code|l'écran|à l'écran|en bas|en haut)\b"
+    r"|\bcomme (?:vous voyez|tu vois|on le voit)\b|\bà l'écran\b|\b(?:cette|la) (?:commande|ligne)\b"
+    r"|\b(?:look at (?:this|that|the)|as you can see|you can see|on (?:the|my) screen|right here|over here|this (?:line|command|button))\b",
+    re.IGNORECASE)
+
+
+def moments_montres(paroles: Iterable[tuple[int, str]]) -> list[int]:
+    """Les secondes où l'on montre l'écran, 5 s d'écart au moins ; trop nombreuses, elles sont prises sur toute la vidéo."""
+    moments: list[int] = []
+    for seconde, texte in paroles:
+        if _IL_MONTRE.search(texte.replace("’", "'")) and (not moments or seconde - moments[-1] >= 5):
+            moments.append(int(seconde))
+    if len(moments) <= MOMENTS_MONTRES_MAX:
+        return moments
+    return [moments[i * (len(moments) - 1) // (MOMENTS_MONTRES_MAX - 1)] for i in range(MOMENTS_MONTRES_MAX)]
+
+
+def _vignette(image: Path) -> np.ndarray | None:
+    try:
+        from PIL import Image
+        with Image.open(image) as i:
+            return np.asarray(i.convert("L").resize((240, 135)), dtype=np.int16)
+    except Exception:
+        return None   # dans le doute, l'image est lue
+
+
+def _jumelles(a: np.ndarray | None, b: np.ndarray | None) -> bool:
+    """La même image, à la compression près. C'est le plus grand écart qui compte, pas la moyenne : une seule ligne de
+    code en plus ne change presque pas la moyenne, et c'est elle qu'on veut lire."""
+    return a is not None and b is not None and int(np.abs(a - b).max()) <= 12
+
+
+async def _images(media: Path, duree: float, tmp: Path, montres: Iterable[int] = ()) -> list[tuple[int, Path]]:
     """Les images à lire : à chaque changement de plan, et de temps en temps quand rien ne change (du code qui
-    s'écrit n'est pas un changement de plan). L'écart minimum garantit au plus IMAGES_MAX images."""
+    s'écrit n'est pas un changement de plan), et à chaque moment de `montres`. L'écart minimum garantit au plus
+    IMAGES_MAX images, réparties sur toute la vidéo."""
     ici = tmp / "images"
     ici.mkdir()
-    ecart = max(1.0, (duree or DUREE_MAX_S) / IMAGES_MAX)
+    montres = list(montres)[:MOMENTS_MONTRES_MAX]
+    ecart = max(1.0, (duree or DUREE_MAX_S) / (IMAGES_MAX - len(montres)))
     depuis = "t-prev_selected_t"
     choix = f"isnan(prev_selected_t)+gt(scene,0.1)*gte({depuis},{ecart:.2f})+gte({depuis},{max(ECRAN_PAS_S, ecart):.2f})"
+    choix += "".join(f"+gte(t,{s + 1})*lt(prev_selected_t,{s + 1})" for s in montres)  # (une seconde pour l'afficher)
     filtre = f"fps=2,select='{choix}',scale=-2:'min(1080,ih)',metadata=mode=print:file=moments.txt"
     code, _, erreurs = await _executer(_ffmpeg(media, "-an", "-vf", filtre, "-fps_mode", "vfr", "-frames:v",
                                                str(IMAGES_MAX + 1), "-q:v", "2", "image-%05d.jpg"), DELAI_FFMPEG_S, ici)
@@ -535,13 +574,19 @@ async def _images(media: Path, duree: float, tmp: Path) -> list[tuple[int, Path]
     return list(zip(secondes, sorted(ici.glob("image-*.jpg"))))
 
 
-async def _lire_ecran(media: Path, duree: float, tmp: Path, avertissements: list[str]) -> list[tuple[int, str]]:
+async def _lire_ecran(media: Path, duree: float, tmp: Path, avertissements: list[str],
+                      montres: Iterable[int] = ()) -> list[tuple[int, str]]:
     """(seconde, ligne) pour chaque ligne qui apparaît : ce qui reste affiché d'une image à l'autre n'est écrit qu'une
     fois (on se souvient des trois dernières images : un aller-retour de caméra ne recopie pas tout)."""
     sortie: list[tuple[int, str]] = []
     recentes: list[set[str]] = []
     total = 0
-    for seconde, image in await _images(media, duree, tmp):
+    derniere = None
+    for seconde, image in await _images(media, duree, tmp, montres):
+        vignette = await asyncio.to_thread(_vignette, image)
+        if _jumelles(derniere, vignette):
+            continue   # rien n'a bougé depuis la dernière image lue
+        derniere = vignette
         lignes = [l for l in map(_une_ligne, await asyncio.to_thread(lire_image, image))
                   if sum(c.isalnum() for c in l) >= 3]
         for ligne in dict.fromkeys(lignes):
@@ -748,7 +793,7 @@ async def _rendre_connue(v: Video, ecran: bool, source: Path | str) -> Video:
     affiche: list[tuple[int, str]] = []
     try:
         with tempfile.TemporaryDirectory(prefix="steve-video-") as d:
-            affiche = await _apprendre_ecran(source, v.duree, Path(d), avertissements)
+            affiche = await _apprendre_ecran(source, v.duree, Path(d), avertissements, v.transcription)
     except Exception as e:
         avertissements.append(_ecran_rate(e))
     if affiche:
@@ -761,13 +806,14 @@ async def _rendre_connue(v: Video, ecran: bool, source: Path | str) -> Video:
     return v
 
 
-async def _apprendre_ecran(source: Path | str, duree: float, tmp: Path, avertissements: list[str]) -> list[tuple[int, str]]:
+async def _apprendre_ecran(source: Path | str, duree: float, tmp: Path, avertissements: list[str],
+                           paroles: Iterable[tuple[int, str]] = ()) -> list[tuple[int, str]]:
     if isinstance(source, Path):
         media = source
     else:
         await _verifier_lien(source)
         media = await _telecharger(source, "bv*[height<=1080]/b[height<=1080]/bv*/b", tmp, "image")
-    return await _lire_ecran(media, duree, tmp, avertissements)
+    return await _lire_ecran(media, duree, tmp, avertissements, moments_montres(paroles))
 
 
 def _ecran_rate(e: Exception) -> str:   # l'écran est un plus : sans lui, la vidéo est quand même retenue
@@ -846,7 +892,7 @@ async def apprendre(lien_ou_fichier: str | Path, ecran: bool = False) -> Video:
             try:
                 if "video" not in pistes:
                     raise VideoErreur("Il n'y a pas d'image dans ce fichier.")
-                affiche = await _apprendre_ecran(local or lien, duree, tmp, avertissements)
+                affiche = await _apprendre_ecran(local or lien, duree, tmp, avertissements, paroles or ())
             except Exception as e:
                 avertissements.append(_ecran_rate(e))
     if not paroles and not affiche:

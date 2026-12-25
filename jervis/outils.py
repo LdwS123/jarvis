@@ -1090,7 +1090,7 @@ async def effacer_memoire(args: dict[str, Any]) -> dict[str, Any]:
     global a_oublier
     quoi = _sans_accents(str(args.get("quoi") or "")).strip()
     fichiers = {"memoire": [MEMOIRE], "conversations": [JOURNAL],
-                "tout": [MEMOIRE, JOURNAL, lecons.FICHIER, lexique.FICHIER, savoir_faire.DOSSIER,
+                "tout": [MEMOIRE, JOURNAL, lecons.FICHIER, lecons.remplacees(), lexique.FICHIER, savoir_faire.DOSSIER,
                          objectifs.FICHIER, videos.dossier()]}.get(quoi)
     if fichiers is None:
         return _erreur("`quoi` doit être « memoire », « conversations » ou « tout ».")
@@ -1312,7 +1312,8 @@ OUTILS.append(fenetre_agent)
 OUTILS.extend([mettre_a_la_corbeille, effacer_memoire, memoire_du_mac, verifier_autorisations])
 OUTILS.append(lecons.outil_noter_lecon)  # son carnet de leçons (lecons.py)
 OUTILS.append(lexique.outil_noter_mot)  # les mots qu'il entend mal chez toi (lexique.py)
-OUTILS.extend([savoir_faire.outil_noter_savoir_faire, savoir_faire.outil_chercher_savoir_faire])  # ses recettes
+OUTILS.extend([savoir_faire.outil_noter_savoir_faire, savoir_faire.outil_bilan_savoir_faire,
+               savoir_faire.outil_chercher_savoir_faire])  # ses recettes
 OUTILS.append(lecture.outil_lire_document)  # un PDF, un Word, un Excel en texte (lecture.py, MarkItDown)
 OUTILS.extend(comptes.OUTILS_COMPTES)  # créer des comptes à ta place (comptes.py)
 OUTILS.append(proactif.changer_reglage)  # changer seul un de ses réglages qui le bloque (proactif.py)

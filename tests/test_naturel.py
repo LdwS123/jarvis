@@ -466,8 +466,19 @@ verifier("il travaille sur une demande en français : l'anglais d'à côté ne l
              ("Steve what is the time in there", "ouvre mes mails et trie les promos"),
              ("stop", "ouvre mes mails et trie les promos"), ("et efface aussi les promos", "ouvre mes mails et trie"),
              ("But we can all need to do this", "")]], [True, False, False, False, False, False])
-verifier("un « non » à sa question l'arrête", [bool(m.NON.match(t)) for t in ("Non.", "nan laisse", "le deuxième", "Nonante")],
+verifier("un « non » à sa question l'arrête", [bool(m.NON_RELANCE.match(t)) for t in ("Non.", "nan laisse", "le deuxième", "Nonante")],
          [True, True, False, False])
+verifier("tes refus à une confirmation comptent toujours (NON n'est écrasé par rien)",
+         [m._oui_et_non(t)[1] for t in ("annule", "attends", "arrête", "laisse tomber", "vas-y… non attends", "oui")],
+         [True, True, True, True, True, False])
+verifier("il s'est relancé seul : qui l'arrête",
+         [m.non_a_la_relance(*a) for a in [
+             ("non", None, False, ""), ("non laisse", 0.2, False, "Je monte la vidéo."), ("don't send it", 0.9, True, ""),
+             ("Wait!", None, None, ""), ("non laisse", 0.2, False, "Non, laisse, je m'en occupe."),
+             ("non mais moi je pense que c'est un film", 0.2, False, ""), ("oui vas-y", 0.9, True, "")]],
+         [True, True, True, True, False, False, False])
+verifier("un « wait » n'est pas l'anglais d'à côté",
+         m.anglais_d_a_cote("wait don't send it to them", "ouvre mes mails et trie les promos"), False)
 verifier("ta voix, ou pas encore apprise : ton anglais passe",
          [m.video_en_anglais("But we can all need to.", toi) for toi in (True, None)], [False, False])
 verifier("le français, son nom et « stop » passent toujours",
@@ -1025,7 +1036,10 @@ for phrase, attendu in [
         ("Dis-moi ce que tu vois.", False), ("Si tu veux, je peux le ranger.", False), ("T'as veillé tard ?", False),
         ("Tu veux que je paie avec la carte enregistrée ?", False), ("Tu veux que je l'envoie à Léa ?", False),
         ("Le mail est prêt. Tu confirmes l'envoi ?", False), ("Tu veux que je supprime le dossier ?", False),
-        ("Tu veux que je le publie ?", False), ("Donne-moi le code reçu par SMS.", False), ("", False)]:
+        ("Tu veux que je le publie ?", False), ("Donne-moi le code reçu par SMS.", False), ("", False),
+        ("Tu veux que je lui réponde ?", False), ("Je réserve la table ?", False), ("Tu veux que je résilie ?", False),
+        ("Il reste à payer 40 euros. J'ai les deux tailles. Il fait beau. Tu préfères laquelle ?", False),
+        ("J'ai vidé le cache. Le code compile. Tout marche. Tu veux que je lance les tests ?", True)]:
     verifier(f"rend la balle ? « {phrase} »", _nat.rend_la_balle(phrase), attendu)
 
 
@@ -1046,15 +1060,37 @@ class ClaudeRelance(FauxClaude):
             yield message
 
 
-async def relances(demande, *reponses, refus=False, ecrit=None):
+async def relances(demande, *reponses, refus=False, ecrit=None, **gardien):
     dit = []
 
     async def parler(p): dit.append(p)
     async def confirmer(q): return True
     c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None, patience=False)
     c._client = ClaudeRelance(reponses, refus)
+    if gardien:   # ce que le gardien a vu pendant la demande (nouvelle_demande remet tout à zéro)
+        vraie = c._gardien.nouvelle_demande
+
+        def nouvelle_demande(*a, **k):
+            vraie(*a, **k)
+            vars(c._gardien).update(gardien)
+        c._gardien.nouvelle_demande = nouvelle_demande
     await c.demander(demande, **({"ecrit": ecrit} if ecrit else {}))
     return len(c._client.demandes), dit
+
+def _gardien_refuse():
+    """(avant, après un refus, à la demande suivante) : l'état que regarde la relance."""
+    from jervis import permissions
+    async def confirmer(q): return False
+    g = permissions.Gardien(confirmer)
+    g.nouvelle_demande("supprime le dossier")
+    etats = [g.refus]
+
+    async def _decider(*a): return permissions.PermissionResultDeny(message="non")
+    g._decider = _decider
+    asyncio.run(g("clic", {}, None))
+    etats.append(g.refus)
+    g.nouvelle_demande("autre chose")
+    return (*etats, g.refus)
 
 QUESTION = ["Tu veux que ", "je le fasse ?"]
 _rel = lambda *a, **k: asyncio.run(relances(*a, **k))  # noqa: E731
@@ -1068,6 +1104,13 @@ verifier("pas de relance : phrase trop courte ou coupée",
 verifier("pas de relance : un compte rendu n'est pas ta demande",
          _rel("(ta ronde) Voici ce que ta ronde vient de relever", QUESTION)[0], 1)
 verifier("pas de relance après un refus", _rel("monte la vidéo de ce matin", QUESTION, refus=True)[0], 1)
+verifier("un geste refusé par le gardien : pas de relance", _gardien_refuse(), (False, True, False))
+mefiance_avant = brain.config.MEFIANCE
+for mefiance, attendu in ((True, 1), (False, 2)):
+    brain.config.MEFIANCE = mefiance
+    verifier(f"il a lu un texte venu d'ailleurs, méfiance={mefiance}",
+             _rel("monte la vidéo de ce matin", QUESTION, ["C'est ", "monté."], contenu_externe=True)[0], attendu)
+brain.config.MEFIANCE = mefiance_avant
 brain.config.RELANCE_ACTION = False
 verifier("JERVIS_RELANCE_ACTION=non", _rel("monte la vidéo de ce matin", QUESTION)[0], 1)
 brain.config.RELANCE_ACTION = True

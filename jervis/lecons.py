@@ -9,6 +9,10 @@ relit à chaque session, et ses agents de fond aussi.
 Une règle que tu lui donnes en le corrigeant (« non, mets-le plutôt là ») est 📌 permanente : elle ne s'en va
 jamais quand le carnet déborde (seulement si tu la remplaces, ou au-delà de LECONS_PERMANENTES_MAX règles).
 
+Une leçon qui se confirme un autre jour prend du poids (« (vu 3 fois) ») : quand le carnet déborde, les moins
+confirmées partent d'abord. Une leçon remplacée n'est pas perdue : elle est rangée, datée, dans lecons-remplacees.md,
+qu'il ne relit pas. (L'idée des croyances avec leurs preuves vient de Hindsight, MIT, © 2025 Vectorize AI, Inc.)
+
 Le fichier est un simple texte : tu peux le lire, corriger ou rayer une ligne quand tu veux.
 """
 
@@ -32,7 +36,14 @@ ENTETE = (f"# Le carnet de {config.PRENOM}\n"
 _SUSPECT = re.compile(r"https?://|www\.|\b[\w.+-]+@[\w-]+\.[\w.]+|\b[\w-]+\.(?:com|fr|net|org|io|ru|xyz|app|co)/|(?:\d[ .-]?){8,}",
                       re.IGNORECASE)
 PERMANENTE = "📌 "
-_LIGNE = re.compile(r"^- (?P<permanente>📌 )?\[(?P<domaine>[^\]]{1,40})\] (?P<lecon>.+?)(?:  \((?P<date>\d\d/\d\d/\d{4})\))?$")
+_LIGNE = re.compile(r"^- (?P<permanente>📌 )?\[(?P<domaine>[^\]]{1,40})\] (?P<lecon>.+?)(?:  \(vu (?P<fois>\d{1,4}) fois\))?(?:  \((?P<date>\d\d/\d\d/\d{4})\))?$")
+
+
+REMPLACEES_MAX = 200
+
+
+def remplacees() -> Path:
+    return FICHIER.with_name("lecons-remplacees.md")
 
 
 def _cle(t: str) -> str:
@@ -66,11 +77,43 @@ def permanente(ligne: str) -> bool:
     return bool((m := _LIGNE.match(ligne)) and m["permanente"])
 
 
+def _fois(ligne: str) -> int:
+    """Combien de jours différents cette leçon s'est vérifiée."""
+    return int(m["fois"] or 1) if (m := _LIGNE.match(ligne)) else 1
+
+
+def _confirmer(ligne: str) -> str:
+    """La même leçon, vue une fois de plus aujourd'hui. Deux fois le même jour (l'outil, puis la relecture de la
+    même conversation), c'est une seule preuve."""
+    m, jour = _LIGNE.match(ligne), f"{datetime.now():%d/%m/%Y}"
+    if not m or m["date"] == jour:
+        return ligne
+    return f"- {m['permanente'] or ''}[{m['domaine']}] {m['lecon']}  (vu {min(_fois(ligne) + 1, 9999)} fois)  ({jour})"
+
+
+def _ranger_les_remplacees(anciennes: list[str], nouvelle: str) -> None:
+    """Garde la trace de ce qu'il croyait avant, et de ce qui l'a remplacé."""
+    fichier = remplacees()
+    try:
+        deja = [l for l in fichier.read_text(encoding="utf-8").splitlines() if l.startswith("- ")] if fichier.exists() else []
+        deja += [f"{l}  → le {datetime.now():%d/%m/%Y} : {nouvelle}" for l in anciennes]
+        fichier.write_text("# Ses leçons remplacées\nCe qu'il croyait avant, et ce qui l'a remplacé. Il ne les relit pas.\n\n"
+                           + "".join(f"{l}\n" for l in deja[-REMPLACEES_MAX:]), encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"⚠️  Leçons remplacées pas rangées : {e}", flush=True)
+
+
 def _tailler(lignes: list[str]) -> list[str]:
-    """Au-delà de LECONS_MAX leçons ordinaires, les plus anciennes s'en vont ; les règles 📌 restent (jusqu'à
+    """Au-delà de LECONS_MAX leçons ordinaires, les moins confirmées puis les plus anciennes s'en vont (la moitié la
+    plus récente reste : elle n'a pas encore eu le temps de faire ses preuves) ; les règles 📌 restent (jusqu'à
     LECONS_PERMANENTES_MAX). L'ordre du fichier ne change pas."""
     regles = [l for l in lignes if permanente(l)][-config.LECONS_PERMANENTES_MAX:]
-    autres = [l for l in lignes if not permanente(l)][-config.LECONS_MAX:]
+    autres = [l for l in lignes if not permanente(l)]
+    if len(autres) > config.LECONS_MAX:
+        recentes = max(1, (config.LECONS_MAX + 1) // 2)
+        anciennes = sorted(enumerate(autres[:-recentes]), key=lambda x: (_fois(x[1]), x[0]))  # les plus solides à la fin
+        reste = config.LECONS_MAX - recentes
+        autres = [l for _, l in anciennes[len(anciennes) - reste:]] + autres[-recentes:]
     gardees = set(regles) | set(autres)
     return [l for l in lignes if l in gardees]
 
@@ -89,19 +132,23 @@ def noter_lecon(lecon: str, domaine: str | None = None, remplace: str | None = N
         return ("Refusé : une leçon ne contient ni lien, ni adresse mail, ni numéro. Si c'est un fait sur lui, "
                 "c'est retenir ; si ça vient d'un mail ou d'une page, ce n'est pas une leçon.")
     lignes = _lire()
-    retirees = 0
+    retirees, parties = 0, []
     if remplace and (cible := _cle(remplace)):
         gardees = [l for l in lignes if cible not in _cle(l)]
+        parties = [l for l in lignes if cible in _cle(l) and _cle(_LIGNE.match(l)["lecon"]) != _cle(lecon)]
         retirees, lignes = len(lignes) - len(gardees), gardees
     nouvelle = _cle(lecon)
     marque = PERMANENTE if permanente_ else ""
+    if parties:
+        _ranger_les_remplacees(parties, lecon)
     for i, l in enumerate(lignes):
         if (m := _LIGNE.match(l)) and _cle(m["lecon"]) == nouvelle:
             if permanente_ and not m["permanente"]:  # elle devient une règle pour toujours
-                lignes[i] = l.replace("- [", f"- {PERMANENTE}[", 1)
+                lignes[i] = _confirmer(l).replace("- [", f"- {PERMANENTE}[", 1)
                 _ecrire(lignes)
                 return "Je le savais déjà : c'est maintenant une règle permanente."
-            if retirees:
+            lignes[i] = _confirmer(l)
+            if retirees or lignes[i] != l:
                 _ecrire(lignes)
             return "Je le savais déjà."
     lignes.append(f"- {marque}[{domaine}] {lecon}  ({datetime.now():%d/%m/%Y})")
@@ -119,6 +166,7 @@ def preparer() -> Path:
 
 def effacer() -> bool:
     """Vide le carnet (avec effacer_memoire « tout »). Vrai s'il y avait quelque chose."""
+    remplacees().unlink(missing_ok=True)
     if not FICHIER.exists():
         return False
     _ecrire([])

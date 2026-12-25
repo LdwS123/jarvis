@@ -85,14 +85,19 @@ _BALLE_NON = re.compile(r"^(?:et )?si tu (?:veux|voulais)\b|\bdis-moi (?:juste )
 # Ce qui ne se fait jamais sans toi : là, sa question est la bonne.
 _BALLE_GRAVE = re.compile(
     r"\b(?:pa(?:ie|y)|achet|achèt|command|factur|carte|virement|abonnement|rembours|supprim|effac|vide|corbeille"
-    r"|envoi(?!e-(?:moi|le-moi|les-moi))|envoy|publi|post(?:e|er)\b|sign|mot de passe|mots de passe|code|captcha|identité|id\.me|passeport|appel)", _I)
+    r"|envoi(?!e-(?:moi|le-moi|les-moi))|envoy|publi|post(?:e|er)\b|sign|mot de passe|mots de passe|code|captcha|identité|id\.me|passeport|appel"
+    r"|répond|transf|partag|réserv|jet(?:er|te)\b|désinstall|inscri|résili|annul|écras|format(?:er|e)\b)", _I)
+# … et ça, même dit plus tôt dans la réponse (« Il reste à payer. J'ai les deux tailles. Laquelle tu préfères ? »).
+_GRAVE_AVANT = re.compile(r"\b(?:pa(?:ie|y)|achet|achèt|command(?:er|e la)|virement|rembours|supprim|effac|envoy|publi|transf"
+                          r"|résili|désinstall|écras|mots? de passe)", _I)
 
 
 def rend_la_balle(reponse: str) -> bool:
     """Sa réponse finit par te redemander quelque chose qu'il pouvait décider ou trouver seul."""
     phrases = [p for p in re.split(r"(?<=[.!?…])\s+|\n+", reponse.strip().replace("’", "'")) if re.search(r"\w", p)]
     fin = phrases[-1] if phrases else ""
-    return bool(_BALLE.search(fin)) and not _BALLE_NON.search(fin) and not _BALLE_GRAVE.search(" ".join(phrases[-2:]))
+    return bool(_BALLE.search(fin)) and not _BALLE_NON.search(fin) \
+        and not _BALLE_GRAVE.search(" ".join(phrases[-2:])) and not _GRAVE_AVANT.search(" ".join(phrases))
 
 
 def nettoyer(phrase: str, premiere: bool, apres_coupure: bool = False) -> str:
