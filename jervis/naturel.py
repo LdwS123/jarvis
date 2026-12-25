@@ -12,6 +12,7 @@ Deux filets de sécurité, en plus de ses consignes (le modèle les oublie parfo
 
 import re
 import unicodedata
+from datetime import datetime, timedelta
 
 _I = re.IGNORECASE
 
@@ -141,6 +142,27 @@ _AVIS_LIMITE = re.compile(
 _REPRISE = re.compile(
     r"\bresets?\s+(?:at\s+)?(?:(?P<mois>[a-z]{3,9})\.?\s+(?P<jour>\d{1,2}),?\s+(?:at\s+)?)?"
     r"(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*(?P<ap>am|pm)?\b", _I)
+
+
+_MOIS_ANGLAIS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def heure_de_reprise(phrase: str, maintenant: datetime) -> datetime | None:
+    """« … resets 7:30pm », « … resets Dec 28, 9am » → le moment où l'abonnement se libère (None : l'avis ne le dit pas)."""
+    m = _REPRISE.search(phrase)
+    if not m or not (m.group("ap") or m.group("m")):
+        return None
+    heure = int(m.group("h"))
+    if m.group("ap"):
+        heure = heure % 12 + (12 if m.group("ap").lower() == "pm" else 0)
+    try:
+        moment = maintenant.replace(hour=heure, minute=int(m.group("m") or 0), second=0, microsecond=0)
+        if m.group("jour"):
+            moment = moment.replace(month=_MOIS_ANGLAIS.index(m.group("mois")[:3].lower()) + 1, day=int(m.group("jour")))
+            return moment if moment > maintenant - timedelta(days=1) else moment.replace(year=moment.year + 1)
+    except ValueError:
+        return None
+    return moment if moment > maintenant else moment + timedelta(days=1)
 
 
 def avis_limite(phrase: str) -> str:

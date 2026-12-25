@@ -1195,6 +1195,15 @@ _consignes = __import__("jervis.brain", fromlist=["x"])._consignes(False)
 verifier("ses consignes : un geste rapide sans annonce, un travail long nommé en une phrase",
          ("agis sans l'annoncer" in _consignes, "UNE phrase courte qui nomme la chose" in _consignes), (True, True))
 
+_noel = datetime(2026, 12, 25, 21, 0)
+for _phrase, _attendu in [
+    ("You've hit your 5-hour limit · resets 9:50pm", datetime(2026, 12, 25, 21, 50)),
+    ("You've hit your 5-hour limit · resets 7:30am", datetime(2026, 12, 26, 7, 30)),        # déjà passée : demain
+    ("You've hit your weekly limit · resets Dec 28, 9am", datetime(2026, 12, 28, 9, 0)),
+    ("You've hit your weekly limit · resets Jan 2, 12am", datetime(2027, 1, 2, 0, 0)),      # l'année d'après
+    ("You've hit your limit", None)]:
+    verifier(f"heure de reprise : {_phrase}", _nat.heure_de_reprise(_phrase, _noel), _attendu)
+
 print(f"\n{'✅' if not echecs else '❌'} naturel : {total - len(echecs)}/{total} vérifications OK "
       f"({len(REPONSES) + len(TRANSCRIPTIONS) + len(PHRASES) + len(CERVEAU)} phrases d'exemple)", flush=True)
 os._exit(0 if not echecs else 1)

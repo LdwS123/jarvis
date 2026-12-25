@@ -81,7 +81,7 @@ button:disabled { opacity: .4; cursor: default; }
 const JETON = "__JETON__";
 const $ = id => document.getElementById(id);
 const fil = $("fil"), choix = $("choix"), texte = $("texte"), etat = $("etat");
-const GLYPHES = { outil: "›", texte: "·", toi: "→", lu: "✓", fin: "■" };
+const GLYPHES = { outil: "›", texte: "·", toi: "→", lu: "✓", fin: "■", pause: "⏸" };
 const FINS = { "finie": "fini", "échec": "en échec", "annulée": "annulé" };
 
 let suivi = localStorage.getItem("fenetre-agent") ? Number(localStorage.getItem("fenetre-agent")) : null;  // null : auto

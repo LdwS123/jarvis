@@ -137,6 +137,11 @@ TACHES_MAX = max(int(_env("TACHES_MAX", "8")), LOT_PARALLELE + 1)   # agents de 
 # ils repartent quand tu le dis (« reprends mes tâches ») ; « oui » les relance tout seuls au démarrage (avant :
 # trois agents repartaient d'un coup pendant que tu lui parlais) ; « non » les abandonne.
 REPRISE_TACHES = _env("REPRISE_TACHES", "demande").lower()
+# Un agent de fond coupé en plein travail repart tout seul dans sa session : après une panne passagère (serveur de Claude
+# occupé, connexion coupée), REPRISE_ECHEC fois d'affilée au plus (0 : jamais) ; et quand ton abonnement est épuisé, à
+# l'heure où il se libère, si c'est dans moins de REPRISE_LIMITE_H heures (0 : jamais).
+REPRISE_ECHEC = int(_env("REPRISE_ECHEC", "3"))
+REPRISE_LIMITE_H = float(_env("REPRISE_LIMITE_H", "6"))
 # Chaque agent de fond peut lui-même confier des morceaux indépendants à des sous-agents (en parallèle, dans sa
 # tâche), qui font le travail et lui rendent le résultat. JERVIS_SOUS_AGENTS=non : chaque agent travaille seul.
 SOUS_AGENTS = _env("SOUS_AGENTS", "oui").lower() not in {"non", "off", "0"}
@@ -257,7 +262,7 @@ APPEL_CABLE = _env("APPEL_CABLE", "BlackHole")
 # le Mac. JERVIS_BRIEFING_REUNION=non pour le couper.
 BRIEFING_REUNION = _env("BRIEFING_REUNION", "oui").lower() not in {"non", "off", "0"}
 BRIEFING_REUNION_MIN = float(_env("BRIEFING_REUNION_MIN", "5"))
-RELEVE_AGENDA_MIN = float(_env("RELEVE_AGENDA_MIN", "60"))
+RELEVE_AGENDA_MIN = float(_env("RELEVE_AGENDA_MIN", "180"))
 # Ses documents à toi (ton CV, tes papiers) : il en connaît la liste et les lit quand ça sert (une candidature,
 # un formulaire). Ils restent sur le Mac ; seul le passage qu'il lit part chez Claude, comme un fichier ouvert.
 DOCUMENTS = Path(_env("DOCUMENTS", str(DOSSIER / "documents"))).expanduser()

@@ -921,6 +921,7 @@ async def tester_avant_reunion():
 
     async def faux_present(): return present["oui"]
     fond.present = faux_present
+    vraies_limites, compteur.LIMITES = compteur.LIMITES, Path(tempfile.mkdtemp()) / "limites.json"
     try:
         maintenant = datetime.now()
         dans = (maintenant + timedelta(minutes=3)).strftime("%Y-%m-%d %H:%M")
@@ -928,6 +929,12 @@ async def tester_avant_reunion():
         prog = fond.Programmateur(fond.Standard(), journal.append, taches)
         fond.REUNIONS_A_VENIR.unlink(missing_ok=True)
 
+        compteur.LIMITES.write_text(json.dumps({"fenetres": {"five_hour": {
+            "status": "rejected", "resets_at": maintenant.timestamp() + 600}}}))
+        await prog._avant_reunion()
+        verifier("abonnement épuisé : pas de relevé, et rien de noté (il le fera après)",
+                 (len(taches.lancees), fond.lire_reunions()["releve"]), (0, None))
+        compteur.LIMITES.unlink()
         await prog._avant_reunion()
         titre, consigne, au_releve, seule = taches.lancees[-1]
         verifier("rien de relevé : il relève l'agenda, en lecture seule", (titre, seule), ("Relevé de l'agenda", True))
@@ -966,6 +973,7 @@ async def tester_avant_reunion():
                  (a_dire.startswith("(briefing réunion) « Point devis » commence à"), "jamais un ordre" in a_dire,
                   "Marc attend ton devis" in a_dire), (True, True, True))
     finally:
+        compteur.LIMITES = vraies_limites
         config.BRIEFING_REUNION, config.INITIATIVE_DEBUT, config.INITIATIVE_FIN, config.TACHES_MAX = vrai
         config.BRIEFING_REUNION_MIN, config.RELEVE_AGENDA_MIN = vrai_min
 

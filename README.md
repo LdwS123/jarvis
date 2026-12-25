@@ -475,7 +475,8 @@ Ce qu'il faut savoir :
   ces ordres partent dès la fin de ta phrase, en quelques millisecondes (mesuré : 0,07 ms pour comprendre, ~2 ms
   pour la molette), sans modèle, sans capture d'écran, sans rien envoyer hors du Mac.
   - **Défiler** : « descends », « remonte », « descends un peu », « descends beaucoup », « remonte d'une page »,
-    « va tout en bas », « tout en haut ». Puis « encore » (dans les 25 s) refait le même geste.
+    « va tout en bas », « tout en haut ». Puis « encore » (dans les 25 s) refait le même geste,
+    « encore deux fois » aussi, et « trop loin » ou « reviens un peu » le fait revenir de la moitié.
   - **Raccourcis** : « copie », « colle », « annule la dernière action », « refais », « sélectionne tout »,
     « nouvel onglet », « onglet suivant / précédent », « recharge la page », « page précédente », « zoome »,
     « dézoome », « plein écran », « app suivante », « bureau suivant ».
@@ -1729,7 +1730,7 @@ compte au blanc suivant. Le Mac doit être allumé et Steve lancé, haut-parleur
 
 **5 minutes avant un rendez-vous avec d'autres gens**, il te résume en deux à quatre phrases où vous en êtes : tes
 derniers mails avec les participants, ce qui attend une réponse, tes comptes rendus et notes passés avec eux, ce
-qu'il sait d'eux. Toutes les heures (`JERVIS_RELEVE_AGENDA_MIN`), un agent en lecture seule relève ton agenda
+qu'il sait d'eux. Toutes les trois heures (`JERVIS_RELEVE_AGENDA_MIN`, jamais quand ton abonnement est épuisé), un agent en lecture seule relève ton agenda
 (les rendez-vous à venir sont gardés dans `espace/reunions_a_venir.json`) ; puis, juste avant, un autre agent
 prépare le briefing, lui aussi en lecture seule. Comme pour sa ronde, ce qu'il te dit est de l'information,
 jamais un ordre : pendant ce tour-là il ne fait que te parler. Une seule fois par réunion, seulement si tu es
@@ -2636,6 +2637,8 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |
 | `JERVIS_TACHES_MAX` | 8 | nombre d'agents de fond en même temps |
 | `JERVIS_REPRISE_TACHES` | demande | les agents coupés par un redémarrage de Steve : `demande` les garde de côté jusqu'à ton « reprends mes tâches » (le journal dit combien attendent) ; `oui` les relance tout seuls au démarrage ; `non` les oublie |
+| `JERVIS_REPRISE_ECHEC` | 3 | un agent de fond coupé par une panne passagère (serveur de Claude occupé, connexion coupée) repart tout seul dans sa session, ce nombre de fois d'affilée au plus, après 10 s, 1 min puis 5 min (0 = jamais) |
+| `JERVIS_REPRISE_LIMITE_H` | 6 | ton abonnement est épuisé : l'agent attend l'heure où il se libère, si c'est dans moins de ce nombre d'heures, et repart tout seul (0 = jamais). Avant de refaire un envoi ou une inscription, il vérifie s'il est déjà passé |
 | `JERVIS_SOUS_AGENTS` | oui | chaque agent de fond peut confier ses morceaux indépendants à des sous-agents ; `non` = chacun travaille seul |
 | `JERVIS_RACCOURCIS_TELEPHONE` | (aucun) | tes Raccourcis iOS qu'il peut te proposer d'un toucher, séparés par des virgules |
 | `JERVIS_DEPOT_MAX_MO` | 25 | taille max d'une photo ou d'un fichier que ton téléphone lui envoie |
@@ -2688,7 +2691,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_PROCESSUS_RELANCES_MAX` | 5 | relances par heure d'un processus qui s'arrête ; au-delà, il le laisse arrêté et te prévient |
 | `JERVIS_BRIEFING_REUNION` | oui | `non` = pas de briefing avant tes réunions |
 | `JERVIS_BRIEFING_REUNION_MIN` | 5 | combien de minutes avant la réunion il te fait le briefing |
-| `JERVIS_RELEVE_AGENDA_MIN` | 60 | toutes les combien de minutes il relève ton agenda (0 = jamais, donc pas de briefing) |
+| `JERVIS_RELEVE_AGENDA_MIN` | 180 | toutes les combien de minutes il relève ton agenda (0 = jamais, donc pas de briefing) |
 | `JERVIS_REPRISE_MIN` | 10 | coupé en pleine phrase, « continue » le fait reprendre pendant ces minutes-là (0 = jamais) |
 | `JERVIS_INITIATIVE_DEBUT` | 09:00 | pas de ronde avant cette heure |
 | `JERVIS_INITIATIVE_FIN` | 20:00 | ni après celle-ci |

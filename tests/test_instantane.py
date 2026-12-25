@@ -96,6 +96,18 @@ a = reconnaitre("descends")
 instantane._memoire.action, instantane._memoire.quand = a, 1000.0
 verifier("encore juste après", reconnaitre("encore", maintenant=1010.0), a)
 verifier("encore trop tard", reconnaitre("encore", maintenant=1000.0 + instantane.REPETITION_S + 1), None)
+
+# ── corriger un défilement (« trop loin », « encore deux fois ») ──
+instantane._memoire.action, instantane._memoire.quand = instantane.Action("defiler", -500, repetable=True), 1000.0
+for phrase, pixels in [("trop loin", 250), ("Non, trop bas.", 250), ("C'est trop loin", 250), ("reviens un peu", 250),
+                       ("encore deux fois", -1000), ("encore 3 fois", -1500)]:
+    corrige = reconnaitre(phrase, maintenant=1005.0)
+    verifier(f"corriger : {phrase}", corrige and (corrige.genre, corrige.valeur), ("defiler", pixels))
+verifier("corriger : « trop haut » après être descendu : Claude", reconnaitre("trop haut", maintenant=1005.0), None)
+verifier("corriger : trop tard", reconnaitre("trop loin", maintenant=1000.0 + instantane.REPETITION_S + 1), None)
+instantane._memoire.action = instantane.Action("volume", 10, repetable=True)
+verifier("corriger : pas après un autre geste", reconnaitre("trop loin", maintenant=1005.0), None)
+instantane._memoire.action = None
 instantane._memoire.action = reconnaitre("copie")  # un raccourci ne se répète pas
 verifier("copie ne se répète pas", instantane._memoire.action.repetable, False)
 

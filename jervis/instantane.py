@@ -267,6 +267,26 @@ def dire_date(maintenant: datetime | None = None) -> str:
 
 
 REPETE = re.compile(r"(?:encore|encore une fois|encore un peu|un peu plus|de nouveau|a nouveau)")
+# Juste après un défilement : le corriger sans Claude (idée de Freefall, MIT). Dépassé : il revient de la moitié.
+TROP = re.compile(r"(?:non )?(?:(?:c'est |t'es |tu es )?(?:alle )?(?:un peu )?trop(?: loin| bas| haut)|reviens un peu|un peu moins)")
+PLUSIEURS = re.compile(r"encore (?P<n>deux|trois|quatre|cinq|[2-5]) fois")
+FOIS = {"deux": 2, "trois": 3, "quatre": 4, "cinq": 5}
+
+
+def _corriger_defilement(t: str, maintenant: float | None) -> Action | None:
+    """« Trop loin », « encore deux fois » : seulement si le dernier geste est un défilement tout frais."""
+    trop, plusieurs = TROP.fullmatch(t), PLUSIEURS.fullmatch(t)
+    dernier = _memoire.action
+    if not (trop or plusieurs) or dernier is None or dernier.genre != "defiler" or \
+            (maintenant if maintenant is not None else time.monotonic()) - _memoire.quand >= REPETITION_S:
+        return None
+    pixels = int(dernier.valeur)
+    if trop:
+        if t.endswith(" bas") and pixels > 0 or t.endswith(" haut") and pixels < 0:
+            return None   # « trop bas » après être monté : ce n'est pas ce geste-là, Claude tranchera
+        return Action("defiler", -pixels // 2, repetable=True)
+    n = FOIS.get(plusieurs["n"]) or int(plusieurs["n"])
+    return Action("defiler", pixels * n, repetable=True)
 
 
 def reconnaitre(texte: str, maintenant: float | None = None) -> Action | None:
@@ -281,6 +301,8 @@ def reconnaitre(texte: str, maintenant: float | None = None) -> Action | None:
                 (maintenant if maintenant is not None else time.monotonic()) - _memoire.quand < REPETITION_S:
             return _memoire.action
         return None
+    if corrige := _corriger_defilement(t, maintenant):
+        return corrige
     if HEURE.fullmatch(t):
         return Action("heure", None, dire_heure())
     if DATE.fullmatch(t):

@@ -24,11 +24,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from claude_agent_sdk import (AgentDefinition, AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, HookMatcher,
-                              ResultMessage, TextBlock, ToolUseBlock, tool)
+from claude_agent_sdk import (AgentDefinition, AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, CLIConnectionError,
+                              CLINotFoundError, HookMatcher, ProcessError, RateLimitEvent, ResultMessage, TextBlock,
+                              ToolUseBlock, tool)
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-from . import apis, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, lot, outils, permissions, processus, savoir_faire
+from . import apis, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, lot, naturel, outils, permissions, processus, savoir_faire
 from .brain import (EXPERT, OUTILS_INTEGRES, _maintenant, avec_extras, carnet, documents, env_outils, navigateur_fond,
                     preparer_connecteurs)
 from .permissions import Gardien, est_lecture, noter_outil
@@ -137,10 +138,11 @@ class Tache:
     # attend sa fin pour être lue, et « où il en est » le dit (« dans une commande depuis 4 min »).
     outil_depuis: float | None = field(default=None, repr=False)
     outil_nom: str = field(default="", repr=False)
+    pause: str = ""                  # il attend tout seul avant de repartir (« la limite de l'abonnement, jusqu'à 19 h 31 »)
 
     @property
     def en_ce_moment(self) -> str:
-        return f"attend ta réponse : {self.attend}" if self.attend else self.action
+        return f"attend ta réponse : {self.attend}" if self.attend else self.pause or self.action
 
     def secondes_outil(self, maintenant: float | None = None) -> int:
         """Depuis combien de secondes l'outil en cours tourne (0 entre deux outils)."""
@@ -320,6 +322,58 @@ def decrire_action(nom: str, entree: Any) -> str:
     serveur, action = nommer_outil(nom)
     detail = str(entree.get("url") or entree.get("query") or entree.get("element") or "")[:60]
     return " · ".join(x for x in (serveur, action or nom.split("__")[-1].replace("_", " "), detail) if x)
+
+
+# --- Un agent coupé en plein travail repart tout seul ---------------------------------------------
+
+PAUSES_S = (10, 60, 300)          # avant chaque nouvel essai : une coupure passe souvent toute seule en une minute
+_PASSAGERS = {408, 409, 425, 429, 500, 502, 503, 504, 529}   # le serveur est occupé ou en panne, pas ta demande fausse
+_PANNE = re.compile(r"\boverloaded\b|connection (?:error|reset|refused|closed)|unable to connect|timed? ?out|socket hang up"
+                    r"|\bAPI Error: 5\d\d\b|internal server error", re.I)
+REPRISE_COUPURE = ("(Ton travail a été coupé : {pourquoi}.) Reprends ta tâche là où tu en étais, sans refaire ce qui est "
+                   "déjà fait. Ta dernière action est peut-être passée sans que tu aies vu sa réponse : si c'était un envoi, "
+                   "une publication ou une inscription, vérifie d'abord (la page, les messages envoyés, la liste) avant "
+                   "de la refaire. Puis rends ton compte rendu comme prévu.")
+
+
+class Coupure(Exception):
+    """Claude s'est arrêté en route. `genre` : « panne » (ça passe tout seul), « limite » (ton abonnement est épuisé
+    jusqu'à une heure connue) ou « refus » (réessayer ne changerait rien)."""
+
+    def __init__(self, genre: str, detail: str) -> None:
+        super().__init__(detail)
+        self.genre = genre
+
+
+def coupure_du_resultat(message: ResultMessage) -> Coupure | None:
+    """Ce résultat est-il une vraie fin, ou l'annonce d'une panne à la place du compte rendu ? (None : une vraie fin.)"""
+    texte = " ".join((message.result or " ".join(message.errors or [])).split())
+    if naturel.avis_limite(texte) and (message.is_error or len(texte) < 200):
+        return Coupure("limite", texte)
+    if not message.is_error or message.subtype == "error_max_turns":
+        return None   # au bout de ses tours : ce qu'il a écrit en dernier reste son compte rendu
+    if message.api_error_status in _PASSAGERS or (message.api_error_status is None and _PANNE.search(texte)):
+        return Coupure("panne", texte[:200] or "le serveur de Claude ne répond pas")
+    return Coupure("refus", texte[:200] or message.subtype)
+
+
+def coupure_de(e: Exception) -> Coupure | None:
+    """L'exception d'un agent, si c'en est une qui passe toute seule (None : un vrai bug, on ne réessaie pas)."""
+    if isinstance(e, Coupure):
+        return e if e.genre != "refus" else None
+    if isinstance(e, CLINotFoundError):
+        return None
+    if isinstance(e, (CLIConnectionError, ProcessError, ConnectionError, TimeoutError)):
+        return Coupure("panne", type(e).__name__)
+    return None
+
+
+def fin_de_limite(phrase: str, maintenant: datetime) -> datetime:
+    """Quand ton abonnement se libère : l'heure donnée par Claude (limites.json), sinon celle de l'avis, sinon dans une
+    demi-heure. Une minute de marge."""
+    libre = compteur.epuise_jusqu_a(maintenant.timestamp())
+    fin = datetime.fromtimestamp(libre) if libre else naturel.heure_de_reprise(phrase, maintenant) or maintenant + timedelta(minutes=30)
+    return fin + timedelta(minutes=1)
 
 
 class Taches:
@@ -761,13 +815,62 @@ class Taches:
                 "sans lien, adresse ni numéro) et `verifier` : où regarder pour savoir que c'est vraiment fait. Ne le dis pas "
                 "à voix haute." + bilan)
 
-    async def _travailler(self, tache: Tache, brief: str) -> None:
-        # Une copie du profil de son navigateur : l'agent y retrouve les sites où tu t'es connecté (jetée à la fin).
-        if config.FOND_COMPTES and not tache.lecture_seule and (config.BOUCLE_COMPTES or not tache.boucle):
-            tache.profil = await asyncio.to_thread(outils.copier_profil, outils._TEMP / f"profil-fond-{tache.numero}")
+    async def _jusqu_au_bout(self, tache: Tache, brief: str) -> str:
+        """Son compte rendu. Une panne passagère (serveur occupé, connexion coupée) : il repart dans sa session après
+        une courte pause, REPRISE_ECHEC fois au plus. Ton abonnement épuisé : il attend l'heure où il se libère
+        (REPRISE_LIMITE_H heures au plus) et repart. Sinon l'exception remonte, et Steve te le dit."""
+        pannes = limites = total = 0
+        while True:
+            etapes = tache.etapes
+            try:
+                return await self._une_fois(tache, brief)
+            except Exception as e:
+                coupure = coupure_de(e)
+                # Sa ronde repassera d'elle-même. Et sans session, un agent qui a déjà agi referait tout deux fois.
+                if coupure is None or tache.lecture_seule or (tache.etapes and not tache.session):
+                    raise
+                if tache.etapes > etapes:
+                    pannes = 0   # il a avancé depuis la dernière coupure : une nouvelle panne, pas la même qui dure
+                maintenant = datetime.now()
+                if coupure.genre == "limite":
+                    fin, limites = fin_de_limite(str(coupure), maintenant), limites + 1
+                    if limites > 3 or fin - maintenant > timedelta(hours=config.REPRISE_LIMITE_H):
+                        raise
+                    pourquoi = "l'abonnement était épuisé, il est revenu"
+                    tache.pause = f"attend que ton abonnement se libère, {_dit_heure(fin)}"
+                else:
+                    if pannes >= config.REPRISE_ECHEC or total >= 3 * config.REPRISE_ECHEC:
+                        raise
+                    fin = maintenant + timedelta(seconds=PAUSES_S[min(pannes, len(PAUSES_S) - 1)])
+                    pannes, total = pannes + 1, total + 1
+                    pourquoi = "une panne passagère"
+                    tache.pause = "une panne passagère, il repart tout seul"
+                tache.outil_depuis = None
+                tache.noter("pause", tache.pause)
+                self._journal(f"   🧵 Tâche {tache.numero} coupée ({str(coupure)[:120]}) : elle repart à {fin:%H:%M:%S}")
+                try:
+                    await self._patienter(fin, eveille=coupure.genre != "limite")
+                finally:
+                    tache.pause = ""
+                if tache.session:
+                    brief = REPRISE_COUPURE.replace("{pourquoi}", pourquoi)
+
+    @staticmethod
+    async def _patienter(fin: datetime, eveille: bool) -> None:
+        """Attend l'heure dite, à l'horloge du mur (un long sleep s'arrête quand le Mac dort). Une longue attente ne
+        garde pas l'écran allumé."""
+        if not eveille:
+            await attente.lacher()
+        try:
+            while (reste := (fin - datetime.now()).total_seconds()) > 0:
+                await asyncio.sleep(min(reste, 30))
+        finally:
+            if not eveille:
+                await attente.tenir()
+
+    async def _une_fois(self, tache: Tache, brief: str) -> str:
+        """Un essai, dans sa propre session Claude : son compte rendu, ou une exception (Coupure si Claude s'est arrêté)."""
         client = ClaudeSDKClient(options=self._options(tache))
-        if not tache.lecture_seule:
-            await attente.tenir()   # l'écran reste allumé pendant qu'il agit (JERVIS_RESTER_EVEILLE)
         textes: list[str] = []
         resultat = None
         try:
@@ -799,10 +902,26 @@ class Taches:
                     resultat = message.result
                     cout = compteur.chiffres(message)
                     compteur.noter("taches", cout)
-                    tache.jetons = int(cout["entree"] + cout["sortie"])
+                    tache.jetons += int(cout["entree"] + cout["sortie"])
                     self._journal(f"   🧵 Tâche {tache.numero} : {compteur.dollars(cout['cout'])} (prix API)")
+                    if coupure := coupure_du_resultat(message):
+                        raise coupure
+                elif isinstance(message, RateLimitEvent):
+                    compteur.noter_limite(message.rate_limit_info)   # l'heure où elle se libère ; Steve seul en parle
+            return (resultat or (textes[-1] if textes else "")).strip() or "(pas de compte rendu)"
+        finally:
+            with contextlib.suppress(Exception):
+                await client.disconnect()
+
+    async def _travailler(self, tache: Tache, brief: str) -> None:
+        # Une copie du profil de son navigateur : l'agent y retrouve les sites où tu t'es connecté (jetée à la fin).
+        if config.FOND_COMPTES and not tache.lecture_seule and (config.BOUCLE_COMPTES or not tache.boucle):
+            tache.profil = await asyncio.to_thread(outils.copier_profil, outils._TEMP / f"profil-fond-{tache.numero}")
+        if not tache.lecture_seule:
+            await attente.tenir()   # l'écran reste allumé pendant qu'il agit (JERVIS_RESTER_EVEILLE)
+        try:
+            compte_rendu = await self._jusqu_au_bout(tache, brief)
             self._clore(tache, "finie")
-            compte_rendu = (resultat or (textes[-1] if textes else "")).strip() or "(pas de compte rendu)"
             self._journal(f"   🧵 Tâche {tache.numero} finie : {compte_rendu[:200]}")
             if tache.au_rapport is not None:  # sa ronde : il ne te dit rien s'il n'y a rien d'important
                 if a_dire := tache.au_rapport(compte_rendu):
@@ -823,13 +942,12 @@ class Taches:
             self._journal(f"   🧵 Tâche {tache.numero} en échec : {e!r}")
             if tache.au_rapport is not None:  # une ronde ratée ne vaut pas de te déranger
                 return
+            raison = (naturel.avis_limite(str(e)) or str(e)) if isinstance(e, Coupure) else type(e).__name__
             self._standard.poster(Evenement(
-                "fini", f"(tâche de fond terminée) « {tache.titre} » a échoué ({type(e).__name__}). "
+                "fini", f"(tâche de fond terminée) « {tache.titre} » a échoué ({raison}). "
                         "Dis-le-lui en une phrase et propose de réessayer."))
         finally:
             self._clore(tache, "échec")  # sans effet si elle est déjà close ; filet si une exception rare a filé
-            with contextlib.suppress(Exception):
-                await client.disconnect()
             outils.jeter_profil(tache.profil)
             if not tache.lecture_seule:
                 await attente.lacher()
@@ -1174,7 +1292,7 @@ class Programmateur:
 
     async def _initiative(self) -> None:
         maintenant = datetime.now()
-        if not self.ronde_due(maintenant) or not await present():
+        if not self.ronde_due(maintenant) or compteur.epuise_jusqu_a() or not await present():
             return  # pas devant le Mac : il ne te dérange pas pour rien (ça attendra ton retour)
         jour = f"{maintenant:%Y-%m-%d}"
         etat = self._etat_ronde(jour)
@@ -1227,8 +1345,8 @@ class Programmateur:
             self._taches.lancer(f"Briefing : {ev['titre'][:40]}", brief_reunion(ev, maintenant), au_rapport,
                                 lecture_seule=True)
             return
-        if not releve_du(etat, maintenant) or not await present():
-            return
+        if not releve_du(etat, maintenant) or compteur.epuise_jusqu_a() or not await present():
+            return  # abonnement épuisé : il relèvera l'agenda dès qu'il se libère, au lieu de sauter un tour
         etat["releve"] = maintenant.isoformat(timespec="minutes")
         garder_reunions(etat)
 

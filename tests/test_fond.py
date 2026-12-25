@@ -400,7 +400,103 @@ def reprise_apres_redemarrage() -> None:
     config.REPRISE_TACHES = "demande"
 
 
+async def agents_coupes() -> None:
+    """Un agent coupé en plein travail (serveur occupé, abonnement épuisé) repart tout seul, sans rien refaire à l'aveugle."""
+    import time
+    from datetime import datetime, timedelta
+    from claude_agent_sdk import CLIConnectionError
+    essais: list[tuple[str, str | None]] = []   # (brief reçu, session reprise)
+    scenario: list = []
+
+    class Client(FauxClient):
+        def __init__(self, options=None) -> None:
+            self.session = options
+
+        async def receive_response(self):
+            essais.append((self.brief, self.session))
+            etape = scenario.pop(0)
+            if etape.get("agit", True):
+                yield AssistantMessage([ToolUseBlock("1", "WebSearch", {"query": "x"})], "m")
+            if "leve" in etape:
+                raise etape["leve"]
+            yield ResultMessage("success", 1, 1, etape.get("erreur", False), 1, etape.get("session", "s9"),
+                                result=etape.get("texte", "tout est fait"), api_error_status=etape.get("code"))
+
+    vrais = (fond.ClaudeSDKClient, fond.PAUSES_S, fond.fin_de_limite, compteur.LIMITES, fond.Taches._options, fond.Taches._patienter)
+    fond.ClaudeSDKClient, fond.PAUSES_S, compteur.LIMITES = Client, (0,), _bac / "limites.json"
+    fond.Taches._options = lambda self, tache: tache.session or None
+    occupe = {"erreur": True, "code": 529, "texte": "API Error: 529 Overloaded"}
+    limite = {"texte": "You've hit your 5-hour limit · resets 7:30pm"}
+
+    async def jouer(*etapes, **options):
+        essais.clear()
+        scenario[:] = etapes
+        standard, journal = fond.Standard(), []
+        taches = fond.Taches(standard, journal.append)
+        taches.lancer("Vols", "cherche", options.pop("au_rapport", None), **options)
+        await asyncio.sleep(0.1)
+        annonces = []
+        while standard.en_attente():
+            annonces.append(standard.prendre().texte)
+        return taches.etat()[0]["statut"], annonces, journal, taches
+
+    try:
+        statut, annonces, journal, _t = await jouer(occupe, {})
+        verifier("coupé : le serveur était occupé, il repart et finit", (statut, len(essais), len(annonces)), ("finie", 2, 1))
+        verifier("coupé : dans la même session, avec l'ordre de vérifier avant de refaire",
+                 (essais[1][1], "vérifie d'abord" in essais[1][0], "{pourquoi}" in essais[1][0]), ("s9", True, False))
+        verifier("coupé : le journal le dit", any("repart à" in l for l in journal), True)
+        statut, annonces, *_ = await jouer({"leve": CLIConnectionError("coupé"), "session": ""})
+        verifier("coupé sans session alors qu'il a déjà agi : jamais rejoué", (statut, len(essais)), ("échec", 1))
+        statut, *_ = await jouer({"leve": CLIConnectionError("coupé"), "agit": False}, {})
+        verifier("coupé avant d'avoir agi : il recommence avec son brief", (statut, essais), ("finie", [("cherche", None)] * 2))
+        muet = {**occupe, "agit": False}
+        statut, annonces, *_ = await jouer(muet, muet, muet, muet, muet)
+        verifier("une panne qui dure : il s'arrête après REPRISE_ECHEC essais et le dit",
+                 (statut, len(essais), "a échoué" in annonces[0]), ("échec", 1 + config.REPRISE_ECHEC, True))
+        statut, *_ = await jouer(*[occupe] * 30)
+        verifier("des pannes sans fin, même en avançant : borné", (statut, len(essais)), ("échec", 1 + 3 * config.REPRISE_ECHEC))
+        statut, *_ = await jouer({"erreur": True, "code": 401, "texte": "Invalid credentials"}, {})
+        verifier("un refus (401) : réessayer ne sert à rien", (statut, len(essais)), ("échec", 1))
+        statut, *_ = await jouer({"leve": RuntimeError("boum")}, {})
+        verifier("un vrai bug n'est pas rejoué", (statut, len(essais)), ("échec", 1))
+        statut, annonces, *_ = await jouer(occupe, {}, au_rapport=lambda t: t, lecture_seule=True)
+        verifier("sa ronde ne réessaie pas et ne dit rien", (statut, len(essais), annonces), ("échec", 1, []))
+
+        fond.fin_de_limite = lambda phrase, maintenant: maintenant
+        statut, annonces, *_ = await jouer(limite, {})
+        verifier("abonnement épuisé : ce n'est pas un compte rendu, il repart quand il se libère",
+                 (statut, len(essais), len(annonces), "tout est fait" in annonces[0]), ("finie", 2, 1, True))
+        fond.fin_de_limite = lambda phrase, maintenant: maintenant + timedelta(hours=1)
+        statut, annonces, _j, taches = await jouer(limite, {})
+        verifier("en attendant : toujours en cours, et il dit pourquoi",
+                 (statut, "attend que ton abonnement se libère" in taches.etat()[0]["action"], annonces), ("en cours", True, []))
+        taches.annuler(1)
+        await asyncio.sleep(0.05)
+        verifier("on peut l'annuler pendant qu'il attend", (taches.etat()[0]["statut"], len(essais)), ("annulée", 1))
+        fond.fin_de_limite = lambda phrase, maintenant: maintenant + timedelta(days=3)
+        statut, annonces, *_ = await jouer(limite, {})
+        verifier("libre dans trois jours : il n'attend pas, il te le dit en français",
+                 (statut, len(essais), "limite de ton abonnement" in annonces[0]), ("échec", 1, True))
+
+        fond.fin_de_limite = vrais[2]
+        midi = datetime(2026, 12, 25, 12, 0)
+        verifier("heure de reprise : celle de l'avis, une minute après",
+                 fond.fin_de_limite(limite["texte"], midi), datetime(2026, 12, 25, 19, 31))
+        verifier("heure de reprise inconnue : une demi-heure", fond.fin_de_limite("limite", midi), datetime(2026, 12, 25, 12, 31))
+        verifier("abonnement : rien de noté, il en reste", compteur.epuise_jusqu_a(), None)
+        libre = time.time() + 600
+        compteur.LIMITES.write_text(fond.json.dumps({"fenetres": {
+            "five_hour": {"status": "rejected", "resets_at": libre}, "seven_day": {"status": "allowed", "resets_at": libre + 9999}}}))
+        verifier("abonnement épuisé : jusqu'à la fin de la fenêtre pleine", compteur.epuise_jusqu_a(), libre)
+        verifier("… et plus après", compteur.epuise_jusqu_a(libre + 1), None)
+    finally:
+        (fond.ClaudeSDKClient, fond.PAUSES_S, fond.fin_de_limite, compteur.LIMITES, fond.Taches._options,
+         fond.Taches._patienter) = vrais
+
+
 asyncio.run(main())
+asyncio.run(agents_coupes())
 reprise_apres_redemarrage()
 print(f"\n{'✅' if not echecs else '❌'} fond : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

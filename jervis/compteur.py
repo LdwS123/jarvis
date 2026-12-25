@@ -120,6 +120,13 @@ def lire_limites() -> dict[str, Any]:
     return etat
 
 
+def epuise_jusqu_a(maintenant: float | None = None) -> float | None:
+    """Ton abonnement est-il épuisé en ce moment ? L'heure (horodatage) où il se libère, None s'il en reste."""
+    maintenant = maintenant or time.time()
+    fins = [f.get("resets_at") for f in lire_limites().get("fenetres", {}).values() if f.get("status") == "rejected"]
+    return max((h for h in fins if isinstance(h, (int, float)) and h > maintenant), default=None)
+
+
 def noter_limite(info: Any) -> list[str]:
     """Garde le dernier état de tes limites d'abonnement. Renvoie les alertes à te dire (souvent aucune).
     Le détail est dans info.raw["unifiedWindows"] : {"five_hour": {"utilization": 0.32, "resetsAt": …}, …}."""
