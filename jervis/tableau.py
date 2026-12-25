@@ -34,7 +34,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Callable
 
-from . import chat, coder, compteur, config, deverrou, eveil, journee, ligne, reglages, poche, voix_locale
+from . import chat, coder, coffre, compteur, config, deverrou, eveil, journee, ligne, reglages, poche, voix_locale
 
 PAGE = Path(__file__).with_name("tableau.html")
 FENETRE = Path(__file__).with_name("fenetre.html")   # la petite fenêtre flottante d'un agent de fond
@@ -916,10 +916,10 @@ class Tableau:
                     taches = getattr(tableau.etat, "taches", None)
                     if not isinstance(texte, str) or not texte.strip():
                         self._repondre(400)
-                    elif taches is None or not taches.dire_depuis_un_fil(int(m[1]), texte[:2000]):
+                    elif taches is None or not taches.dire_depuis_un_fil(int(m[1]), texte):
                         self._repondre(410)
                     else:
-                        chat.MESSAGERIE.ajouter("info", f"Dit à l'agent {m[1]} : « {' '.join(texte.split())[:300]} »")
+                        chat.MESSAGERIE.ajouter("info", f"Dit à l'agent {m[1]} : « {coffre.masquer(' '.join(texte.split()), phrases=True)[:300]} »")
                         self._repondre(204)
                 elif self.path == "/ecrire":
                     d = self._lire_json(corps)

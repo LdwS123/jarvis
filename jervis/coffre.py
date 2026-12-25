@@ -249,11 +249,12 @@ def _remplacer(texte: str, trouves: list[Trouve], noms: dict[int, str]) -> str:
     return "".join(morceaux) + texte[fin:]
 
 
-def masquer(texte: str, connus_seulement: bool = False) -> str:
-    """Le texte tel que Claude peut le lire : chaque secret remplacé par « [🔒 nom] » (rien n'est rangé)."""
+def masquer(texte: str, connus_seulement: bool = False, phrases: bool = False) -> str:
+    """Le texte tel que Claude peut le lire : chaque secret remplacé par « [🔒 nom] » (rien n'est rangé). `phrases` :
+    aussi « mon mot de passe … c'est … », pour ce que tu écris toi-même."""
     if not config.COFFRE or not texte:
         return texte
-    trouves = trouver(texte, connus_seulement=connus_seulement)
+    trouves = trouver(texte, phrases=phrases, connus_seulement=connus_seulement)
     return _remplacer(texte, trouves, {}) if trouves else texte
 
 

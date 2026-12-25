@@ -714,7 +714,7 @@ class Taches:
             return f"Pas d'agent numéro {numero} en cours (taches_en_cours pour les voir)."
         if tache.lecture_seule:
             return "C'est ta ronde : elle ne fait que regarder, rien à lui dire."
-        texte = coffre.masquer(" ".join(texte.split()))   # avant de couper, et avant le brief, le disque et le journal
+        texte = coffre.masquer(" ".join(texte.split()), phrases=True)   # avant de couper, et avant le brief, le disque et le journal
         if tache.statut == "en attente" and not tache.session and texte:
             tache.brief += f"\n\nPrécision de l'utilisateur : {texte[:2000]}"
             self._noter_vivantes()
@@ -730,12 +730,20 @@ class Taches:
         tache = self._trouver(numero)
         if tache is None or tache.lecture_seule or not texte.strip() or self._boucle is None or self._boucle.is_closed():
             return False
-        self._boucle.call_soon_threadsafe(self.dire, numero, texte)
+        asyncio.run_coroutine_threadsafe(self._dire_protege(numero, texte), self._boucle)
         return True
+
+    async def _dire_protege(self, numero: int, texte: str) -> None:
+        """Ce que tu tapes pour un agent passe par le coffre comme ce que tu dis à Steve : un mot de passe y est rangé,
+        l'agent n'en voit que le nom. Le Trousseau ne répond pas : `dire` le masque quand même."""
+        with contextlib.suppress(Exception):
+            texte = await coffre.proteger(texte)
+        self.dire(numero, texte)
 
     def lancer_en_parallele(self, texte: str, origine: str = "écrit") -> str:
         """« ⚡ En parallèle » dans le chat : ton message part tel quel chez un agent de fond pendant que Steve
         continue. Rend la phrase du fil. (Dans la boucle de Steve.)"""
+        texte = coffre.masquer(texte, phrases=True)   # avant le titre et le brief, qui vont sur le disque
         mots = re.sub(r"[^\w' -]", " ", texte).split()
         titre = " ".join(mots[:6]) or "demande en parallèle"
         ou = " depuis son téléphone" if origine == "téléphone" else ""

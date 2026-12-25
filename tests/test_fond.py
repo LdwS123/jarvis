@@ -637,6 +637,25 @@ async def file_d_attente() -> None:
              [carte in x for x in (trois.brief, fond.TACHES_VIVANTES.read_text(encoding="utf-8"), " ".join(journal),
                                    str(t.fil(1)["evenements"]))], [False] * 4)
     verifier("… mais la précision est bien là", ("paie avec" in trois.brief, len(journal)), (True, 2))
+    async def trousseau_muet(_texte: str) -> str:
+        raise OSError("pas de Trousseau")
+    vrai_proteger, fond.coffre.proteger = fond.coffre.proteger, trousseau_muet
+    t._boucle = asyncio.get_running_loop()
+    phrase = "connecte-toi, mon mot de passe c'est Xk9!vraiSecret " + "x" * 2000
+    await asyncio.to_thread(t.dire_depuis_un_fil, 3, phrase)
+    await asyncio.sleep(0.05)
+    fond.coffre.proteger = vrai_proteger
+    verifier("un mot de passe tapé pour un agent : masqué partout, même si le Trousseau ne répond pas",
+             ["vraiSecret" in x for x in (trois.brief, fond.TACHES_VIVANTES.read_text(encoding="utf-8"), " ".join(journal))]
+             + ["connecte-toi" in trois.brief], [False, False, False, True])
+
+    async def ranger(texte: str) -> str:
+        return texte.replace("Xk9!vraiSecret", "[🔒 mot de passe impots]")
+    fond.coffre.proteger = ranger
+    await asyncio.to_thread(t.dire_depuis_un_fil, 3, "mon mot de passe impots c'est Xk9!vraiSecret")
+    await asyncio.sleep(0.05)
+    fond.coffre.proteger = vrai_proteger
+    verifier("… et rangé dans le coffre : l'agent en reçoit le nom", "[🔒 mot de passe impots]" in trois.brief, True)
     trois.brief = "f3"   # le faux client reconnaît l'agent à son brief exact
     verifier("file : on peut annuler celui qui attend", (t.annuler(4), statuts()[4], statuts()[3]),
              ("Tâche « Quatre » annulée.", "annulée", "en attente"))

@@ -207,6 +207,9 @@ verifier("en parallèle : ton message tel quel dans son brief",
          "« Trouve-moi 3 devis de plombier, à Paris ! »" in lances[0][1], True)
 verifier("en parallèle : il sait que ça vient du téléphone", "depuis son téléphone" in lances[0][1], True)
 verifier("en parallèle : la phrase donne son numéro", phrase.startswith("⚡ Agent 7 lancé"), True)
+taches.lancer_en_parallele("mdp : Xk9!vraiSecret puis ouvre mon espace", "écrit")
+verifier("en parallèle : un mot de passe n'est ni dans le titre ni dans le brief",
+         [m in " ".join(lances[-1]) for m in ("vraiSecret", "ouvre mon espace")], [False, True])
 taches.lancer = lambda _t, _b: "Déjà 8 agents en cours."
 try:
     taches.lancer_en_parallele("encore", "écrit")
