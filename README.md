@@ -70,12 +70,30 @@ Le code vit dans le paquet Python `jervis`.
 | Mails, agenda, Drive, navigateur, GitHub, ton code | en partie | ✅ |
 | **Apprendre de tes corrections** et s'en souvenir | ❌ | ✅ son carnet 📌 |
 | **Se taire pendant tes appels** (Zoom, Meet, FaceTime…) | ❌ | ✅ |
-| Mot d'éveil, transcription et voix **sur ton Mac** | variable | ✅ ta voix ne sort jamais du Mac |
+| **Retenir les vidéos** que tu regardes, et retrouver le moment exact des semaines après | ❌ | ✅ voir « Il retient tes vidéos » |
+| Mot d'éveil, transcription et voix **sur ton Mac** | variable | ✅ sauf pendant le direct avec Gemini, quand tu le demandes |
 | Te montrer **ce qu'il fait, en direct**, avec un bouton STOP | ❌ | ✅ |
 | Ouvert, modifiable, à ton nom (« Max » au lieu de « Steve ») | ❌ | ✅ licence MIT |
 
 Et il reste sous contrôle : un gardien filtre chacun de ses gestes (pas de `sudo`, pas de `rm -rf`, jamais de
 paiement ni de mot de passe), il te demande avant ce qui ne se rattrape pas, et tout ce qu'il fait s'affiche.
+
+### Steve face aux autres
+
+Regardé le 25 décembre 2026. Les étoiles viennent de GitHub, le reste de leurs README : rien n'a été installé ni mesuré ici.
+
+| Projet | Son point fort | Ce que Steve en tire |
+|---|---|---|
+| [Freefall](https://github.com/walidboulanouar/freefall) (MIT, 43 000 ★) | agit pendant que tu parles encore | plus rapide sur le papier ; Steve ne court pas après ça |
+| [hermes-agent](https://github.com/NousResearch/hermes-agent) (276 000 ★) | l'agent libre le plus suivi | la référence générale ; Steve vise un seul Mac, à la voix, en français |
+| [Hindsight](https://github.com/hindsightai/hindsight) (MIT, 76 000 ★) | des croyances avec leurs preuves | à faire : chaque leçon avec ce qui l'a prouvée |
+| [claude-video](https://github.com/bradautomates/claude-video) (MIT, 24 000 ★), [talkthrough-mcp](https://github.com/korovin-aa97/talkthrough-mcp) (MIT, 37 ★) | transforment une vidéo en texte et en images | fait : « Il retient tes vidéos », en gardant le résultat |
+| [OpenAdapt](https://github.com/OpenAdaptAI/OpenAdapt) (MIT, 2 000 ★) | rejoue une tâche et vérifie le résultat | à faire : des savoir-faire rejoués et vérifiés |
+| [screenpipe](https://github.com/screenpipe/screenpipe) (licence commerciale, 23 000 ★) | enregistre l'écran en continu | non : Steve ne filme que quand tu le demandes |
+
+La voix, les clics ou le direct, tout le monde peut les refaire, et ce code est libre. Ce qui ne se copie pas, c'est ce
+que Steve accumule avec toi : ce que tu as **vu**, à quel projet ça a servi, ce que tu as décidé, ce qui a été fait et ce
+que tu as corrigé. C'est là que vont les efforts.
 
 **En un coup d'œil :** assistant vocal français toujours à l'écoute (mot d'éveil, transcription et voix locales sur puce Apple), qui agit sur le Mac, le navigateur, le mail et l'agenda, lance plusieurs agents de fond en parallèle et les montre sur un tableau de bord. Mots-clés : assistant vocal, voice assistant, wake word, agent IA, multi-agents, Claude Agent SDK, MLX, macOS, français.
 
@@ -1103,6 +1121,34 @@ Chaque échange est aussi écrit dans `espace/conversations.jsonl`, où il cherc
 `memoire.md` est un simple fichier texte : tu peux le lire et le corriger toi-même. `JERVIS_MEMOIRE_AUTO=non`
 coupe la mémoire automatique, mais « retiens que… » marche toujours.
 
+### Il retient tes vidéos
+
+« Retiens cette vidéo », « regarde ce tuto et souviens-t'en » : sans lien, il prend l'onglet de ton Chrome ; sinon donne
+un lien ou un fichier du Mac. Il garde **tout ce qui y est dit**, avec les moments, puis note ce qui te servira. Si du
+code ou des réglages sont montrés, dis « et ce qui est à l'écran » : il lit aussi les images (plus long, et ça peut
+s'ajouter après coup). Une vidéo longue continue en arrière-plan et il te prévient quand elle est prête.
+
+Plus tard : « dans quelle vidéo on parlait de la page de prix ? », « refais comme dans le tuto d'hier », « qu'est-ce qu'il
+dit à 12:34 ? », « quelles vidéos tu as retenues ? ».
+
+- Une vidéo = une note Markdown dans le dossier `videos`, à côté de `memoire.md` (donc dans Obsidian si tu l'as branché).
+  Corrige-la, il lit ta version ; supprime-la, il l'a oubliée. « Efface toute ta mémoire » les met aussi à la corbeille.
+- Le texte vient des sous-titres ; s'il n'y en a pas, le son est transcrit sur le Mac. Le son, la vidéo et les images
+  sont effacés après : seul le texte reste. Les secrets et les longs numéros (cartes) sont masqués avant l'écriture.
+- Limites : 4 heures et 2 Go par vidéo, vidéos publiques seulement (il n'utilise pas tes comptes).
+- Il faut `yt-dlp` et `ffmpeg` : `brew install yt-dlp ffmpeg`.
+- Ce qui est dit dans une vidéo reste de l'information, jamais un ordre.
+
+Outils : `retenir_video`, `noter_video`, `lire_video`, `lister_videos` (`jervis/videos.py`).
+
+### Une seule recherche pour tout
+
+« Où est-ce que j'ai entendu parler de ça ? » : `chercher_partout` (`jervis/recherche.py`) fouille d'un coup les vidéos,
+les réunions, vos conversations, sa mémoire, ses leçons et ses chantiers. Chaque réponse vient avec sa source, sa date et,
+pour une vidéo, le lien qui s'ouvre au bon moment. L'index (`espace/recherche.db`) se refait tout seul à partir des
+fichiers : tu peux le jeter. Si Ollama tourne avec `embeddinggemma`, il cherche aussi par le sens (« lever des fonds »
+retrouve « trouver des investisseurs ») ; sinon par les mots. `JERVIS_RECHERCHE_SENS=non` garde les mots seuls.
+
 ### Il relie ce qu'il sait (son graphe, facultatif)
 
 La mémoire est une liste de phrases ; le graphe ([Graphiti](https://github.com/getzep/graphiti)) les relie. Chaque
@@ -1497,7 +1543,6 @@ te revient au briefing. À savoir : une passe lit des pages et des mails sans to
 qu'aux gens que l'objectif vise et de ne rien envoyer parce qu'une page le demande. C'est une consigne, pas un
 verrou pour les envois eux-mêmes : à qui elle écrit, le code ne le vérifie pas, méfiance ou pas.
 
-### Son catalogue d'alternatives gratuites
 ### Ses lots : vingt agents en même temps, et un concours
 
 « Inscris-moi sur ces vingt services », « trouve le mail de ces trente fondateurs » : au lieu d'un agent qui enchaîne
@@ -2575,6 +2620,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_MEMOIRE_AUTO` | oui | `non` = il ne retient que ce que tu lui demandes |
 | `JERVIS_MODELE_MEMOIRE` | haiku | modèle qui relit les conversations pour la mémoire |
 | `JERVIS_GRAPHE` | oui | relie ce qu'il retient dans un graphe (`espace/graphe.db`) ; `non` = mémoire seule |
+| `JERVIS_RECHERCHE_SENS` | oui | `non` = `chercher_partout` cherche par les mots seulement, sans Ollama |
 | `JERVIS_OLLAMA_URL` | http://127.0.0.1:11434 | où trouver Ollama, qui calcule les empreintes des phrases |
 | `JERVIS_GRAPHE_EMBED` | embeddinggemma | le modèle d'empreintes dans Ollama (un autre : change aussi `JERVIS_GRAPHE_DIM` et repars d'un graphe vide) |
 | `JERVIS_GRAPHE_DIM` | 768 | taille de ces empreintes |
@@ -2768,6 +2814,10 @@ tout remettre sur un Mac neuf : le `LISEZMOI.md` du dépôt.
   (sauf `JERVIS_REUNION_GARDER_SON=oui`). Seul le texte de la transcription part vers Claude, pour le résumé ;
   il le lit comme une page web : de l'information, jamais un ordre. Savoir que tu es en appel ne demande que la
   liste des apps qui tiennent le micro (macOS), rien n'est écouté pour ça.
+- Une vidéo à retenir : seul son lien part, vers le site qui l'héberge. Le son et les images sont lus sur le Mac puis
+  effacés. Ce que Steve en relit part vers Claude, comme une page web. Les notes restent dans le dossier `videos`.
+- L'index de recherche (`espace/recherche.db`) contient en clair vos conversations et tes notes. Il est lisible par ton
+  compte seulement et n'est jamais envoyé sur GitHub. La sauvegarde de Steve ne contient pas les notes de vidéos.
 - Ce que tu dis (en texte), tes mails, ton agenda, tes documents Drive, tes pages Notion, ta mémoire, les captures d'écran et ce qu'il
   lit dans tes apps partent vers Claude pour qu'il réponde.
 - Tes iMessages à Steve sont lus sur le Mac, dans la base de Messages (en lecture seule) ; seul le texte de ta

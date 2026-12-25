@@ -39,6 +39,8 @@ lexique.FICHIER = TMP / "lexique.md"
 savoir_faire.DOSSIER = TMP / "savoir-faire"
 lecons.FICHIER = TMP / "lecons.md"
 outils.MEMOIRE = TMP / "memoire.md"
+outils.videos.dossier = lambda: TMP / "videos"        # ni ses vraies vidéos
+outils.recherche.FICHIER = TMP / "recherche.db"      # ni son vrai index
 outils.JOURNAL = TMP / "conversations.jsonl"
 config.FICHIER_GRAPHE = TMP / "graphe.db"
 outils.noter_echange = lambda *a, **k: None
@@ -271,7 +273,9 @@ jetes = []
 outils._jeter = lambda chemin: jetes.append(chemin)
 lexique.FICHIER.touch()
 outils.lexique.FICHIER, outils.savoir_faire.DOSSIER = lexique.FICHIER, savoir_faire.DOSSIER
+outils.videos.dossier().mkdir(exist_ok=True)
 asyncio.run(outils.effacer_memoire.handler({"quoi": "tout"}))
+verifier("« efface tout » : ses vidéos aussi", outils.videos.dossier() in jetes, True)
 verifier("« efface tout » : le lexique et les recettes partent à la corbeille",
          (lexique.FICHIER in jetes, savoir_faire.DOSSIER in jetes), (True, True))
 outils.a_oublier = None

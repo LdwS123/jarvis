@@ -218,7 +218,7 @@ async def ajouter(faits: list[str], quand: datetime | None = None) -> int:
         except Exception as e:
             _expliquer(e)
             raise
-            await _sauver()
+        await _sauver()   # sinon ces liens disparaissent avec Steve
         return len(resultat.edges)
 
 

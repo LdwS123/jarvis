@@ -44,6 +44,9 @@ eveil.json
 
 # Ses chantiers en cours et ses alternatives gratuites notées
 objectifs.md
+
+# Les vidéos qu'il a retenues pour toi (videos.py), quand il n'y a pas de coffre Obsidian
+/videos/
 alternatives.json
 
 # Ses petits programmes compilés sur ton Mac (regard, fenêtre) : refaits depuis leur source

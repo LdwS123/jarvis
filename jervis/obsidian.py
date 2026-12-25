@@ -37,6 +37,7 @@ conversation suivante.
 - [[lecons]] : ce qu'il a appris sur sa façon de travailler
 - [[lexique]] : les mots que la reconnaissance vocale écorche chez toi
 - [[objectifs]] : les chantiers que tu lui as confiés
+- le dossier « videos » : une note par vidéo retenue (ce qu'il faut en garder, le code à l'écran, la transcription)
 
 Pour qu'il oublie quelque chose : supprime la ligne. Pour qu'il le retienne : ajoute une ligne « - … ».
 Ne mets ni mot de passe ni numéro de carte ici : ils vont dans son coffre, pas dans une note.

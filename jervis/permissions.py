@@ -1228,6 +1228,7 @@ ECRIT_POUR_PLUS_TARD = {"retenir", "oublier", "noter_lecon", "programmer_annonce
                          "noter_publication", "noter_mot", "noter_savoir_faire", "definir_mode",
                          "noter_regle_rangement", "noter_alternative", "noter_objectif", "noter_mon_compte", "lancer_boucle",
                          "lancer_lot", "lancer_concours", "redonner_confiance", "changer_reglage"}
+# (noter_video n'y est pas : une note de vidéo reste un texte venu d'ailleurs à chaque relecture, jamais une consigne.)
 # Ce qu'il te lit de ces outils avant de dire oui, et jusqu'où. Ce qui s'exécute est ce texte-là, mot pour mot :
 # au-delà de la limite, il ne coupe pas en douce, il refuse et redit plus court.
 A_MONTRER: dict[str, dict[str, int]] = {

@@ -152,6 +152,21 @@ async def tester_clients():
              (True, True))
     graphe._ouvrir = ouvrir
 
+    # Ce qu'on ajoute est écrit sur le disque (sinon les nouveaux liens disparaissent au redémarrage).
+    from types import SimpleNamespace
+    ecrits = []
+
+    async def faux_graphe():
+        async def add_episode(**_):
+            return SimpleNamespace(edges=[1, 2])
+        return SimpleNamespace(add_episode=add_episode)
+
+    async def faux_sauver():
+        ecrits.append(True)
+    sauver, graphe._sauver, graphe._ouvrir = graphe._sauver, faux_sauver, faux_graphe
+    verifier("ajouter écrit le graphe sur le disque", (await graphe.ajouter(["Il aime le ski"]), ecrits), (2, [True]))
+    graphe._sauver, graphe._ouvrir = sauver, ouvrir
+
 
 async def tester_oublier_dans_outils():
     """L'outil oublier nettoie la mémoire ET le graphe."""

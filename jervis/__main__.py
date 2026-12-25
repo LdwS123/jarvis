@@ -17,7 +17,7 @@ import time
 import traceback
 import unicodedata
 
-from . import (bureau, chat, compteur, config, dev, langues, oral, poche, reunion, telephone, touche, tts, vocal,
+from . import (bureau, chat, compteur, config, dev, langues, oral, poche, reunion, telephone, touche, tts, videos, vocal,
                voix_locale, vitesse, instantane, vision, endirect)
 from .brain import Cerveau
 from .naturel import corriger_transcription, decoder_epellation, epellation_en_cours, hesite, hors_alphabet, recoller
@@ -519,6 +519,7 @@ async def mode_texte(muet: bool) -> None:
     await cerveau.demarrer()
     # Un compte rendu (avec son propre micro ici) qui finit seul : Claude en fait le résumé.
     reunion.REUNIONS.annoncer = lambda texte: boucle.call_soon_threadsafe(standard.poster, Evenement("faire", texte))
+    videos.annoncer = reunion.REUNIONS.annoncer   # une vidéo longue, prête après coup
     dev.ANNONCER = lambda texte: boucle.call_soon_threadsafe(standard.poster, Evenement("annonce", texte))
     horloge = asyncio.create_task(programmateur.tourner())
     threading.Thread(target=lire_clavier, daemon=True).start()
@@ -557,7 +558,7 @@ async def mode_texte(muet: bool) -> None:
                     cerveau.fin_de_conversation()
     finally:
         horloge.cancel()
-        reunion.REUNIONS.annoncer = None
+        reunion.REUNIONS.annoncer = videos.annoncer = None
         await asyncio.to_thread(reunion.REUNIONS.finir)
         await taches.arreter()
         await cerveau.arreter()
@@ -1463,6 +1464,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     # Chaque compte rendu qui commence se voit : une notification, même s'il a été lancé sans un mot de toi.
     reunion.REUNIONS.prevenir = lambda texte: asyncio.run_coroutine_threadsafe(notifier(config.PRENOM, texte), boucle)
     reunion.REUNIONS.annoncer = lambda texte: boucle.call_soon_threadsafe(standard.poster, Evenement("faire", texte))
+    videos.annoncer = reunion.REUNIONS.annoncer   # une vidéo longue, prête après coup
     sante = threading.Event()  # (posé à l'arrêt : la surveillance de la santé du Mac s'arrête)
     surveillance = reunion.Surveillance(appel_commence, appel_fini)
 
@@ -1746,7 +1748,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         horloge.cancel()
         surveillance.arreter()
         sante.set()
-        reunion.REUNIONS.annoncer = None
+        reunion.REUNIONS.annoncer = videos.annoncer = None
         await asyncio.to_thread(reunion.REUNIONS.finir)
         chat.MESSAGERIE.debrancher()
         chat.MESSAGERIE.urgence = None
