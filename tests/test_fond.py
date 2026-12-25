@@ -14,7 +14,8 @@ from pathlib import Path
 
 threading.Timer(30, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
-from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, ToolUseBlock  # noqa: E402
+from claude_agent_sdk import AssistantMessage, RateLimitEvent, ResultMessage, TextBlock, ToolUseBlock  # noqa: E402
+from claude_agent_sdk.types import RateLimitInfo  # noqa: E402
 
 from jervis import compteur, config, fond, savoir_faire, tableau  # noqa: E402
 
@@ -77,6 +78,7 @@ config.FOND_COMPTES = False  # pas de copie de ton vrai navigateur ici (tests/te
 savoir_faire.DOSSIER = Path(tempfile.mkdtemp()) / "savoir-faire"  # jamais tes vraies recettes dans leurs briefs
 fond.preparer_connecteurs = sans_connecteurs
 compteur.noter = lambda *_a, **_k: None  # ne pas écrire dans les vraies dépenses
+_vraies_options = fond.Taches._options
 fond.Taches._options = lambda self, tache: None
 _bac = Path(tempfile.mkdtemp())
 fond.TACHES_VIVANTES = _bac / "taches_vivantes.json"   # jamais la vraie liste des agents de Steve qui tournent
@@ -417,6 +419,8 @@ async def agents_coupes() -> None:
             etape = scenario.pop(0)
             if etape.get("agit", True):
                 yield AssistantMessage([ToolUseBlock("1", "WebSearch", {"query": "x"})], "m")
+            if "avis" in etape:
+                yield etape["avis"]
             if "leve" in etape:
                 raise etape["leve"]
             yield ResultMessage("success", 1, 1, etape.get("erreur", False), 1, etape.get("session", "s9"),
@@ -490,6 +494,40 @@ async def agents_coupes() -> None:
             "five_hour": {"status": "rejected", "resets_at": libre}, "seven_day": {"status": "allowed", "resets_at": libre + 9999}}}))
         verifier("abonnement épuisé : jusqu'à la fin de la fenêtre pleine", compteur.epuise_jusqu_a(), libre)
         verifier("… et plus après", compteur.epuise_jusqu_a(libre + 1), None)
+        compteur.LIMITES.unlink()
+
+        def limite_vue(utilise, statut="allowed_warning", en_plus=False):
+            return RateLimitInfo(status=statut, rate_limit_type="five_hour", utilization=utilise, resets_at=int(libre),
+                                 raw={"isUsingOverage": en_plus})
+        avis = RateLimitEvent(limite_vue(0.82, en_plus=True), "u", "s")
+        statut, annonces, *_ = await jouer({"avis": avis})
+        verifier("limite apprise par un agent : il ne te coupe pas", (statut, len(annonces)), ("finie", 1))
+        compteur.noter_limite(limite_vue(0.83, en_plus=True), en_fond=True)   # un autre agent, juste après
+        dites = compteur.alertes_en_attente()
+        verifier("… l'alerte et l'usage payant attendent ta prochaine demande",
+                 (len(dites), "82 %" in dites[0], "payant" in dites[1]), (2, True, True))
+        verifier("… et ne sont dits qu'une fois",
+                 (compteur.alertes_en_attente(), compteur.noter_limite(limite_vue(0.84, en_plus=True))), ([], []))
+        compteur.noter_limite(limite_vue(1.0, "rejected"), en_fond=True)
+        verifier("limite atteinte chez un agent : gardée pour quand Steve la rencontre",
+                 (compteur.alertes_en_attente(), len(compteur.noter_limite(limite_vue(1.0, "rejected"))),
+                  compteur.noter_limite(limite_vue(1.0, "rejected"))), ([], 1, []))
+
+        for passe in (False, True):   # un agent, puis une passe de boucle
+            taches = fond.Taches(fond.Standard(), lambda *_: None)
+            tache = fond.Tache(1, "Vols", datetime.now(), boucle=passe)
+            garde = _vraies_options(taches, tache).can_use_tool
+            tache.session = "s9"
+            repris = _vraies_options(taches, tache)
+            verifier(f"reparti tout seul : le même gardien, avec sa méfiance (boucle : {passe})",
+                     (repris.can_use_tool is garde, repris.resume), (True, "s9"))
+        for session in ("", "s9"):
+            tache = fond.Tache(1, "Vols", datetime.now(), session=session)
+            verifier(f"après un redémarrage de Steve, il a déjà lu dehors (session : {session or 'neuve'})",
+                     _vraies_options(taches, tache).can_use_tool.dehors_dans_le_fil, bool(session))
+        tache = fond.Tache(1, "Vols", datetime.now(), session="s9", boucle=True)
+        verifier("… une passe de boucle aussi",
+                 _vraies_options(taches, tache).can_use_tool.a_lu_dehors.__self__.dehors_dans_le_fil, True)
     finally:
         (fond.ClaudeSDKClient, fond.PAUSES_S, fond.fin_de_limite, compteur.LIMITES, fond.Taches._options,
          fond.Taches._patienter) = vrais

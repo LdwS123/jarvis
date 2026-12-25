@@ -1449,6 +1449,9 @@ class Cerveau:
                             refuse = refuse or bool(_REFUS_OUTIL.search(str(bloc.content)))
                 elif isinstance(message, ResultMessage):
                     self._compter(message)
+                    for alerte in compteur.alertes_en_attente():  # un agent l'a appris pendant qu'il travaillait
+                        self._journal(f"   ⚠️  {alerte}")
+                        dire(alerte, brut=True)
                 elif isinstance(message, RateLimitEvent):
                     for alerte in compteur.noter_limite(message.rate_limit_info):
                         self._journal(f"   ⚠️  {alerte}")

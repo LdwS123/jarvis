@@ -548,6 +548,7 @@ def gardien(qui: str = "") -> Callable[..., Awaitable[Any]]:
                 resume = permissions.nom_action(outil)
             confiance.journaliser(genre, outil, resume, qui)
         return resultat
+    garde.a_lu_dehors = habituel.a_lu_dehors  # une passe reprise après un redémarrage : elle a déjà lu (fond.py)
     return garde
 
 

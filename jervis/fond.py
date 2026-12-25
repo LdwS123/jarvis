@@ -138,6 +138,8 @@ class Tache:
     # attend sa fin pour être lue, et « où il en est » le dit (« dans une commande depuis 4 min »).
     outil_depuis: float | None = field(default=None, repr=False)
     outil_nom: str = field(default="", repr=False)
+    # Son gardien, le même d'un essai à l'autre : une session reprise garde en tête ce qu'elle a lu, lui aussi.
+    garde: Any = field(default=None, repr=False)
     pause: str = ""                  # il attend tout seul avant de repartir (« la limite de l'abonnement, jusqu'à 19 h 31 »)
 
     @property
@@ -747,11 +749,20 @@ class Taches:
             disallowed_tools=[*outils.OUTILS_MAC_COUPES, *outils.OUTILS_ECRAN_COUPES,
                               f"mcp__{outils.NOM_SERVEUR}__regarder_en_direct",
                               *(f"mcp__{outils.NOM_SERVEUR}__{n}" for n in (*ECRIT_PAR_STEVE, *COLLE_PAR_STEVE))],
-            can_use_tool=boucle.gardien(tache.titre) if tache.boucle else Gardien(confirmer),
+            can_use_tool=self._garde(tache, confirmer),
             max_turns=config.BOUCLE_TOURS if tache.boucle else None,
             hooks=crochets,
             resume=tache.session or None,   # une reprise après redémarrage : il retrouve sa conversation
         )
+
+    def _garde(self, tache: Tache, confirmer: Callable[[str], Awaitable[bool]]) -> Any:
+        """Le gardien de l'agent, créé une seule fois. Coupé puis reparti tout seul, il reprend sa conversation : ce
+        qu'une page ou un mail y a glissé est toujours là, un gardien neuf ne s'en méfierait plus."""
+        if tache.garde is None:
+            tache.garde = boucle.gardien(tache.titre) if tache.boucle else Gardien(confirmer)
+            if tache.session:  # reprise après un redémarrage de Steve : ce qu'elle avait lu n'est noté nulle part
+                tache.garde.a_lu_dehors()
+        return tache.garde
 
     def _lire_consignes(self, tache: Tache) -> str:
         """Ses consignes en attente, prêtes à lui glisser (signées de son code) ; vide s'il n'y en a pas."""
@@ -907,7 +918,7 @@ class Taches:
                     if coupure := coupure_du_resultat(message):
                         raise coupure
                 elif isinstance(message, RateLimitEvent):
-                    compteur.noter_limite(message.rate_limit_info)   # l'heure où elle se libère ; Steve seul en parle
+                    compteur.noter_limite(message.rate_limit_info, en_fond=True)   # Steve te le dira
             return (resultat or (textes[-1] if textes else "")).strip() or "(pas de compte rendu)"
         finally:
             with contextlib.suppress(Exception):

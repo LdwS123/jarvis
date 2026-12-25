@@ -518,7 +518,8 @@ async def sans_connecteurs(*_a, **_k) -> None: ...
 
 source_options = inspect.getsource(fond.Taches._options)
 verifier("une passe a le gardien de la boucle et ses tours comptés",
-         ("boucle.gardien(tache.titre) if tache.boucle else Gardien(confirmer)" in source_options,
+         ("boucle.gardien(tache.titre) if tache.boucle else Gardien(confirmer)" in inspect.getsource(fond.Taches._garde)
+          and "can_use_tool=self._garde(tache, confirmer)" in source_options,
           "max_turns=config.BOUCLE_TOURS if tache.boucle" in source_options), (True, True))
 verifier("et un navigateur vierge par défaut (BOUCLE_COMPTES)",
          "(config.BOUCLE_COMPTES or not tache.boucle)" in inspect.getsource(fond.Taches._travailler), True)

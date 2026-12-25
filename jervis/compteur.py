@@ -127,8 +127,10 @@ def epuise_jusqu_a(maintenant: float | None = None) -> float | None:
     return max((h for h in fins if isinstance(h, (int, float)) and h > maintenant), default=None)
 
 
-def noter_limite(info: Any) -> list[str]:
+def noter_limite(info: Any, en_fond: bool = False) -> list[str]:
     """Garde le dernier état de tes limites d'abonnement. Renvoie les alertes à te dire (souvent aucune).
+    `en_fond` : c'est un agent qui l'apprend. Il ne te coupe pas : l'alerte attend dans le fichier, et Steve te la dit
+    à ta prochaine demande (sinon elle serait perdue : un seuil n'est annoncé qu'au moment où il est franchi).
     Le détail est dans info.raw["unifiedWindows"] : {"five_hour": {"utilization": 0.32, "resetsAt": …}, …}."""
     avant = lire_limites()
     raw = info.raw or {}
@@ -140,23 +142,50 @@ def noter_limite(info: Any) -> list[str]:
     etat = {"fenetres": {**avant.get("fenetres", {}), **fenetres}, "vu": round(time.time()),
             "supplement": {"status": info.overage_status, "raison": info.overage_disabled_reason,
                            "en_cours": bool(raw.get("isUsingOverage"))}}
-    try:
-        LIMITES.write_text(json.dumps(etat, indent=1), encoding="utf-8")
-    except OSError:
-        pass
-    alertes = []
+    alertes = _en_attente(avant)
     for genre, f in fenetres.items():
         ancien = avant.get("fenetres", {}).get(genre, {})
         u, u_avant = f.get("utilization") or 0, ancien.get("utilization") or 0
         if (f.get("resets_at") or 0) > (ancien.get("resets_at") or 0) + 60:
             u_avant = 0  # nouvelle fenêtre : les seuils repartent de zéro
         if f.get("status") == "rejected" and ancien.get("status") != "rejected":
-            alertes.append(phrase_limite(genre, f))
+            alertes[genre] = phrase_limite(genre, f)
         elif any(u_avant < seuil <= u for seuil in SEUILS):
-            alertes.append(phrase_limite(genre, f))
+            alertes[genre] = phrase_limite(genre, f)
     if raw.get("isUsingOverage") and not avant.get("supplement", {}).get("en_cours"):
-        alertes.append("Attention : tu as dépassé ton abonnement, là c'est de l'usage en plus, payant.")
-    return alertes
+        alertes["supplement"] = "Attention : tu as dépassé ton abonnement, là c'est de l'usage en plus, payant."
+    if en_fond:
+        etat["a_dire"] = alertes
+    _garder_limites(etat)
+    return [] if en_fond else list(alertes.values())
+
+
+def _garder_limites(etat: dict[str, Any]) -> None:
+    try:
+        LIMITES.write_text(json.dumps(etat, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _en_attente(etat: dict[str, Any]) -> dict[str, str]:
+    """Les alertes apprises par un agent et pas encore dites, sans celles d'une fenêtre repartie à zéro depuis."""
+    a_dire = etat.get("a_dire")
+    fins = {g: f.get("resets_at") for g, f in etat.get("fenetres", {}).items()}
+    return {g: p for g, p in (a_dire if isinstance(a_dire, dict) else {}).items()
+            if isinstance(p, str) and not (isinstance(fins.get(g), (int, float)) and fins[g] < time.time())}
+
+
+def alertes_en_attente() -> list[str]:
+    """Ce qu'un agent a appris de tes limites depuis ta dernière demande : à te dire une fois. Une limite atteinte reste
+    en attente : Steve te la dira s'il la rencontre lui-même (c'est aussi là qu'il passe sur ta clé API)."""
+    etat = lire_limites()
+    if not etat.get("a_dire"):
+        return []
+    attente = _en_attente(etat)
+    gardees = {g: p for g, p in attente.items() if etat["fenetres"].get(g, {}).get("status") == "rejected"}
+    if gardees != etat["a_dire"]:
+        _garder_limites({**etat, "a_dire": gardees})
+    return [p for g, p in attente.items() if g not in gardees]
 
 
 def _heure(horodatage: float | None) -> str:

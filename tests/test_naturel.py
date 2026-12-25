@@ -197,7 +197,7 @@ asyncio.run(tester_cerveau())
 import tempfile  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-from claude_agent_sdk import RateLimitEvent  # noqa: E402
+from claude_agent_sdk import RateLimitEvent, ResultMessage  # noqa: E402
 from claude_agent_sdk.types import RateLimitInfo  # noqa: E402
 
 from jervis import compteur  # noqa: E402
@@ -242,6 +242,22 @@ async def tester_limite():
              await dit_avec([texte(AVIS_ANGLAIS), refus()]), [AVIS_FRANCAIS])
     verifier("limite : l'avis après une vraie phrase → les deux, en français",
              await dit_avec([texte("Je regarde ça.\n" + AVIS_ANGLAIS)]), ["Je regarde ça.", AVIS_FRANCAIS])
+
+    # Un agent de fond a franchi 80 % : Steve le dit à ta demande suivante, une seule fois.
+    compteur.LIMITES = Path(tempfile.mkdtemp()) / "limites.json"
+    compteur.noter_limite(RateLimitInfo(status="allowed_warning", rate_limit_type="five_hour", utilization=0.82), en_fond=True)
+    dit = []
+
+    async def parler(p): dit.append(p)
+    async def confirmer(q): return True
+    c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None, patience=False)
+    fin = ResultMessage("success", 1, 1, False, 1, "s", total_cost_usd=0, usage={})
+    c._compter = lambda message: None
+    c._client = FauxClaudeAuBout([texte("Il est midi."), fin])
+    await c.demander("quelle heure il est")
+    await c.demander("quelle heure il est")
+    verifier("limite apprise par un agent : dite à la demande suivante, une fois",
+             [p for p in dit if "82 %" in p], ["Au fait, tu as utilisé 82 % de la fenêtre de 5 heures."])
 
 limites_avant = compteur.LIMITES
 asyncio.run(tester_limite())

@@ -2222,7 +2222,8 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
   d'où venait un message écrit).
 - **En bas** : ses temps de réponse (survole une barre : fin de phrase, texte, Claude, voix), ce qu'il sait sur
   toi, et son usage de Claude : la part utilisée de ta fenêtre de 5 heures et de ta semaine d'abonnement, et ses
-  jetons jour par jour (pas de prix). Il te prévient à voix haute à 80 % puis 95 % d'une limite ; quand elle est
+  jetons jour par jour (pas de prix). Il te prévient à voix haute à 80 % puis 95 % d'une limite (franchie par un
+  agent de fond, il attend ta prochaine demande pour te le dire, sans te couper) ; quand elle est
   atteinte, il te dit en une phrase à quelle heure ça se libère (« Tu as atteint la limite de ton abonnement, ça
   se libère à 21 h 50. ») et ne peut plus rien faire d'ici là.
 - **Ses agents** (à gauche) : chaque agent de fond qu'il a lancé, avec le temps qu'il y passe, l'outil qu'il utilise en
