@@ -78,6 +78,7 @@ def phrase_coupee(texte: str) -> bool:
 _BALLE = re.compile(
     r"\btu (?:veux|voudrais|préfères|confirmes|valides)\b[^.!]*\?"
     r"|\b(?:dis|colle|donne|envoie|copie|précise|indique|montre)-(?:moi|le-moi|les-moi)\b"
+    r"|(?<=\w )(?:si|dès que|quand) tu me le (?:dis|demandes)\b"
     r"|\bfeu vert\b|\btu me (?:dis|confirmes|donnes)\b"
     r"|\bje (?:le|la|les|m'en|te|lance|fais|prends)\b[^.!]*\?", _I)
 # … sauf une offre en plus (« si tu veux… ») ou une phrase qui attend simplement que tu reviennes.

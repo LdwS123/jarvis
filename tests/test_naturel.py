@@ -1030,6 +1030,7 @@ verifier("ancienne boucle : « oui, vas-y » ne suffit plus comme phrase demand�
 for phrase, attendu in [
         ("Tu veux que je le fasse ?", True), ("J'ai trouvé trois styles. Dis-moi lequel.", True),
         ("Colle-moi les quatre liens et je lance.", True), ("Je le fais quand tu me donnes le feu vert.", True),
+        ("Elle a été coupée. Je la relance si tu me le dis.", True), ("C'est fait. Si tu me le dis, je recommence.", False),
         ("Tu préfères lequel ?", True), ("Tu veux que je lance les trois étapes, oui ou non ?", True),
         ("Dis-moi le mot-clé ManyChat à mettre.", True),
         ("C'est fait, le montage est prêt.", False), ("Dis-moi quand tu veux reprendre.", False),

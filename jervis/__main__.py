@@ -751,7 +751,9 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                         print(f"✋ Toi : {entendu}")
                         tts.taire()
                         cerveau.couper()
-                        coupure["texte"] = entendu
+                        # Une voix entendue et qui n'est pas la tienne peut l'arrêter, jamais lui donner la suite.
+                        autre = a_toi(phrase) is False and getattr(phrase, "voix", None) is not None
+                        coupure["texte"] = "stop" if autre else entendu
                         return
                     if hors_alphabet(entendu):
                         entendu = ""  # le bruit d'une vidéo dans une autre écriture : pas toi

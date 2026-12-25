@@ -296,6 +296,9 @@ verifier("… écrit dans la fiche, et les étapes ne bougent pas",
          ("Résultats : 1 confirmé, 0 raté, 1 incertain\nDernier : confirmé le " in _f.read_text(encoding="utf-8"),
           _f.read_text(encoding="utf-8").endswith("\n\n1. Ouvrir la page\n2. Envoyer le texte\n")), (True, True))
 verifier("… et dit dans sa liste", "Déposer une annonce (quand : une petite annonce), réussie 1 fois" in savoir_faire.pour_consignes(), True)
+verifier("la preuve reste dans le fichier, il ne la relit pas comme une étape",
+         ("vue dans la liste" in _f.read_text(encoding="utf-8"), "vue dans la liste" in savoir_faire.chercher("déposer une annonce"), "Dernier : confirmé le " in savoir_faire.chercher("déposer une annonce")),
+         (True, False, True))
 savoir_faire.bilan("Déposer une annonce", "raté", "la page a changé")
 verifier("un raté se voit aussi", "ratée la dernière fois" in savoir_faire.pour_consignes(), True)
 savoir_faire.noter("Déposer une annonce", "une petite annonce", "Ouvrir la nouvelle page\nEnvoyer le texte")

@@ -3153,10 +3153,13 @@ function peindreRdv(d) {
 
 function peindreRappels(d) {
   const boite = $("j-rappels"), r = d?.rappels;
-  $("j-rappels-tot").textContent = r ? String(r.total) : "";
+  $("j-rappels-tot").textContent = r && (r.lu || !r.ferme) ? String(r.total) : "";
   if (!r && d?.attente?.includes("rappels") || d?.rappels === undefined) return enAttente(boite, "Je lis tes rappels…");
   if (!r) return boite.replaceChildren(el("p", "j-attente", `Rappels ne répond pas : autorise ${PRENOM} dans Réglages Système › Confidentialité › Automatisation.`));
-  if (!r.total) return boite.replaceChildren(el("p", "j-note", "Aucun rappel pour aujourd'hui. Tranquille."));
+  // Il n'ouvre jamais Rappels tout seul : seulement quand tu cliques sur Actualiser.
+  if (r.ferme && !r.lu) return boite.replaceChildren(el("p", "j-note", "L'app Rappels est fermée. Clique sur Actualiser pour les lire."));
+  const deTantot = r.ferme ? [el("p", "j-note", `Lus à ${r.lu.slice(11)}. Actualiser les relit.`)] : [];
+  if (!r.total) return boite.replaceChildren(el("p", "j-note", "Aucun rappel pour aujourd'hui. Tranquille."), ...deTantot);
   const liste = el("ul", "j-liste"), jour = isoJour(new Date());
   const quand = x => !x.quand ? "sans date" : x.etat === "retard" ? `en retard · ${x.quand.startsWith(jour) ? x.quand.slice(11) : x.quand.slice(8, 10) + "/" + x.quand.slice(5, 7) + " " + x.quand.slice(11)}`
     : x.etat === "aujourdhui" ? `aujourd'hui · ${x.quand.slice(11)}` : `le ${x.quand.slice(8, 10)}/${x.quand.slice(5, 7)} · ${x.quand.slice(11)}`;
@@ -3250,7 +3253,8 @@ $("j-point").addEventListener("click", () => {   // Claude n'a plus qu'à lire l
   const d = journeeDonnees ?? {}, w = d.meteo, r = d.rappels;
   const morceaux = ["Fais-moi le point de ma journée : mon agenda d'aujourd'hui et mes mails importants."];
   if (w && !w.sans_ville) morceaux.push(`(Déjà vu sur le tableau, ne le relis pas : météo à ${w.lieu}, ${w.t} °C, ${ciel(w.code)}, de ${w.min} à ${w.max} °C, pluie ${w.pluie} %.)`);
-  if (r) morceaux.push(r.total
+  if (r?.ferme && !r.lu) morceaux.push("(Mes rappels ne sont pas encore lus : lis-les aussi.)");
+  else if (r) morceaux.push(r.total
     ? `(Mes rappels, déjà lus : ${r.rappels.slice(0, 8).map(x => x.titre + (x.etat === "retard" ? " — en retard" : x.quand ? ` — ${x.quand.slice(11)}` : "")).join(" ; ")}.)`
     : "(Aucun rappel aujourd'hui, déjà vérifié.)");
   fermerJournee();

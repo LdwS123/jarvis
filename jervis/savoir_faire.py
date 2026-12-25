@@ -150,6 +150,13 @@ def _etat(fiche: Path) -> str:
     return f", réussie {n} fois" if n else ""
 
 
+def _sans_preuve(texte: str) -> str:
+    """La recette telle qu'il la relit : la preuve reste dans le fichier, pour toi. Elle peut reprendre les mots d'une
+    page : elle n'a pas à lui revenir comme une étape à suivre."""
+    tete, separation, etapes = texte.partition("\n\n")
+    return re.sub(r"^(Dernier : \w+ le \d\d/\d\d/\d{4}) \(.*\)$", r"\1", tete, flags=re.MULTILINE) + separation + etapes
+
+
 def chercher(quoi: str) -> str:
     """Les recettes qui parlent de `quoi` (mots du titre et du « quand » d'abord, puis du texte), en entier."""
     mots = {m for m in _cle(quoi).split() if len(m) > 2}
@@ -163,7 +170,7 @@ def chercher(quoi: str) -> str:
         tete, corps = set(_cle(f"{titre} {quand}").split()), set(_cle(texte).split())
         score = 3 * len(mots & tete) + len(mots & corps)
         if score:
-            notes.append((score, texte.strip()))
+            notes.append((score, _sans_preuve(texte.strip())))
     notes.sort(key=lambda n: -n[0])
     return "\n\n---\n\n".join(t for _, t in notes[:2])
 
@@ -188,7 +195,7 @@ def pour_tache(titre: str, brief: str = "") -> str:
                 meilleur, texte_meilleur = communs, fiche.read_text(encoding="utf-8").strip()
             except OSError:
                 continue
-    return texte_meilleur
+    return _sans_preuve(texte_meilleur)
 
 
 def pour_consignes() -> str:

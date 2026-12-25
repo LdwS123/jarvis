@@ -59,14 +59,23 @@ SORTIE, TELECHARGER = _sortie, _telecharger
 
 # --- Tes rappels (l'app Rappels) -------------------------------------------------------------------------
 # Les noms et les dates d'un seul coup (bien plus rapide qu'un rappel à la fois). Rappels n'était pas ouvert ?
-# Il est refermé après : rien ne reste dans ton Dock.
+# Il n'est ouvert que si tu cliques sur Actualiser, puis refermé, même quand il a répondu trop tard : rien ne
+# s'ouvre tout seul et rien ne reste dans ton Dock.
 _SCRIPT_RAPPELS = """
 set etaitOuvert to application "Reminders" is running
-tell application "Reminders"
-  set noms to name of every reminder whose completed is false
-  set echeances to due date of every reminder whose completed is false
-end tell
+if not etaitOuvert and not OUVRIR then return "FERME"
+set lu to false
+try
+  with timeout of 9 seconds
+    tell application "Reminders"
+      set noms to name of every reminder whose completed is false
+      set echeances to due date of every reminder whose completed is false
+    end tell
+  end timeout
+  set lu to true
+end try
 if not etaitOuvert then tell application "Reminders" to quit
+if not lu then return ""
 set sortie to ""
 repeat with i from 1 to count of noms
   set d to item i of echeances
@@ -111,12 +120,20 @@ def lire_rappels(texte: str, maintenant: datetime) -> dict[str, Any]:
     return {"rappels": rappels[:RAPPELS_MAX], "total": len(rappels)}
 
 
-def rappels() -> dict[str, Any] | None:
-    """None si Rappels n'a pas répondu (pas autorisé, trop lent) : la page le dit, au lieu de « aucun rappel »."""
-    texte = SORTIE("osascript", "-e", _SCRIPT_RAPPELS).rstrip("\n")
+def rappels(ouvrir: bool = False) -> dict[str, Any] | None:
+    """None si Rappels n'a pas répondu (pas autorisé, trop lent) : la page le dit, au lieu de « aucun rappel ».
+    L'app est fermée et `ouvrir` est faux : "ferme" est vrai, avec ce qu'il avait lu aujourd'hui (« lu » : l'heure)."""
+    texte = SORTIE("osascript", "-e", _SCRIPT_RAPPELS.replace("OUVRIR", "true" if ouvrir else "false")).rstrip("\n")
+    if texte == "FERME":
+        with _verrou:
+            avant = _caches.get("rappels")
+        if avant and str(avant[1].get("lu", "")).startswith(f"{datetime.now():%Y-%m-%d}"):
+            return {**avant[1], "ferme": True}
+        return {"rappels": [], "total": 0, "ferme": True}
     if not texte.endswith("FIN"):
         return None
-    return lire_rappels(texte.removesuffix("FIN"), datetime.now())
+    maintenant = datetime.now()
+    return {**lire_rappels(texte.removesuffix("FIN"), maintenant), "lu": f"{maintenant:%Y-%m-%d %H:%M}"}
 
 
 # --- Les rendez-vous de l'heure qui vient (relevés par ses agents de fond) --------------------------------
@@ -230,21 +247,21 @@ def meteo() -> dict[str, Any] | None:
 
 # --- Tout ensemble, en parallèle ----------------------------------------------------------------------------
 
-_MORCEAUX: dict[str, tuple[Callable[[], Any], float]] = {
-    "rappels": (lambda: rappels(), CACHE_RAPPELS_S),
-    "meteo": (lambda: meteo(), CACHE_METEO_S),
-    "mac": (lambda: mac(), 20),
+_MORCEAUX: dict[str, tuple[Callable[[bool], Any], float]] = {   # (vrai : tu as cliqué sur Actualiser)
+    "rappels": (lambda frais: rappels(ouvrir=frais), CACHE_RAPPELS_S),
+    "meteo": (lambda _: meteo(), CACHE_METEO_S),
+    "mac": (lambda _: mac(), 20),
 }
 
 
-def _lancer(nom: str) -> Future:
+def _lancer(nom: str, frais: bool = False) -> Future:
     with _verrou:
         if (f := _en_cours.get(nom)) is not None and not f.done():
             return f
         fonction, _ = _MORCEAUX[nom]
 
         def travail():
-            valeur = fonction()
+            valeur = fonction(frais)
             if valeur is not None:
                 with _verrou:
                     _caches[nom] = (time.monotonic(), valeur)
@@ -265,7 +282,7 @@ def journee(frais: bool = False, attente_s: float = ATTENTE_S) -> dict[str, Any]
         if garde and not frais and maintenant - garde[0] < duree:
             resultat[nom] = garde[1]
         else:
-            a_attendre[nom] = _lancer(nom)
+            a_attendre[nom] = _lancer(nom, frais)
             resultat[nom] = garde[1] if garde else None   # l'ancien en attendant, s'il y en a un
     if a_attendre:
         wait(a_attendre.values(), timeout=attente_s)

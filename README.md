@@ -2259,13 +2259,14 @@ réfléchit). Si macOS est réglé pour réduire les animations, tout s'affiche 
   réponse arrive plus vite et coûte moins. **Actualiser** relit tout, Échap ferme.
   - *Rapide* : tout est lu en parallèle (`jervis/journee.py`) et gardé un moment ; la page n'attend jamais plus de
     `ATTENTE_S` (2,5 s) : ce qui traîne (Rappels quand l'app dort) arrive une seconde après, tout seul. Le survol
-    du bouton prépare déjà les données. Réglages en haut de `jervis/journee.py` : `CACHE_RAPPELS_S` (60 s),
+    du bouton prépare déjà les données (sans jamais ouvrir Rappels). Réglages en haut de `jervis/journee.py` : `CACHE_RAPPELS_S` (60 s),
     `CACHE_METEO_S` (15 min), `ATTENTE_S`.
   - *La météo* : la première fois, le panneau te demande ta ville (le bouton **Ville** la change, un nom vide
     l'oublie). Elle est gardée dans `espace/journee.json`. Seuls son nom (une fois) puis ses coordonnées partent
     chez Open-Meteo (gratuit, sans compte) ; rien d'autre ne sort du Mac.
   - *Les rappels* : la première fois, macOS demande si Steve peut piloter **Rappels** ; sinon Réglages Système ›
-    Confidentialité et sécurité › Automatisation. L'app Rappels est refermée après si elle ne l'était pas.
+    Confidentialité et sécurité › Automatisation. Si l'app est fermée, il ne
+    l'ouvre que quand tu cliques sur **Actualiser** (ou que tu lui demandes tes rappels), puis il la referme.
   - Comme tout le tableau, `/journee` ne répond qu'avec le jeton de la page.
 - **Coder** (le bouton `</>`, à côté de Ma journée) : ton atelier, ouvert tout de suite, sans attendre Claude.
   À gauche, le **projet du moment** : le dernier dossier ouvert dans Cursor (ou VS Code), sinon le dépôt que tu as

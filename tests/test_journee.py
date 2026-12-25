@@ -94,7 +94,24 @@ verifier("rappels : la réponse de Rappels", journee.rappels()["rappels"], [{"ti
 mac["rappels"] = ""
 verifier("rappels : Rappels muet (pas autorisé) → None, pas « aucun rappel »", journee.rappels(), None)
 mac["rappels"] = "FIN"
-verifier("rappels : aucun → total 0", journee.rappels(), {"rappels": [], "total": 0})
+verifier("rappels : aucun → total 0", {k: v for k, v in journee.rappels().items() if k != "lu"}, {"rappels": [], "total": 0})
+# Rappels est fermé : il ne l'ouvre que si tu l'as demandé (le survol du bouton le lançait à chaque fois).
+_demandes, _avant = [], journee.SORTIE
+journee.SORTIE = lambda *c, **k: ("" if "Reminders" not in c[-1] else (_demandes.append(c[-1]), "FERME" if "not true" not in c[-1] else "-\tLait\nFIN")[1])
+journee.oublier()
+verifier("rappels : app fermée → pas ouverte, et il le dit", journee.rappels(), {"rappels": [], "total": 0, "ferme": True})
+d = journee.journee()
+verifier("journée : ouvrir la page n'ouvre pas Rappels", (d["rappels"]["ferme"], "not false" in _demandes[-1]), (True, True))
+d = journee.journee(frais=True)
+verifier("journée : Actualiser l'ouvre et lit", (d["rappels"]["total"], "ferme" in d["rappels"], "not true" in _demandes[-1]), (1, False, True))
+r = journee.rappels()
+verifier("rappels : refermée ensuite → ceux lus aujourd'hui restent", (r["total"], r["ferme"], bool(r["lu"])), (1, True, True))
+journee._caches["rappels"][1]["lu"] = "2020-01-01 09:00"
+verifier("rappels : ceux d'un autre jour ne restent pas", journee.rappels(), {"rappels": [], "total": 0, "ferme": True})
+verifier("rappels : toujours refermé, même lu trop tard",
+         journee._SCRIPT_RAPPELS.index("end try") < journee._SCRIPT_RAPPELS.index("to quit") < journee._SCRIPT_RAPPELS.index("if not lu"), True)
+journee.SORTIE = _avant
+journee.oublier()
 
 # --- La batterie -----------------------------------------------------------------------------------------------
 verifier("batterie : sur batterie", journee.lire_batterie(mac["batt"]), {"pourcent": 64, "secteur": False, "charge": False})

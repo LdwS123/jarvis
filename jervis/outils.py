@@ -654,17 +654,24 @@ end run
 """
 
 _LISTE_RAPPELS = """
+set etaitOuvert to application "Reminders" is running
 set sortie to ""
-tell application "Reminders"
-  repeat with r in (reminders whose completed is false)
-    set ligne to name of r
-    try
-      set d to due date of r
-      if d is not missing value then set ligne to ligne & " (" & (d as string) & ")"
-    end try
-    set sortie to sortie & ligne & linefeed
-  end repeat
-end tell
+try
+  tell application "Reminders"
+    repeat with r in (reminders whose completed is false)
+      set ligne to name of r
+      try
+        set d to due date of r
+        if d is not missing value then set ligne to ligne & " (" & (d as string) & ")"
+      end try
+      set sortie to sortie & ligne & linefeed
+    end repeat
+  end tell
+on error pourquoi number n
+  if not etaitOuvert then tell application "Reminders" to quit
+  error pourquoi number n
+end try
+if not etaitOuvert then tell application "Reminders" to quit
 return sortie
 """
 
