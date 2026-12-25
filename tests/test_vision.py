@@ -464,5 +464,12 @@ for cible in ("la camera", "le partage", "me filmer", "de me regarder", "tes yeu
         phrase = f"ouvre {autre} puis arrête {cible}"
         verifier(f"« {phrase} » : il coupe", vision.arret_demande(phrase), True)
 
+for phrase in ("arrête le direct", "coupe le direct", "stop the camera", "quand je dis arrête la caméra, arrête-la"):
+    verifier(f"« {phrase} » : il coupe", vision.arret_demande(phrase), True)
+# Une négation, ou l'écran tout court (« éteins l'écran » est pour Claude, qui éteint l'écran) : rien n'est coupé
+for phrase in ("ne coupe pas la caméra", "n'arrête pas le direct", "arrête pas la caméra", "éteins l'écran",
+               "ferme l'écran", "coupe le son de la vidéo à l'écran"):
+    verifier(f"« {phrase} » : il ne coupe pas", vision.arret_demande(phrase), False)
+
 print(f"\n{'✅' if not echecs else '❌'} vision : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

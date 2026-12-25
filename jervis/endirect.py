@@ -166,7 +166,9 @@ franchement que ça n'a pas marché et essaie une autre façon, une fois.
 - Jamais de mot de passe, de numéro de carte ni de code ; jamais de clic qui engage (payer, envoyer un message, \
 supprimer, confirmer un achat, autoriser) : `confier_a_steve`, qui demandera son oui. `confier_a_steve` aussi pour \
 un mail, un fichier, une tâche longue hors de l'écran ; pour tout ce qui se fait à l'écran, fais-le toi-même.
-- S'il dit « c'est bon », « merci c'est tout » ou qu'il a fini : dis au revoir en trois mots et appelle `terminer`."""
+- S'il dit « c'est bon », « merci c'est tout » ou qu'il a fini : dis au revoir en trois mots et appelle `terminer`.
+- S'il dit « arrête la caméra », « arrête le direct », « coupe » ou « arrête de regarder » : appelle `terminer` \
+tout de suite, sans rien dire avant, et ne continue jamais à regarder ni à parler après."""
 
 
 OUTILS = [{"functionDeclarations": [
@@ -560,7 +562,7 @@ def etat_ecran(change: bool) -> dict[str, Any]:
 @dataclass
 class Bilan:
     """Ce que le direct laisse à Steve en se fermant."""
-    raison: str = ""                 # terminer | fin | silence | duree | coupe | panne | sans_cle
+    raison: str = ""                 # terminer | fin | camera | silence | duree | coupe | panne | sans_cle
     consigne: str | None = None      # confier_a_steve : la demande, pour Claude
     echanges: list[str] = field(default_factory=list)  # « Toi : … » / « Steve : … »
     jetons: int = 0
@@ -751,11 +753,15 @@ class Session:
                     self._noter_tours()
                 self._toi.append(t)
                 if fin("".join(self._toi)):
-                    if arret_camera("".join(self._toi)):  # « arrête la caméra » : le regard se coupe aussi
+                    # Sa voix déjà en file se tait tout de suite : sans ça, il finissait sa phrase après ton « arrête »
+                    # et on croyait le direct encore ouvert.
+                    self._couper()
+                    camera = arret_camera("".join(self._toi))
+                    if camera:  # « arrête la caméra » : le regard se coupe aussi
                         from . import vision
                         vision.couper_a_la_demande()
                     self._noter_tours()
-                    self.fermer("fin")
+                    self.fermer("camera" if camera else "fin")
                     return
             if (t := (contenu.get("outputTranscription") or {}).get("text")):
                 self._lui.append(t)

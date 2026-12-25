@@ -401,7 +401,7 @@ verifier("sa voix au haut-parleur, en 48 kHz", [len(x) for x in joue], [4])
 verifier("le chrono du direct : sa voix, puis le geste rendu (mesures, pas devinées)",
          ([l for l in journal if "⏱ direct : sa voix" in l and "s après ta dernière parole" in l] != [],
           [l for l in journal if "⏱ direct : 1 geste(s) rendu(s) à Gemini en" in l] != []), (True, True))
-verifier("tu le coupes : sa voix s'arrête", coupes, [1])
+verifier("tu le coupes, puis « c'est bon » : sa voix s'arrête les deux fois", coupes, [1, 1])
 verifier("le geste fait par Steve", gestes_faits, ["descends un peu"])
 reponse = next(e["toolResponse"] for e in ws.envoyes if "toolResponse" in e)
 verifier("…et la réponse rendue à Gemini", reponse, {"functionResponses": [{"id": "a1", "name": "geste",
@@ -607,6 +607,23 @@ verifier("direct : une longue phrase qui parle de l'écran ne le ferme pas",
 
 verifier("direct : un long tour qui parle d'une vidéo puis « arrête la caméra » ferme",
          endirect.fin("regarde cette video que je t'ai montree tout à l'heure sur youtube puis arrête la caméra"), True)
+
+for phrase in ("arrête le direct", "coupe le direct", "Steve, stop le direct", "termine le direct",
+               "tu peux arrêter la caméra ?", "ok attends, arrête la caméra s'il te plaît"):
+    verifier(f"direct : « {phrase} » le ferme", endirect.fin(phrase), True)
+for phrase in ("ne coupe pas la caméra", "n'arrête pas le direct", "arrête pas la caméra",
+               "coupe le son de la vidéo à l'écran", "éteins l'écran"):
+    verifier(f"direct : « {phrase} » ne le ferme pas", endirect.fin(phrase), False)
+
+# « Arrête la caméra » pendant que Gemini parle : sa voix se tait tout de suite, le regard se coupe, raison « camera »
+vision._etat["coupe"] = False
+ws = FauxWS([son(0, 16384), dit("output", "Je regarde la vidéo avec"), dit("input", " Arrête la caméra.")])
+bilan, joue, coupes, journal = lancer([ws])
+verifier("« arrête la caméra » : fermé, sa voix coupée, le regard coupé", (bilan.raison, coupes, vision.coupe()),
+         ("camera", [1], True))
+vision._etat["coupe"] = False
+verifier("les consignes de Gemini : « arrête la caméra » → terminer", "arrête la caméra" in endirect.consignes(),
+         True)
 
 print(f"\n{'✅' if not echecs else '❌'} direct : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

@@ -1119,6 +1119,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                          interruptible=False)
         elif bilan.raison == "ecran":
             await parler("Tu as coupé le partage : je ne regarde plus. Le reste continue.", interruptible=False)
+        elif bilan.raison == "camera":  # « arrête la caméra » pendant le direct : tu entends que c'est fait
+            await parler("C'est coupé, je ne regarde plus.", interruptible=False)
         elif bilan.raison == "silence":
             await parler("Je ne regarde plus, personne ne parlait.", interruptible=False)
         elif bilan.raison == "duree":
