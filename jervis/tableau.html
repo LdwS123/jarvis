@@ -515,7 +515,7 @@ a.etiquette { color: var(--cyan); text-decoration: none; }
 .agents .pas li.pas-actuel { color: var(--cyan); }
 .agents li.vide { display: block; }
 .agents li.fini { opacity: .55; }
-.agents li.fini .pastille-agent { color: var(--brume); }
+.agents li.fini .pastille-agent, .agents li.en-file .pastille-agent { color: var(--brume); }
 .agents li.echec .pastille-agent, .agents li.echec .detail { color: var(--alerte); }
 .agents li.en-cours .pastille-agent { animation: souffle 2.4s ease-in-out infinite; }
 /* Un agent qui attend ta réponse (un oui ou un non) : il ne travaille plus, il t'attend. */
@@ -2125,7 +2125,7 @@ function direReste(secondes, est) {
   if (est.restant == null) return ecoule + " · plus long que d'habitude (" + tempsEcoule(est.habituel) + ")";
   return ecoule + " · encore ~" + tempsEcoule(Math.max(30, est.restant)) + " (" + est.pourcent + " %)";
 }
-const STATUTS_AGENT = { "en cours": ["en-cours", "●"], "finie": ["fini", "✓"], "échec": ["fini echec", "✕"], "annulée": ["fini", "–"] };
+const STATUTS_AGENT = { "en cours": ["en-cours", "●"], "en attente": ["en-file", "○"], "finie": ["fini", "✓"], "échec": ["fini echec", "✕"], "annulée": ["fini", "–"] };
 const agentsOuverts = new Set();
 const briefsOuverts = new Set();
 // Une petite icône au trait (16 × 16), construite nœud par nœud comme le reste de la page.
@@ -2141,8 +2141,8 @@ function peindreAgents(agents) {
   if (!agents.length) {
     return liste.replaceChildren(el("li", "vide", "Aucun agent. Demande-lui un gros travail : il le lance en fond."));
   }
-  const vivants = agents.filter(a => a.statut === "en cours");
-  const finis = agents.filter(a => a.statut !== "en cours").slice(0, 3);
+  const vivant = a => a.statut === "en cours" || a.statut === "en attente";   // en attente d'une place : il part tout seul
+  const vivants = agents.filter(vivant), finis = agents.filter(a => !vivant(a)).slice(0, 3);
   liste.replaceChildren(...[...vivants, ...finis].map(a => {
     const [classe, signe] = STATUTS_AGENT[a.statut] || STATUTS_AGENT["en cours"];
     const li = el("li", classe + (a.attend ? " attend" : ""));
@@ -2163,7 +2163,7 @@ function peindreAgents(agents) {
       });
       li.append(fen);
     }
-    if (a.statut === "en cours") {
+    if (vivant(a)) {
       const stop = el("button", "stop-agent", "×");
       stop.type = "button";
       stop.title = stop.ariaLabel = "Arrêter cet agent";
@@ -2179,7 +2179,7 @@ function peindreAgents(agents) {
       dire.addEventListener("click", () => ouvrirDireAgent(a));
       li.append(dire, stop);
     }
-    li.append(el("span", "detail", a.statut === "en cours"
+    li.append(el("span", "detail", a.statut === "en attente" ? "attend une place, part tout seul" : a.statut === "en cours"
       ? (a.action || "démarre") + (a.outil_secondes >= 20 ? " (depuis " + tempsEcoule(a.outil_secondes) + ")" : "")
         + (a.etapes > 1 ? ", " + a.etapes + " étapes" : "")
       : a.statut + (a.fini_il_y_a != null ? ", il y a " + tempsEcoule(a.fini_il_y_a) : "")
@@ -2395,7 +2395,7 @@ function changerEtat(nom) {
 // Alors STOP s'allume, et le petit carré rouge apparaît à côté d'Envoyer.
 function peindreOccupe() {
   const ecrit = [...chat.values()].some(m => !m.fini && m.qui !== "question");
-  const agents = !!document.querySelector(".agents li.en-cours");
+  const agents = !!document.querySelector(".agents li.en-cours, .agents li.en-file");
   const occupe = etat === "parle" || etat === "reflechit" || ecrit;
   if (occupe !== document.body.classList.contains("occupe")) {
     saisie.placeholder = occupe ? `Précise, ou demande autre chose…` : `Écris à ${PRENOM}…`;

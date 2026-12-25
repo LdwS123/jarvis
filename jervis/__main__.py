@@ -1918,7 +1918,7 @@ def mode_barre() -> None:
         if entrees == vu_agents[0]:
             return
         vu_agents[0] = entrees
-        en_cours = taches.nombre() if taches is not None else 0
+        en_cours = taches.bilan()["en_cours"] if taches is not None else 0
         menu_agents.title = f"Agents de fond ({en_cours} en cours)" if en_cours else "Agents de fond"
         menu_agents.clear()
         if not entrees:

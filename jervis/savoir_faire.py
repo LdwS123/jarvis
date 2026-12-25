@@ -184,15 +184,19 @@ _VIDES = set("avec dans pour sans sous elle elles ils nous vous leur leurs mon m
 def pour_tache(titre: str, brief: str = "") -> str:
     """La recette qui colle à une tâche de fond (au moins deux vrais mots en commun avec son titre et son « quand »),
     en entier, pour la glisser dans le brief de l'agent : il la suit au lieu de tout redécouvrir. "" sinon.
-    (Plus strict que chercher : un brief est long, un mot commun ne suffit pas.)"""
-    mots = {m for m in _cle(f"{titre} {brief}").split() if len(m) > 2 and m not in _VIDES}
-    meilleur, texte_meilleur = 1, ""
+    (Plus strict que chercher : un brief est long, un mot commun ne suffit pas. Et l'un de ces mots doit être dans le
+    titre de la tâche ET dans celui de la recette ; à égalité, celle dont le titre ressemble le plus.)"""
+    def vrais(texte: str) -> set[str]:
+        return {m for m in _cle(texte).split() if len(m) > 2 and m not in _VIDES}
+
+    du_titre, mots = vrais(titre), vrais(f"{titre} {brief}")
+    meilleur, texte_meilleur = (0, 0), ""
     for fiche in _fiches():
         t, quand = _titre_et_quand(fiche)
-        communs = len(mots & ({m for m in _cle(f"{t} {quand}").split() if len(m) > 2} - _VIDES))
-        if communs > meilleur:
+        note = (len(du_titre & vrais(t)), len(mots & vrais(f"{t} {quand}")))
+        if note[0] >= 1 and note[1] >= 2 and note > meilleur:
             try:
-                meilleur, texte_meilleur = communs, fiche.read_text(encoding="utf-8").strip()
+                meilleur, texte_meilleur = note, fiche.read_text(encoding="utf-8").strip()
             except OSError:
                 continue
     return _sans_preuve(texte_meilleur)

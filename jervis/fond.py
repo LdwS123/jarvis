@@ -114,7 +114,7 @@ class Tache:
     action: str = "démarre"          # ce qu'il est en train de faire (dernier outil lancé)
     etapes: int = 0                  # nombre d'outils lancés jusqu'ici
     pas: list[str] = field(default_factory=list, repr=False)  # les étapes déjà lancées, pour le tableau de bord
-    statut: str = "en cours"         # en cours | finie | échec | annulée
+    statut: str = "en cours"         # en attente (d'une place) | en cours | finie | échec | annulée
     fin: datetime | None = None
     jetons: int = 0                  # ce que l'agent a lu et écrit chez Claude (entrée + sortie), connu à la fin
     attend: str = ""                 # la question qu'il t'a posée, tant que tu n'as pas répondu
@@ -206,6 +206,9 @@ class Tache:
 
 FIL_MAX = 300      # lignes gardées par agent pour la fenêtre flottante
 FIL_TEXTE = 600    # caractères au plus par ligne
+FILE_MAX = 30      # agents qui peuvent attendre une place ; au-delà il refuse (une demande folle, pas du travail)
+NEUF_S = 60        # un agent lancé il y a moins longtemps n'a pas encore pris sa mémoire (son navigateur s'ouvre)…
+NEUF_GO = 0.4      # … on la compte d'avance
 OUTIL_LONG_S = 20  # un outil qui tourne depuis plus longtemps : on le dit (une consigne attendra sa fin)
 
 
@@ -308,7 +311,7 @@ def detail_terminal(nom: str, entree: Any) -> str:
 # L'agent qui exécute un morceau d'un agent de fond : il fait, il ne relit pas.
 EXECUTANT = AgentDefinition(
     description="Exécute un morceau indépendant d'une grosse tâche (trouver, écrire, remplir, coder) et rend le "
-                "résultat lui-même. À lancer en parallèle, plusieurs à la fois, chacun avec un brief complet.",
+                "résultat lui-même. À lancer en parallèle, plusieurs à la fois, chacun avec un brief court.",
     prompt="Tu exécutes un morceau d'une tâche plus grande, seul et jusqu'au bout : fais le travail demandé et rends "
            "le résultat lui-même (les noms, les liens, le texte écrit, le fichier créé, l'action faite), en français, "
            "court et factuel. Jamais un audit, une relecture ou des recommandations à la place, sauf si ton brief le "
@@ -395,6 +398,8 @@ class Taches:
         self._journal = journal
         self._taches: dict[int, Tache] = {}
         self._histoire: deque[Tache] = deque(maxlen=8)   # les dernières tâches finies, pour le tableau de bord
+        self._file: deque[Tache] = deque()               # demandés, mais sans place : ils partent tout seuls (avancer)
+        self._departs: deque[float] = deque(maxlen=40)   # quand les derniers sont partis (leur mémoire à venir)
         self._suivant = 1
         self._bilan = {"lancees": 0, "finies": 0, "echecs": 0, "annulees": 0}   # depuis le démarrage de Steve
         self._boucle: asyncio.AbstractEventLoop | None = None  # celle de Steve : le tableau y envoie ses annulations
@@ -409,7 +414,7 @@ class Taches:
         return self._durees
 
     def estimation(self, t: Tache, maintenant: datetime | None = None) -> dict[str, Any]:
-        if t.fin is not None or t.lecture_seule:
+        if t.fin is not None or t.lecture_seule or t.statut == "en attente":
             return {"pourcent": None, "restant": None, "habituel": None, "base": "", "semblables": 0}
         secondes = ((maintenant or datetime.now()) - t.debut).total_seconds()
         return estimer(t.titre, t.recette, secondes, t.etapes, self.durees())
@@ -440,7 +445,8 @@ class Taches:
             return  # on s'éteint : on garde la liste telle quelle pour le prochain démarrage
         vivantes = [{"titre": t.titre, "brief": t.brief, "session": t.session, "debut": t.debut.isoformat(),
                      "simple": t.simple}
-                    for t in self._taches.values() if not t.lecture_seule and t.au_rapport is None and t.brief]
+                    for t in [*self._taches.values(), *self._file]
+                    if not t.lecture_seule and t.au_rapport is None and t.brief]
         vivantes += self._coupees  # toujours à reprendre au prochain démarrage, tant que tu ne les as pas relancés
         with contextlib.suppress(OSError):
             TACHES_VIVANTES.parent.mkdir(parents=True, exist_ok=True)
@@ -491,7 +497,11 @@ class Taches:
     def lancer(self, titre: str, brief: str, au_rapport: Callable[[str], str | None] | None = None,
                lecture_seule: bool = False, session: str = "", debut: datetime | None = None,
                simple: bool = False) -> str:
-        if len(self._taches) >= config.TACHES_MAX:
+        """Un agent de plus. S'il n'y a pas de place, ceux que tu demandes attendent la leur (avancer) ; une ronde ou une
+        passe de boucle, elle, est refusée : elle reviendra d'elle-même."""
+        pour_toi = au_rapport is None and not lecture_seule
+        raison = self._sans_place() if pour_toi else ""
+        if len(self._file) >= FILE_MAX if pour_toi else len(self._taches) >= config.TACHES_MAX:
             return (f"Déjà {len(self._taches)} tâches en cours (le maximum) : attends qu'une finisse, "
                     "ou annules-en une.")
         tache = Tache(self._suivant, titre.strip() or "sans titre", debut or datetime.now(),
@@ -499,7 +509,44 @@ class Taches:
         self._suivant += 1
         self._bilan["lancees"] += 1
         self._boucle = asyncio.get_running_loop()
-        if session:  # une reprise : l'agent retrouve sa conversation, on lui dit juste de continuer
+        if raison or pour_toi and self._file:   # chacun son tour
+            tache.statut, tache.action = "en attente", "attend une place"
+            self._file.append(tache)
+            self._noter_vivantes()
+            self._journal(f"   🧵 Tâche {tache.numero} en attente ({raison or 'd’autres attendent déjà'}) : {tache.titre}")
+            return (f"Tâche {tache.numero} en attente ({raison or 'd’autres attendent déjà'}) : elle partira toute seule "
+                    "dès qu'une place se libère. Rien à refaire, ne la relance pas.")
+        self._demarrer(tache)
+        return f"Tâche {tache.numero} lancée en arrière-plan. Tu seras prévenu quand elle sera finie."
+
+    def _sans_place(self) -> str:
+        """Pourquoi un agent de plus devrait attendre ("" : il peut partir). La mémoire ne retient jamais le premier :
+        sinon, un Mac déjà chargé ne ferait plus rien."""
+        if len(self._taches) >= config.TACHES_MAX:
+            return f"{len(self._taches)} agents travaillent déjà"
+        if self._taches and config.LOT_MEMOIRE_GO > 0:
+            neufs = sum(time.monotonic() - t < NEUF_S for t in self._departs)
+            if lot.memoire_libre_go() - neufs * NEUF_GO < config.LOT_MEMOIRE_GO:
+                return "le Mac n'a plus assez de mémoire libre"
+        return ""
+
+    def avancer(self) -> int:
+        """Ceux qui attendaient partent, dans l'ordre, tant qu'il y a de la place : à la fin de chaque agent, et toutes les
+        20 secondes (la mémoire revient sans prévenir). Combien sont partis."""
+        partis = 0
+        while self._file and not self._extinction and not self._sans_place():
+            tache = self._file.popleft()
+            tache.statut, tache.action = "en cours", "démarre"
+            if not tache.session:   # une reprise garde sa vraie date de départ
+                tache.debut = datetime.now()
+            self._demarrer(tache)
+            partis += 1
+        return partis
+
+    def _demarrer(self, tache: Tache) -> None:
+        brief, au_rapport = tache.brief, tache.au_rapport
+        self._departs.append(time.monotonic())
+        if tache.session:  # une reprise : l'agent retrouve sa conversation, on lui dit juste de continuer
             brief = ("(Steve vient de redémarrer, ton travail a été coupé.) Reprends ta tâche exactement là où tu en "
                      "étais, sans refaire ce qui est déjà fait, puis rends ton compte rendu comme prévu.")
         elif au_rapport is None and (recette := savoir_faire.pour_tache(tache.titre, brief)):
@@ -516,18 +563,20 @@ class Taches:
         self._taches[tache.numero] = tache
         self._noter_vivantes()
         self._journal(f"   🧵 Tâche {tache.numero} lancée ({tache.modele}) : {tache.titre}")
-        return f"Tâche {tache.numero} lancée en arrière-plan. Tu seras prévenu quand elle sera finie."
 
     def lister(self) -> str:
         """Pour la voix : ce qui tourne (avec ce que chacun fait là, tout de suite) et ce qui vient de finir."""
         coupees = ("Coupées par le redémarrage, en attente (reprendre_taches_coupees pour les relancer) : "
                    + " ; ".join(f"« {t.get('titre', 'sans titre')} »" for t in self._coupees)) if self._coupees else ""
-        if not self._taches and not self._histoire:
+        if not self._taches and not self._file and not self._histoire:
             return "\n".join(filter(None, ["Aucune tâche en cours.", coupees]))
         maintenant = datetime.now()
         lignes = [self._ligne_voix(t, maintenant) for t in self._taches.values()]
         if not lignes:
             lignes = ["Aucune tâche en cours."]
+        if self._file:
+            lignes.append("En attente d'une place (elles partent toutes seules) : "
+                          + " ; ".join(f"{t.numero}. « {t.titre} »" for t in self._file))
         if self._histoire:
             lignes.append("Terminées récemment : " + " ; ".join(
                 f"{t.numero}. « {t.titre} » ({t.statut})" for t in list(self._histoire)[:4]))
@@ -551,9 +600,10 @@ class Taches:
         return ligne
 
     def etat(self) -> list[dict[str, Any]]:
-        """Pour le tableau de bord : les agents en cours, puis les derniers finis (du plus récent au plus ancien)."""
+        """Pour le tableau de bord : les agents en cours, ceux qui attendent une place, puis les derniers finis (du plus
+        récent au plus ancien)."""
         maintenant = datetime.now()
-        vus = [*self._taches.values(), *self._histoire]
+        vus = [*self._taches.values(), *self._file, *self._histoire]
         return [{"numero": t.numero, "titre": t.titre, "statut": t.statut, "attend": bool(t.attend and t.fin is None),
                  "action": t.en_ce_moment if t.fin is None else "",
                  "etapes": t.etapes, "pas": t.pas[-15:], "brief": t.brief[:8000], "jetons": t.jetons, "secondes": int(((t.fin or maintenant) - t.debut).total_seconds()),
@@ -563,8 +613,9 @@ class Taches:
     def fil(self, numero: int | None = None, depuis: int = 0) -> dict[str, Any]:
         """Pour la petite fenêtre flottante : la liste des agents, et le fil de celui qu'elle suit (`numero`, sinon
         le plus récent en cours, sinon le dernier fini) depuis la ligne `depuis`."""
-        vus = sorted([*self._taches.values(), *self._histoire], reverse=True,   # en cours (le plus récent d'abord),
-                     key=lambda t: (t.fin is None, t.fin.timestamp() if t.fin else t.numero))  # puis le dernier fini
+        vus = sorted([*self._taches.values(), *self._file, *self._histoire], reverse=True,  # en cours (le plus récent
+                     key=lambda t: (t.statut == "en cours", t.fin is None,       # d'abord), en attente, puis le dernier fini
+                                    t.fin.timestamp() if t.fin else t.numero))
         agents = [{"numero": t.numero, "titre": t.titre, "statut": t.statut} for t in vus]
         choisi = next((t for t in vus if t.numero == numero), None) or (vus[0] if vus else None)
         if choisi is None:
@@ -580,7 +631,8 @@ class Taches:
                 "evenements": [e for e in list(choisi.fil) if e["i"] > depuis]}
 
     def nombre(self) -> int:
-        return len(self._taches)
+        """Ceux qui tournent et ceux qui attendent : une boucle ou un lot ne passe pas devant ce que tu as demandé."""
+        return len(self._taches) + len(self._file)
 
     def entrees_menu(self, finis: int = 3) -> list[tuple[int, str]]:
         """Pour la barre des menus : (numéro, libellé) des agents en cours, puis des `finis` derniers finis ; un clic
@@ -594,6 +646,8 @@ class Taches:
                 morceaux.append("plus long que prévu" if e["restant"] is None
                                 else f"encore ~{_duree_courte(max(30, e['restant']))}")
             entrees.append((t.numero, f"{t.numero}. {t.titre[:48]} · " + " · ".join(morceaux)))
+        for t in list(self._file):
+            entrees.append((t.numero, f"{t.numero}. {t.titre[:48]} · attend une place"))
         for t in list(self._histoire)[:finis]:
             entrees.append((t.numero, f"{t.numero}. {t.titre[:48]} ({t.statut})"))
         return entrees
@@ -626,12 +680,19 @@ class Taches:
         if statut == "finie":
             self._noter_duree(tache)
         self._taches.pop(tache.numero, None)
+        with contextlib.suppress(ValueError):
+            self._file.remove(tache)
         self._histoire.appendleft(tache)
         self._bilan[{"finie": "finies", "échec": "echecs", "annulée": "annulees"}[statut]] += 1
         self._noter_vivantes()
+        self.avancer()
+
+    def _trouver(self, numero: int) -> Tache | None:
+        """Un agent qui tourne, ou qui attend sa place."""
+        return self._taches.get(numero) or next((t for t in list(self._file) if t.numero == numero), None)
 
     def annuler(self, numero: int) -> str:
-        tache = self._taches.get(numero)
+        tache = self._trouver(numero)
         if tache is None:
             return f"Pas de tâche numéro {numero}."
         self._clore(tache, "annulée")
@@ -641,18 +702,23 @@ class Taches:
 
     def annuler_depuis_un_fil(self, numero: int) -> bool:
         """Le bouton du tableau de bord (un autre fil que Steve) : l'annulation passe par la boucle de Steve."""
-        if numero not in self._taches or self._boucle is None or self._boucle.is_closed():
+        if self._trouver(numero) is None or self._boucle is None or self._boucle.is_closed():
             return False
         self._boucle.call_soon_threadsafe(self.annuler, numero)
         return True
 
     def dire(self, numero: int, texte: str) -> str:
-        """dire_a_un_agent : une précision pour un agent qui tourne."""
-        tache = self._taches.get(numero)
+        """dire_a_un_agent : une précision pour un agent qui tourne (ou qui attend : elle s'ajoute à son brief)."""
+        tache = self._trouver(numero)
         if tache is None:
             return f"Pas d'agent numéro {numero} en cours (taches_en_cours pour les voir)."
         if tache.lecture_seule:
             return "C'est ta ronde : elle ne fait que regarder, rien à lui dire."
+        if tache.statut == "en attente" and not tache.session and texte.strip():
+            tache.brief += f"\n\nPrécision de l'utilisateur : {' '.join(texte.split())[:2000]}"
+            self._noter_vivantes()
+            self._journal(f"   🧵 Tâche {numero} (en attente) : précision ajoutée ({texte[:120]})")
+            return f"Ajouté au brief de l'agent {numero} (« {tache.titre} ») : il attend encore sa place."
         if not tache.dire(texte):
             return "Rien à lui dire."
         self._journal(f"   🧵 Tâche {numero} : précision reçue ({texte[:120]})")
@@ -660,7 +726,7 @@ class Taches:
 
     def dire_depuis_un_fil(self, numero: int, texte: str) -> bool:
         """« Lui dire… » sur la carte d'un agent (le fil du tableau de bord) : passe par la boucle de Steve."""
-        tache = self._taches.get(numero)
+        tache = self._trouver(numero)
         if tache is None or tache.lecture_seule or not texte.strip() or self._boucle is None or self._boucle.is_closed():
             return False
         self._boucle.call_soon_threadsafe(self.dire, numero, texte)
@@ -680,14 +746,16 @@ class Taches:
         if not reponse.startswith("Tâche "):
             raise RuntimeError(reponse)
         numero = self._suivant - 1
+        if self._trouver(numero) in self._file:
+            return f"⚡ Agent {numero} en attente d'une place : « {titre} ». Il part tout seul dès qu'il y en a une."
         return f"⚡ Agent {numero} lancé en parallèle : « {titre} ». Je te préviens quand c'est prêt."
 
     def annuler_tout_depuis_un_fil(self) -> int:
-        """« Tout arrêter » sur le tableau de bord : chaque agent qui tourne est annulé, dans la boucle de Steve.
-        Renvoie combien il y en avait."""
+        """« Tout arrêter » sur le tableau de bord : chaque agent est annulé, dans la boucle de Steve ; ceux qui attendent
+        d'abord, sinon chaque place libérée en ferait partir un. Renvoie combien il y en avait."""
         if self._boucle is None or self._boucle.is_closed():
             return 0
-        numeros = list(self._taches)
+        numeros = [*(t.numero for t in list(self._file)), *self._taches]
         for n in numeros:
             self._boucle.call_soon_threadsafe(self.annuler, n)
         return len(numeros)
@@ -1182,6 +1250,8 @@ class Programmateur:
                 self.lots.reprendre()
         while True:
             try:
+                if self._taches is not None:
+                    self._taches.avancer()
                 await self._echeances()
                 await self._briefing()
                 await self._bilan_soir()
@@ -1528,8 +1598,10 @@ def outils_fond(taches: Taches, programmateur: Programmateur) -> list:
           "parallèle des autres : tu restes disponible et tu seras prévenu quand c'est fini. À utiliser dès que "
           "c'est long ou en plusieurs étapes : recherche sur le web ou sur LinkedIn, prospection, comparaison, "
           "réservation, rédaction, code. Plusieurs travaux indépendants = plusieurs appels dans le même tour, un "
-          "agent chacun. `titre` = 3 à 6 mots ; `brief` = tout ce qu'il doit savoir : l'objectif, ce que tu sais "
-          "déjà, les contraintes, et ce qu'il doit te rendre. `simple` = true seulement pour une petite tâche sans "
+          "agent chacun. `titre` = 3 à 6 mots ; `brief` = 2 à 5 lignes, pas plus : le but, ce que "
+          "tu sais et qu'il ne peut pas trouver, les contraintes, le résultat attendu. Il est expert et connaît déjà "
+          "l'utilisateur : ne lui explique pas comment faire (un long brief fait attendre l'utilisateur en silence). "
+          "Sans place libre, l'agent attend et part tout seul. `simple` = true seulement pour une petite tâche sans "
           "difficulté (un modèle plus léger la fait) ; jamais pour une vidéo ou un travail complexe.",
           {"type": "object", "properties": {"titre": {"type": "string"}, "brief": {"type": "string"},
                                             "simple": {"type": "boolean"}},

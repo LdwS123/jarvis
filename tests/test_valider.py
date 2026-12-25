@@ -205,6 +205,8 @@ verifier("une tâche qui ressemble : la recette est trouvée",
          savoir_faire.pour_tache("Inscription sur un nouvel annuaire", "inscris le projet sur cet annuaire")
          .startswith("# Inscrire Oko sur un annuaire"), True)
 verifier("un seul mot en commun ne suffit pas", savoir_faire.pour_tache("Ranger mes factures", "un annuaire"), "")
+verifier("rien de commun entre les deux titres : pas la recette, même si le brief lui ressemble",
+         savoir_faire.pour_tache("Ranger mes factures", "le projet, les startups, l'inscription"), "")
 verifier("des mots vides ne comptent pas", savoir_faire.pour_tache("Fais pour moi", "avec tout dans mes"), "")
 
 

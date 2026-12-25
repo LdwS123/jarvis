@@ -80,6 +80,7 @@ fond.preparer_connecteurs = sans_connecteurs
 compteur.noter = lambda *_a, **_k: None  # ne pas écrire dans les vraies dépenses
 _vraies_options = fond.Taches._options
 fond.Taches._options = lambda self, tache: None
+fond.lot.memoire_libre_go = lambda: 16.0                # la mémoire du Mac qui teste ne décide de rien
 _bac = Path(tempfile.mkdtemp())
 fond.TACHES_VIVANTES = _bac / "taches_vivantes.json"   # jamais la vraie liste des agents de Steve qui tournent
 fond.DUREES = _bac / "durees_agents.json"               # ni ses vraies durées d'agents
@@ -89,7 +90,7 @@ async def main() -> None:
     standard = fond.Standard()
     journal: list[str] = []
     taches = fond.Taches(standard, journal.append)
-    verifier("plafond par défaut : huit agents à la fois", config.TACHES_MAX, 8)
+    verifier("plafond par défaut : douze agents à la fois", config.TACHES_MAX, 12)
     verifier("rien au départ (voix)", taches.lister(), "Aucune tâche en cours.")
     verifier("rien au départ (tableau)", taches.etat(), [])
     verifier("bilan au départ", taches.bilan(), {"lancees": 0, "finies": 0, "echecs": 0, "annulees": 0, "en_cours": 0})
@@ -121,7 +122,8 @@ async def main() -> None:
 
     barrieres["casse"] = asyncio.Event()
     taches.lancer("Tâche cassée", "casse")
-    verifier("le plafond est respecté", taches.lancer("Quatrième", "delta").startswith("Déjà 3 tâches"), True)
+    ronde = taches.lancer("Quatrième", "delta", au_rapport=lambda _r: None)
+    verifier("le plafond est respecté : une passe de boucle est refusée", ronde.startswith("Déjà 3 tâches"), True)
     verifier("un refus ne crée pas d'agent", len(taches.etat()), 3)
 
     barrieres["alpha"].set()  # alpha finit bien
@@ -594,8 +596,75 @@ async def modeles() -> None:
         t.annuler(n)
 
 
+async def file_d_attente() -> None:
+    """Plus d'agents que de places : ceux que tu demandes attendent la leur et partent tout seuls, dans l'ordre."""
+    config.TACHES_MAX, config.LOT_MEMOIRE_GO = 2, 2.0
+    fond.DUREES = Path(tempfile.mkdtemp()) / "durees.json"
+    fond.DUREES.write_text(__import__("json").dumps([{"titre": "x", "recette": "", "secondes": 600, "etapes": 9}] * 5))
+    for b in ("f1", "f2", "f3", "f4", "f5"):
+        barrieres[b] = asyncio.Event()
+    t = fond.Taches(fond.Standard(), lambda *_: None)
+
+    def statuts() -> dict[int, str]:
+        return {c["numero"]: c["statut"] for c in t.etat()}
+
+    t.lancer("Un", "f1")
+    t.lancer("Deux", "f2")
+    reponse = t.lancer("Trois", "f3")
+    verifier("file : le troisième attend, il n'est pas refusé", (reponse.startswith("Tâche 3 en attente"),
+                                                                 "partira toute seule" in reponse), (True, True))
+    t.lancer("Quatre", "f4")
+    t.lancer("Cinq", "f5")
+    await asyncio.sleep(0.05)
+    verifier("file : deux travaillent, trois attendent", statuts(),
+             {1: "en cours", 2: "en cours", 3: "en attente", 4: "en attente", 5: "en attente"})
+    verifier("file : la voix et le menu la disent",
+             ("En attente d'une place" in t.lister(), any("attend une place" in e for _n, e in t.entrees_menu())), (True, True))
+    verifier("file : pas de temps restant pour qui n'a pas commencé",
+             [c["estimation"]["pourcent"] is None for c in t.etat() if c["numero"] in (1, 3)], [False, True])
+    verifier("file : une boucle ne passe pas devant (elle compte aussi ceux qui attendent)", t.nombre(), 5)
+    gardees = __import__("json").loads(fond.TACHES_VIVANTES.read_text(encoding="utf-8"))
+    verifier("file : un redémarrage ne la perd pas", [v["titre"] for v in gardees], ["Un", "Deux", "Trois", "Quatre", "Cinq"])
+    t.dire(3, "en français")
+    trois = t._trouver(3)
+    verifier("file : une précision s'ajoute au brief", trois.brief, "f3\n\nPrécision de l'utilisateur : en français")
+    trois.brief = "f3"   # le faux client reconnaît l'agent à son brief exact
+    verifier("file : on peut annuler celui qui attend", (t.annuler(4), statuts()[4], statuts()[3]),
+             ("Tâche « Quatre » annulée.", "annulée", "en attente"))
+    barrieres["f1"].set()
+    await asyncio.sleep(0.05)
+    verifier("file : une place se libère, le plus ancien part", (statuts()[3], statuts()[5]), ("en cours", "en attente"))
+    verifier("file : « tout arrêter » la vide sans faire partir personne", await asyncio.to_thread(t.annuler_tout_depuis_un_fil), 3)
+    await asyncio.sleep(0.05)
+    verifier("file : … plus rien ne tourne ni n'attend", (t.nombre(), statuts()[5]), (0, "annulée"))
+
+    # La mémoire du Mac retient les suivants, jamais le premier ; elle revient, ils partent.
+    config.TACHES_MAX = 10
+    fond.lot.memoire_libre_go = lambda: 1.0
+    t = fond.Taches(fond.Standard(), lambda *_: None)
+    barrieres["m1"], barrieres["m2"] = asyncio.Event(), asyncio.Event()
+    verifier("mémoire basse : le premier part quand même", t.lancer("Un", "m1").startswith("Tâche 1 lancée"), True)
+    verifier("mémoire basse : le suivant attend", "assez de mémoire" in t.lancer("Deux", "m2"), True)
+    verifier("mémoire toujours basse : il attend encore", (t.avancer(), t.nombre()), (0, 2))
+    fond.lot.memoire_libre_go = lambda: 16.0
+    verifier("la mémoire revient : il part", (t.avancer(), statuts()), (1, {1: "en cours", 2: "en cours"}))
+    fond.lot.memoire_libre_go = lambda: 2.5   # assez pour l'instant, mais les deux derniers n'ont pas encore pris la leur
+    verifier("la mémoire que les tout nouveaux vont prendre est comptée", "assez de mémoire" in t.lancer("Trois", "m1"), True)
+    fond.lot.memoire_libre_go = lambda: 16.0
+    config.TACHES_MAX = 2
+    for i in range(fond.FILE_MAX - 1):
+        t.lancer(f"Attente {i}", "m1")
+    verifier("la file est bornée", t.lancer("De trop", "m1").startswith("Déjà 2 tâches"), True)
+    t._extinction = True
+    verifier("Steve s'éteint : personne ne part", t.avancer(), 0)
+    t._extinction = False
+    t.annuler_tout_depuis_un_fil()
+    await asyncio.sleep(0.1)
+
+
 asyncio.run(main())
 asyncio.run(agents_coupes())
+asyncio.run(file_d_attente())
 asyncio.run(modeles())
 reprise_apres_redemarrage()
 print(f"\n{'✅' if not echecs else '❌'} fond : {total - len(echecs)}/{total} vérifications OK", flush=True)

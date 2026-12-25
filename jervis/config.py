@@ -136,9 +136,9 @@ MODELE_AGENT_SIMPLE = _env("MODELE_AGENT_SIMPLE", "sonnet")
 # agent par élément, LOT_PARALLELE à la fois (chacun a son navigateur, son profil, sa tâche) : LOT_ITEMS_MAX éléments au
 # plus par lot, LOT_JOUR_MAX agents de lot lancés par jour (chacun est une vraie session Claude : c'est ton forfait
 # qui s'use), et aucun nouvel agent quand il reste moins de LOT_MEMOIRE_GO Go de mémoire libre (un Chrome par agent).
-LOT_PARALLELE = int(_env("LOT_PARALLELE", "4"))
+LOT_PARALLELE = int(_env("LOT_PARALLELE", "6"))
 LOT_ITEMS_MAX = int(_env("LOT_ITEMS_MAX", "40"))
-LOT_JOUR_MAX = int(_env("LOT_JOUR_MAX", "60"))
+LOT_JOUR_MAX = int(_env("LOT_JOUR_MAX", "120"))
 LOT_MEMOIRE_GO = float(_env("LOT_MEMOIRE_GO", "2"))
 # Sa confiance (confiance.py) : ce que ses passes libres font sans toi est compté par genre (publier, envoyer,
 # s'inscrire, formulaire, code) et noté dans espace/audit.jsonl. CONFIANCE_PLAFOND_JOUR actions au plus par genre et
@@ -146,7 +146,9 @@ LOT_MEMOIRE_GO = float(_env("LOT_MEMOIRE_GO", "2"))
 # ce que tu le lui rendes).
 CONFIANCE_PLAFOND_JOUR = int(_env("CONFIANCE_PLAFOND_JOUR", "100"))
 CONFIANCE_REPRISE_H = float(_env("CONFIANCE_REPRISE_H", "24"))
-TACHES_MAX = max(int(_env("TACHES_MAX", "8")), LOT_PARALLELE + 1)   # agents de fond en même temps (un reste libre pour toi)
+# Agents de fond en même temps (un reste libre pour toi). Ceux que tu demandes en plus, ou quand il reste moins de
+# LOT_MEMOIRE_GO Go de mémoire libre, attendent leur place et partent tout seuls (fond.Taches.avancer).
+TACHES_MAX = max(int(_env("TACHES_MAX", "12")), LOT_PARALLELE + 1)
 # Les agents qu'un redémarrage de Steve a coupés : « demande » (par défaut) les garde de côté sans les relancer,
 # ils repartent quand tu le dis (« reprends mes tâches ») ; « oui » les relance tout seuls au démarrage (avant :
 # trois agents repartaient d'un coup pendant que tu lui parlais) ; « non » les abandonne.
@@ -392,7 +394,7 @@ BOUCLE_PASSES_JOUR = int(_env("BOUCLE_PASSES_JOUR", "12"))
 BOUCLE_PASSES_MAX = int(_env("BOUCLE_PASSES_MAX", "40"))
 BOUCLE_DELAI_MIN = float(_env("BOUCLE_DELAI_MIN", "10"))      # minutes
 BOUCLE_DELAI_MAX = float(_env("BOUCLE_DELAI_MAX", "1440"))
-BOUCLE_EN_PARALLELE = int(_env("BOUCLE_EN_PARALLELE", "2"))
+BOUCLE_EN_PARALLELE = int(_env("BOUCLE_EN_PARALLELE", "3"))
 BOUCLE_TOURS = int(_env("BOUCLE_TOURS", "80"))
 BOUCLE_COMPTES = _env("BOUCLE_COMPTES", "non").lower() in {"oui", "on", "1"}
 # BOUCLE_LIBRE=oui : ses boucles et son autopilote vont jusqu'au bout de la chaîne : envoyer, publier, s'inscrire,

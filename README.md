@@ -66,7 +66,7 @@ Le code vit dans le paquet Python `jervis`.
 | | Un assistant vocal classique | Steve |
 |---|---|---|
 | Agir dans **n'importe quelle app** du Mac (cliquer, taper, lire l'écran) | quelques gestes prévus | ✅ |
-| Faire **plusieurs grosses tâches à la fois**, en arrière-plan, pendant que tu lui parles | ❌ | ✅ jusqu'à 8 agents |
+| Faire **plusieurs grosses tâches à la fois**, en arrière-plan, pendant que tu lui parles | ❌ | ✅ jusqu'à 12 agents, les suivants attendent leur place |
 | Mails, agenda, Drive, navigateur, GitHub, ton code | en partie | ✅ |
 | **Apprendre de tes corrections** et s'en souvenir | ❌ | ✅ son carnet 📌 |
 | **Se taire pendant tes appels** (Zoom, Meet, FaceTime…) | ❌ | ✅ |
@@ -339,7 +339,7 @@ Son nom se change avec `JERVIS_PRENOM` (voir les réglages) ; `JERVIS_PRENOM=Jar
   choisit, ou un bout de son nom (`JERVIS_MICRO=Yeti`) pour un micro précis.
 - Il fait presque tout sans demander : ouvrir, créer, modifier, ranger, cliquer, coder. Il ne pose la question
   que pour ce qui ne se rattrape pas (voir « Ce qu'il te demande encore » plus bas). Réponds « oui » ou « non ».
-- **Il travaille en fond pendant que vous parlez** : jusqu'à 8 agents à la fois (des tâches indépendantes
+- **Il travaille en fond pendant que vous parlez** : jusqu'à 12 agents à la fois, les suivants attendent et partent tout seuls (des tâches indépendantes
   tournent en parallèle, et il découpe un gros travail en parts). Chaque agent peut à son tour confier ses
   morceaux indépendants à des **sous-agents** (`JERVIS_SOUS_AGENTS=non` : chacun travaille seul). Ils **font** le
   travail et te rendent le résultat (la liste, le texte, le fichier, l'action faite), jamais un audit, une relecture
@@ -379,6 +379,8 @@ temps est passé ; la plus grosse part est presque toujours Claude (sa première
 
 - il réfléchit peu par défaut (`JERVIS_EFFORT=low`) : à l'oral, sa première phrase arrive 0,2 à 0,3 s plus tôt ;
   les grosses tâches partent chez l'expert, qui garde son effort ;
+- il parle avant d'écrire la consigne d'un agent (10 à 20 s de texte, avant). S'il n'a rien dit, le Mac annonce le
+  titre dès qu'il arrive (« Je lance : Reel cybersécurité. »), et la consigne elle-même tient en 2 à 5 lignes ;
 - une longue première phrase part à la voix dès sa première virgule (`JERVIS_DEBUT_TOT_CARACTERES`), le reste
   suit pendant qu'il parle ;
 - le ménage se fait entre deux demandes, en fond : couper les connecteurs arrivés en retard, et après une longue
@@ -1467,6 +1469,11 @@ Un geste rapide (ouvrir, cliquer) : il agit et dit le résultat. Un travail plus
 étapes) : il dit d'abord une phrase qui nomme la chose (« Je lance le reel cybersécurité. ») et s'y met en même temps.
 Une même consigne pour plusieurs agents part en un seul appel (`dire_a_un_agent`, `aussi`).
 
+**Plus d'agents que de places ?** Rien n'est refusé : au-delà de `JERVIS_TACHES_MAX`, ou quand il reste moins de
+`JERVIS_LOT_MEMOIRE_GO` Go de mémoire libre, l'agent que tu demandes **attend** (○ sur le tableau de bord) et part tout
+seul, dans l'ordre, dès qu'une place se libère. La mémoire ne retient jamais le premier. Pendant qu'il attend, tu peux
+l'annuler ou lui ajouter une précision ; un redémarrage ne le perd pas. Trente au plus peuvent attendre.
+
 ### Il retient tes habitudes
 
 Tu demandes la même chose tous les matins, tu montes toujours tes vidéos dans la même app : il finit par le savoir sans
@@ -1592,7 +1599,7 @@ verrou pour les envois eux-mêmes : à qui elle écrit, le code ne le vérifie p
 
 « Inscris-moi sur ces vingt services », « trouve le mail de ces trente fondateurs » : au lieu d'un agent qui enchaîne
 les éléments un par un, `lancer_lot` (`jervis/lot.py`) lance **un agent de fond par élément**, `JERVIS_LOT_PARALLELE`
-à la fois (4 par défaut ; avec `"LOT_PARALLELE": "20"` dans `reglages.json`, vingt). Chacun a sa tâche et son navigateur (avec
+à la fois (6 par défaut ; avec `"LOT_PARALLELE": "20"` dans `reglages.json`, vingt). Chacun a sa tâche et son navigateur (avec
 `JERVIS_BOUCLE_COMPTES=oui`, sa copie de ton profil) ; ce sont des passes de boucle : mêmes règles, même gardien. Avec `JERVIS_BOUCLE_LIBRE=oui`
 ils vont jusqu'au bout de la chaîne ; un CAPTCHA, l'argent ou ton mot de passe, l'élément passe « bloqué » avec ce qu'il
 te reste à faire, et les autres continuent. Le compte rendu de chaque élément (`FAIT`, `BLOQUÉ` ou `RATÉ`, et une ligne)
@@ -2646,7 +2653,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_CONTEXTE_COMPACT` | 50 | à partir de quelle part de sa mémoire de travail (en %) il fait de la place, lui et ses agents ; jamais avant |
 | `JERVIS_CONTEXTE_MAX` | 500000 (la moitié) | le même seuil, fixé en jetons ; il passe avant le pourcentage. 0 = Steve ne repart jamais à neuf, Claude Code décide seul |
 | `JERVIS_COUT` | oui | `non` = ne plus afficher « 💰 … » après chaque réponse |
-| `JERVIS_TACHES_MAX` | 8 | nombre d'agents de fond en même temps |
+| `JERVIS_TACHES_MAX` | 12 | nombre d'agents de fond en même temps ; les suivants attendent leur place |
 | `JERVIS_REPRISE_TACHES` | demande | les agents coupés par un redémarrage de Steve : `demande` les garde de côté jusqu'à ton « reprends mes tâches » (le journal dit combien attendent) ; `oui` les relance tout seuls au démarrage ; `non` les oublie |
 | `JERVIS_REPRISE_ECHEC` | 3 | un agent de fond coupé par une panne passagère (serveur de Claude occupé, connexion coupée) repart tout seul dans sa session, ce nombre de fois d'affilée au plus, après 10 s, 1 min puis 5 min (0 = jamais) |
 | `JERVIS_REPRISE_LIMITE_H` | 6 | ton abonnement est épuisé : l'agent attend l'heure où il se libère, si c'est dans moins de ce nombre d'heures, et repart tout seul (0 = jamais). Avant de refaire un envoi ou une inscription, il vérifie s'il est déjà passé |
@@ -2721,14 +2728,14 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_BOUCLE_PASSES_JOUR` | 12 | passes par jour au plus pour une boucle |
 | `JERVIS_BOUCLE_PASSES_MAX` | 40 | passes en tout pour une boucle, avant qu'elle s'arrête (à relancer) |
 | `JERVIS_BOUCLE_DELAI_MIN` / `_MAX` | 10 / 1440 | délai entre deux passes, en minutes (ce que la passe choisit est ramené là-dedans) |
-| `JERVIS_BOUCLE_EN_PARALLELE` | 2 | passes (boucles et autopilote) à la fois au plus |
+| `JERVIS_BOUCLE_EN_PARALLELE` | 3 | passes (boucles et autopilote) à la fois au plus |
 | `JERVIS_BOUCLE_TOURS` | 80 | tours au plus pour une passe |
 | `JERVIS_BOUCLE_COMPTES` | non | `oui` prête tes sessions (copie de ton profil Chrome) aux passes |
 | `JERVIS_BOUCLE_LIBRE` | non | `oui` = ses boucles et l'autopilote vont jusqu'au bout (envoyer, publier, s'inscrire, pousser du code) ; jamais l'argent, éteindre le Mac, effacer, tes secrets ni ce qui attend ton accord |
-| `JERVIS_LOT_PARALLELE` | 4 | agents de lot en même temps (`0` coupe les lots ; 20 pour vingt comptes d'un coup) ; `JERVIS_TACHES_MAX` suit (au moins un de plus) |
+| `JERVIS_LOT_PARALLELE` | 6 | agents de lot en même temps (`0` coupe les lots ; 20 pour vingt comptes d'un coup) ; `JERVIS_TACHES_MAX` suit (au moins un de plus) |
 | `JERVIS_LOT_ITEMS_MAX` | 40 | éléments au plus par lot |
-| `JERVIS_LOT_JOUR_MAX` | 60 | agents de lot lancés par jour au plus (chacun use ton forfait) |
-| `JERVIS_LOT_MEMOIRE_GO` | 2 | plus aucun lancement sous ce seuil de mémoire libre, en Go |
+| `JERVIS_LOT_JOUR_MAX` | 120 | agents de lot lancés par jour au plus (chacun use ton forfait) |
+| `JERVIS_LOT_MEMOIRE_GO` | 2 | sous ce seuil de mémoire libre (en Go), un lot ne lance plus rien et les agents que tu demandes attendent (`0` : jamais) |
 | `JERVIS_CONFIANCE_PLAFOND_JOUR` | 100 | actions seules par genre et par jour au plus, avant qu'il prépare |
 | `JERVIS_CONFIANCE_REPRISE_H` | 24 | heures pendant lesquelles un genre que tu lui as repris reste avec toi (`0` : jusqu'à ce que tu le lui rendes) |
 | `JERVIS_BOUCLE_VERIFIER` | oui | une passe de vérification à part confirme un FINI avant de rayer le chantier |

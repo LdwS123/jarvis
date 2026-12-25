@@ -193,6 +193,55 @@ async def tester_cerveau():
 asyncio.run(tester_cerveau())
 
 
+# Il parle d'abord : le titre d'un agent est dit dès qu'il arrive, pas après tout le brief.
+def appel(outil: str, *bouts: str) -> list:
+    def ev(event):
+        return StreamEvent(uuid="u", session_id="s", parent_tool_use_id=None, event=event)
+    return [ev({"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "name": outil}}),
+            *(ev({"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": b}})
+              for b in bouts)]
+
+
+class FauxClaudeOutils(FauxClaude):
+    async def receive_response(self):
+        for m_ in self.morceaux:
+            yield m_
+
+
+async def dite_avec_outils(evenements: list, ecrit=None) -> list[str]:
+    dit = []
+
+    async def parler(p): dit.append(p)
+    async def confirmer(q): return True
+    c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None, patience=False)
+    c._client = FauxClaudeOutils(evenements)
+    await c.demander("fais un reel", ecrit=ecrit)
+    return dit
+
+AGENT = "mcp__jervis__lancer_tache_de_fond"
+REEL = appel(AGENT, '{"tit', 're": "Reel cyber', 'sécurité", "brief": "Un long', ' brief"}')
+for nom, evenements, attendu in [
+    ("le titre, en morceaux, est dit une fois", REEL, ["Je lance : Reel cybersécurité."]),
+    ("deux agents d'un coup : une seule annonce", REEL + appel(AGENT, '{"titre": "Autre"}'), ["Je lance : Reel cybersécurité."]),
+    ("il a déjà parlé : rien de plus", [delta("Je fais ton reel. "), *REEL], ["Je fais ton reel."]),
+    ("il parle après : les deux sont dits", [*REEL, delta("Il part de ta vidéo d'hier. ")],
+     ["Je lance : Reel cybersécurité.", "Il part de ta vidéo d'hier."]),
+]:
+    verifier(f"il parle d'abord : {nom}", asyncio.run(dite_avec_outils(evenements)), attendu)
+verifier("il parle d'abord : par écrit, rien n'est dit", asyncio.run(dite_avec_outils(REEL, ecrit=lambda _t: None)), [])
+a = brain.Annonce()
+verifier("il parle d'abord : rien tant que le titre n'est pas fini", [a.lire(e.event) for e in REEL],
+         ["", "", "", "Je lance : Reel cybersécurité.", ""])
+a = brain.Annonce()
+verifier("il parle d'abord : les autres outils restent muets", [a.lire(e.event) for e in appel("Bash", '{"titre": "x"}')], ["", ""])
+a = brain.Annonce()
+verifier("il parle d'abord : un lot dit son objectif",
+         [a.lire(e.event) for e in appel("mcp__jervis__lancer_lot", '{"objectif": "Trouver 30 mails. Puis trier"}')][-1],
+         "Je lance : Trouver 30 mails.")
+verifier("une annonce est courte et sans lien", brain._abreger("Regarder https://a.fr/x " + "mot " * 30),
+         "Regarder " + " ".join(["mot"] * 11))
+
+
 # --- 5 bis. Limite d'abonnement atteinte : une phrase en français, une seule fois ------------------------------------
 import tempfile  # noqa: E402
 from pathlib import Path  # noqa: E402

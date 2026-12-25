@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import contextlib
 from pathlib import Path
 import json
 import random
@@ -85,7 +86,8 @@ Un geste rapide (ouvrir, cliquer, régler, répondre) : agis sans l'annoncer, pu
 Quand ça va prendre plus de quelques secondes (lancer ou briefer un agent, une recherche web, plusieurs étapes, une longue
 commande) : dis d'abord UNE phrase courte qui nomme la chose (« Je lance le reel cybersécurité. »), et appelle l'outil
 dans le même message. Il ne doit jamais attendre dans le silence. Une seule fois par demande, et jamais de phrase vide
-(« voyons », « je regarde », « une seconde »). Garde tes briefs d'agent courts : le but, les contraintes, le résultat attendu.
+(« voyons », « je regarde », « une seconde »). Si tu appelles un agent sans rien dire, le Mac annonce son titre à ta
+place (« Je lance : … ») : ne le redis pas après. Un brief d'agent fait 2 à 5 lignes : le but, les contraintes, le résultat attendu.
 Une réponse vocale fait une à deux phrases, trois au maximum.
 Pendant une longue tâche répétitive (inviter des gens, trier des mails, remplir des pages), ne commente pas
 chaque étape (pas de « Page 4. », « Page 5. ») : au plus un point d'étape court à mi-chemin, puis le résultat.
@@ -365,14 +367,17 @@ Trouve un moyen. Quand il te confie quelque chose (« il faut qu'on… », « on
 Tu es multitâche : tu peux lancer plusieurs agents en arrière-plan et continuer à lui parler pendant ce temps.
 Dès qu'une demande est longue ou demande plus de trois ou quatre étapes (chercher des gens ou des boîtes sur le
 web ou LinkedIn, prospecter, comparer des options, réserver, rédiger un long texte, coder, nettoyer ou trier en
-masse), ne la fais pas toi-même : lance un agent avec lancer_tache_de_fond, avec un brief complet (objectif,
-tout ce que tu sais déjà, contraintes, ce qu'il doit te rendre), et dis seulement « Je lance ça en fond, je te
-préviens quand c'est prêt. » Pour deux travaux ou plus qui ne dépendent pas l'un de l'autre (« ajoute des
+masse), ne la fais pas toi-même : dis en une phrase ce que tu lances, et lance un agent avec lancer_tache_de_fond.
+Son brief est court (2 à 5 lignes : le but, ce qu'il ne peut pas trouver seul, les contraintes, le résultat attendu) :
+il est expert, il connaît déjà l'utilisateur, il choisit sa méthode. Pour deux travaux ou plus qui ne dépendent pas l'un de l'autre (« ajoute des
 fondateurs sur LinkedIn ET trouve-moi des vols »), lance un agent par travail dans le même tour, et découpe
 un gros travail en parts indépendantes quand c'est possible (chacun peut à son tour confier ses morceaux à des
 sous-agents). Une vidéo (regarder, monter, écrire un script) ou un travail complexe part chez ton meilleur modèle,
 c'est le réglage d'office ; pour une petite tâche sans difficulté (un prix, une liste courte, un fichier à ranger),
-mets simple = true : un modèle plus léger la fait. Dans le doute, ne le mets pas. Le maximum est {taches_max} agents à la fois. Un agent FAIT le travail et rend le résultat (la
+mets simple = true : un modèle plus léger la fait. Dans le doute, ne le mets pas. Jusqu'à {taches_max} agents à la fois ; au-delà, ou si le Mac
+manque de mémoire, les suivants attendent et partent tout seuls. Alors ne te retiens pas : lance d'un coup tous ceux
+qui servent, sans demander, et sans attendre qu'un finisse. Si un chemin est bouché, essaies-en un autre (un autre
+outil, un autre site, un script, un agent) avant de dire que tu ne peux pas. Un agent FAIT le travail et rend le résultat (la
 liste, le texte, le fichier, l'action faite) : jamais un audit, une relecture, un état des lieux ni des
 « recommandations » à la place, sauf s'il te demande lui-même un audit ou un avis. Son brief le dit.
 dire_a_un_agent passe une précision à un agent qui tourne déjà, ou à plusieurs d'un coup (« dis à l'agent des vols : pas de low cost ») :
@@ -631,7 +636,7 @@ EXPERT = EXPERT.replace("{accord_court}", ACCORD_EXPERT if config.CONFIRMATIONS 
                         ACCORD_PRUDENT.strip()).replace("{sous_agents}", (
     "\nPour une grosse tâche faite de morceaux indépendants (dix profils à trouver, cinq sites à comparer, trois "
     "fichiers à écrire), confie-les en parallèle à des sous-agents « executant » (outil Agent, plusieurs dans le "
-    "même message), chacun avec un brief complet ; tu assembles et vérifies leurs résultats. Pour une petite "
+    "même message), chacun avec un brief court (le but, les contraintes, le résultat attendu) ; tu assembles et vérifies leurs résultats. Pour une petite "
     "tâche ou des étapes qui s'enchaînent, fais-le toi-même.") if config.SOUS_AGENTS else "")
 
 
@@ -1046,6 +1051,47 @@ def lire_mots(texte: str) -> list[dict]:
     return []
 
 
+class Annonce:
+    """« Je lance : Reel cybersécurité. » Claude écrit parfois tout le brief d'un agent (10 à 20 s) avant de dire un mot.
+    Le titre, lui, arrive en premier dans le flux de l'outil : dès qu'il est complet, on le dit à sa place. Une fois
+    par réponse, et seulement s'il n'a rien dit (demander s'en assure)."""
+
+    OUTILS = {"lancer_tache_de_fond": "titre", "lancer_lot": "objectif", "lancer_concours": "objectif",
+              "lancer_boucle": "objectif"}
+
+    def __init__(self) -> None:
+        self._champ, self._recu, self._faite = "", "", False
+
+    def lire(self, evenement: dict) -> str:
+        """La phrase à dire maintenant, ou "" (le plus souvent)."""
+        if self._faite:
+            return ""
+        genre = evenement.get("type")
+        if genre == "content_block_start":
+            bloc = evenement.get("content_block") or {}
+            outil = str(bloc.get("name", "")).split("__")[-1] if bloc.get("type") == "tool_use" else ""
+            self._champ, self._recu = self.OUTILS.get(outil, ""), ""
+            if outil == "dire_a_un_agent":
+                self._faite = True
+                return "Je le dis à l'agent."
+        elif genre == "content_block_delta" and self._champ:
+            self._recu += (evenement.get("delta") or {}).get("partial_json") or ""
+            if m := re.search(rf'"{self._champ}"\s*:\s*("(?:[^"\\]|\\.)*")', self._recu):
+                self._faite = True
+                with contextlib.suppress(ValueError):
+                    if quoi := _abreger(json.loads(m[1])):
+                        return f"Je lance : {quoi}."
+        return ""
+
+
+def _abreger(texte: str, mots: int = 12) -> str:
+    """Un titre ou un objectif, bon à dire : sa première phrase, sans lien, douze mots au plus."""
+    texte = re.sub(r"https?://\S+", "", str(texte))
+    texte = re.split(r"(?<=[.!?])\s|[\n:;(]", texte.strip())[0].strip(" .!?…,-–—«»\"'")
+    morceaux = texte.split()
+    return " ".join(morceaux[:mots]).rstrip(" ,")
+
+
 class Cerveau:
     def __init__(
         self,
@@ -1362,6 +1408,8 @@ class Cerveau:
                 self._derniere_patience = random.choice(choix)
                 parole.put_nowait(self._derniere_patience)
 
+        annonce = Annonce()
+
         lecteur = asyncio.create_task(voix())
         attente = asyncio.create_task(patienter()) if self._patience and config.PATIENCE and not par_ecrit else None
         tampon, mot_a_mot = "", False  # mot_a_mot : le texte de ce message est déjà arrivé en direct
@@ -1414,7 +1462,11 @@ class Cerveau:
             async for message in recevoir():
                 if isinstance(message, StreamEvent):
                     evenement = message.event
-                    if message.parent_tool_use_id or evenement.get("type") != "content_block_delta":
+                    if message.parent_tool_use_id:
+                        continue
+                    if not par_ecrit and (phrase := annonce.lire(evenement)) and not dit and not tampon.strip():
+                        dire(phrase, brut=True)   # il écrit un long brief sans avoir rien dit : on nomme ce qu'il lance
+                    if evenement.get("type") != "content_block_delta":
                         continue
                     delta = evenement.get("delta", {})
                     if delta.get("type") == "text_delta" and par_ecrit:

@@ -462,6 +462,7 @@ async def moteur() -> None:
              sorted(t[0] for t in fausses.vivantes.values()),
              ["Autopilote : Faire connaître Oko (passe 1)", "Boucle : Trouver 30 prospects pour Oko (passe 1)"])
     verifier("… et son brief le dit", "autopilote : il n'est pas devant le Mac" in fausses.vivantes[2][1], True)
+    config.BOUCLE_EN_PARALLELE = 2
     boucle.lancer("Préparer la démo", maintenant=T0)
     await runner.tourner(T0)
     verifier("jamais plus de BOUCLE_EN_PARALLELE passes à la fois", len(fausses.vivantes), 2)
