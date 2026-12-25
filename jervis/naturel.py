@@ -87,7 +87,8 @@ _BALLE_NON = re.compile(r"^(?:et )?si tu (?:veux|voulais)\b|\bdis-moi (?:juste )
 _BALLE_GRAVE = re.compile(
     r"\b(?:pa(?:ie|y)|achet|achèt|command|factur|carte|virement|abonnement|rembours|supprim|effac|vide|corbeille"
     r"|envoi(?!e-(?:moi|le-moi|les-moi))|envoy|publi|post(?:e|er)\b|sign|mot de passe|mots de passe|code|captcha|identité|id\.me|passeport|appel"
-    r"|répond|transf|partag|réserv|jet(?:er|te)\b|désinstall|inscri|résili|annul|écras|format(?:er|e)\b)", _I)
+    r"|répond|transf|partag|réserv|jet(?:er|te)\b|désinstall|inscri|résili|annul|écras|format(?:er|e)\b"
+    r"|redémarr|éteind|éteins|install|pouss(?:e|er)\b|push|merge|fusionn|(?:re)?dépl(?:oi|oy)|remplac|réinitialis)", _I)
 # … et ça, même dit plus tôt dans la réponse (« Il reste à payer. J'ai les deux tailles. Laquelle tu préfères ? »).
 _GRAVE_AVANT = re.compile(r"\b(?:pa(?:ie|y)|achet|achèt|command(?:er|e la)|virement|rembours|supprim|effac|envoy|publi|transf"
                           r"|résili|désinstall|écras|mots? de passe)", _I)

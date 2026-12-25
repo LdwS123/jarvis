@@ -2334,6 +2334,9 @@ class Gardien:
         # Pareil, mais pour toute la conversation : ce qu'une page a dicté reste dans sa tête d'une demande à
         # l'autre, jusqu'à ce qu'elle reparte à neuf (conversation_neuve, après une longue pause).
         self.dehors_dans_le_fil = False
+        # Ton écran a été joint à une de tes demandes : il ne se relance plus tout seul dans cette conversation (avec la
+        # méfiance). À part : le reste de ses gestes n'en devient pas plus prudent.
+        self.ecran_dans_le_fil = False
         # Pareil, sans compter l'écran de WhatsApp : ses gestes dans WhatsApp ne s'ouvrent que si rien d'autre n'a
         # été lu (une page, un mail, une commande), dans la demande comme dans la conversation.
         self.ailleurs = False
@@ -2384,6 +2387,7 @@ class Gardien:
     def conversation_neuve(self) -> None:
         """La conversation de Claude repart de zéro (/clear, ou un Claude Code neuf) : plus rien d'ailleurs dedans."""
         self.dehors_dans_le_fil = self.ailleurs_dans_le_fil = self.hors_iphone_dans_le_fil = False
+        self.ecran_dans_le_fil = False
 
     def _motif_whatsapp(self, action: str, entree: dict[str, Any]) -> str | None:
         """Pourquoi ce geste vers Messages ou WhatsApp est refusé d'office, ou None (il passera par ton oui)."""

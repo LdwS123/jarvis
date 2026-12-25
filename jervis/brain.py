@@ -1357,6 +1357,7 @@ class Cerveau:
             photo, sans = (await asyncio.to_thread(vision.image_pour_claude, cle)
                            if ici and config.VISION_IMAGE > 0 else (None, ""))
             if ecran or photo:
+                self._gardien.ecran_dans_le_fil = True
                 image_jointe = f" + image ({len(photo) // 1024} ko)" if photo else ""
                 self._journal(f"   \033[2m👁 écran joint : {len(ecran)} car.{image_jointe}\033[0m")
             demande = f"[{_maintenant()}] {nouveau}{ecran}{sans if ecran else ''}{texte}"
@@ -1369,7 +1370,7 @@ class Cerveau:
                 return (config.RELANCE_ACTION and not (self._interrompu or self._muet or self._glisses or self._precisions)
                         and not (refuse or self._gardien.refus or plein or limite_dite or self._en_appel or self._gardien.a_distance)
                         and not (self._gardien.mefiance or naturel.phrase_coupee(texte))
-                        and not (config.MEFIANCE and (ecran or photo or self._gardien.contenu_externe
+                        and not (config.MEFIANCE and (self._gardien.ecran_dans_le_fil or self._gardien.contenu_externe
                                                       or self._gardien.dehors_dans_le_fil))
                         and (not texte.startswith("(") or bool(_DE_LUI.match(texte)) and not _RAPPORT.match(texte))
                         and len(re.findall(r"\w+", texte)) >= 3

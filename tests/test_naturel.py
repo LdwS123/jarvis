@@ -1031,6 +1031,8 @@ for phrase, attendu in [
         ("Tu veux que je le fasse ?", True), ("J'ai trouvé trois styles. Dis-moi lequel.", True),
         ("Colle-moi les quatre liens et je lance.", True), ("Je le fais quand tu me donnes le feu vert.", True),
         ("Elle a été coupée. Je la relance si tu me le dis.", True), ("C'est fait. Si tu me le dis, je recommence.", False),
+        ("Je redémarre le Mac si tu me le dis.", False), ("Je pousse sur GitHub dès que tu me le dis.", False),
+        ("Tu veux que je déploie ?", False), ("Je l'installe quand tu me le dis.", False),
         ("Tu préfères lequel ?", True), ("Tu veux que je lance les trois étapes, oui ou non ?", True),
         ("Dis-moi le mot-clé ManyChat à mettre.", True),
         ("C'est fait, le montage est prêt.", False), ("Dis-moi quand tu veux reprendre.", False),
@@ -1111,6 +1113,8 @@ for mefiance, attendu in ((True, 1), (False, 2)):
     brain.config.MEFIANCE = mefiance
     verifier(f"il a lu un texte venu d'ailleurs, méfiance={mefiance}",
              _rel("monte la vidéo de ce matin", QUESTION, ["C'est ", "monté."], contenu_externe=True)[0], attendu)
+    verifier(f"ton écran joint plus tôt dans la conversation, méfiance={mefiance}",
+             _rel("monte la vidéo de ce matin", QUESTION, ["C'est ", "monté."], ecran_dans_le_fil=True)[0], attendu)
 brain.config.MEFIANCE = mefiance_avant
 brain.config.RELANCE_ACTION = False
 verifier("JERVIS_RELANCE_ACTION=non", _rel("monte la vidéo de ce matin", QUESTION)[0], 1)
