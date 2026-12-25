@@ -628,6 +628,15 @@ async def file_d_attente() -> None:
     t.dire(3, "en français")
     trois = t._trouver(3)
     verifier("file : une précision s'ajoute au brief", trois.brief, "f3\n\nPrécision de l'utilisateur : en français")
+    journal: list[str] = []
+    t._journal = journal.append
+    carte = "4242 4242 4242 4242"
+    t.dire(3, f"paie avec {carte}")
+    t.dire(1, f"paie avec {carte}")
+    verifier("un numéro de carte dans une précision : ni dans le brief, ni sur le disque, ni dans le journal, ni dans le fil",
+             [carte in x for x in (trois.brief, fond.TACHES_VIVANTES.read_text(encoding="utf-8"), " ".join(journal),
+                                   str(t.fil(1)["evenements"]))], [False] * 4)
+    verifier("… mais la précision est bien là", ("paie avec" in trois.brief, len(journal)), (True, 2))
     trois.brief = "f3"   # le faux client reconnaît l'agent à son brief exact
     verifier("file : on peut annuler celui qui attend", (t.annuler(4), statuts()[4], statuts()[3]),
              ("Tâche « Quatre » annulée.", "annulée", "en attente"))

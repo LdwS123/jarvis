@@ -714,8 +714,9 @@ class Taches:
             return f"Pas d'agent numéro {numero} en cours (taches_en_cours pour les voir)."
         if tache.lecture_seule:
             return "C'est ta ronde : elle ne fait que regarder, rien à lui dire."
-        if tache.statut == "en attente" and not tache.session and texte.strip():
-            tache.brief += f"\n\nPrécision de l'utilisateur : {' '.join(texte.split())[:2000]}"
+        texte = coffre.masquer(" ".join(texte.split()))   # avant de couper, et avant le brief, le disque et le journal
+        if tache.statut == "en attente" and not tache.session and texte:
+            tache.brief += f"\n\nPrécision de l'utilisateur : {texte[:2000]}"
             self._noter_vivantes()
             self._journal(f"   🧵 Tâche {numero} (en attente) : précision ajoutée ({texte[:120]})")
             return f"Ajouté au brief de l'agent {numero} (« {tache.titre} ») : il attend encore sa place."
