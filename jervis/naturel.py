@@ -55,6 +55,46 @@ _RECIT_COUPURE = re.compile(
     r"|\bt(?:u n')?as pas fini ta phrase", _I)
 
 
+# Une phrase qui finit sur un mot qui appelle une suite : tu cherchais tes mots, la fin de phrase a coupé trop tôt.
+PHRASE_COUPEE = re.compile(
+    r"(?:(?<![\w-])(?:de|du|des|le|la|les|un|une|à|au|aux|sur|pour|avec|dans|chez|vers|par|en|et|ou|mais|que|qui|si"
+    r"|me|te|lui|mon|ma|mes|ton|ta|tes|son|sa|ses|ce|cette|quand|comme|parce|je|tu|il|on"
+    r"|ouvrir|aller|mettre|dire|faire|envoyer|écrire|regarder|lancer|chercher|appeler|supprimer|effacer|trouver"
+    r"|montrer|lire|prendre|noter|ranger|répondre|demander|peux|peut|veux|voudrais|pourrais|est-ce que"
+    # « il faut que tu regardes », « j'aimerais que tu envoies » : il manque encore quoi
+    r"|que tu (?:regardes|ouvres|envoies|mettes|cherches|fasses|dises|lances|écrives|appelles|ailles|prennes"
+    r"|lises|trouves|supprimes|ranges|répondes|prépares|notes))|\b[ldjqst]u?')\W*$",
+    re.IGNORECASE)
+# « mets-moi un coup de f » : un mot coupé net, il ne reste qu'une consonne (en minuscule : « plan B » est fini).
+MOT_TRONQUE = re.compile(r"(?<![\w'-])[bcdfghjkmnpqrtvwxz]\W*$")
+
+
+def phrase_coupee(texte: str) -> bool:
+    texte = texte.strip()
+    return bool(PHRASE_COUPEE.search(texte) or MOT_TRONQUE.search(texte))
+
+
+# Il te rend la balle au lieu de faire : « Tu veux que je le fasse ? », « Colle-moi les liens. », « Dis-moi lequel. »
+_BALLE = re.compile(
+    r"\btu (?:veux|voudrais|préfères|confirmes|valides)\b[^.!]*\?"
+    r"|\b(?:dis|colle|donne|envoie|copie|précise|indique|montre)-(?:moi|le-moi|les-moi)\b"
+    r"|\bfeu vert\b|\btu me (?:dis|confirmes|donnes)\b"
+    r"|\bje (?:le|la|les|m'en|te|lance|fais|prends)\b[^.!]*\?", _I)
+# … sauf une offre en plus (« si tu veux… ») ou une phrase qui attend simplement que tu reviennes.
+_BALLE_NON = re.compile(r"^(?:et )?si tu (?:veux|voulais)\b|\bdis-moi (?:juste )?(?:quand|si (?:ça|c'est) |ce que tu (?:veux|vois|en penses))", _I)
+# Ce qui ne se fait jamais sans toi : là, sa question est la bonne.
+_BALLE_GRAVE = re.compile(
+    r"\b(?:pa(?:ie|y)|achet|achèt|command|factur|carte|virement|abonnement|rembours|supprim|effac|vide|corbeille"
+    r"|envoi(?!e-(?:moi|le-moi|les-moi))|envoy|publi|post(?:e|er)\b|sign|mot de passe|mots de passe|code|captcha|identité|id\.me|passeport|appel)", _I)
+
+
+def rend_la_balle(reponse: str) -> bool:
+    """Sa réponse finit par te redemander quelque chose qu'il pouvait décider ou trouver seul."""
+    phrases = [p for p in re.split(r"(?<=[.!?…])\s+|\n+", reponse.strip().replace("’", "'")) if re.search(r"\w", p)]
+    fin = phrases[-1] if phrases else ""
+    return bool(_BALLE.search(fin)) and not _BALLE_NON.search(fin) and not _BALLE_GRAVE.search(" ".join(phrases[-2:]))
+
+
 def nettoyer(phrase: str, premiere: bool, apres_coupure: bool = False) -> str:
     """Une phrase de sa réponse → ce qu'il dit vraiment (« » : il ne la dit pas).
     `premiere` : c'est la première phrase qu'il prononce ; `apres_coupure` : tu venais de lui couper la parole."""

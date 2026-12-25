@@ -20,7 +20,8 @@ import unicodedata
 from . import (bureau, chat, compteur, config, dev, langues, oral, poche, reunion, telephone, touche, tts, videos, vocal,
                voix_locale, vitesse, instantane, vision, endirect)
 from .brain import Cerveau
-from .naturel import corriger_transcription, decoder_epellation, epellation_en_cours, hesite, hors_alphabet, recoller
+from .naturel import (corriger_transcription, decoder_epellation, epellation_en_cours, hesite, hors_alphabet,
+                      phrase_coupee, recoller)
 from .fond import (BILAN_SOIR_LOIN, BILAN_SOIR_TELEPHONE, Evenement, Programmateur, Standard, Taches, notifier,
                    outils_fond, present)
 
@@ -138,6 +139,7 @@ STOP = re.compile(r"\b(?:stop+(?:pe[sz]?|per)?|ar+[eêè]te[sz]?(?:[- ]toi|[- ]v
 AUTOUR_DU_STOP = re.compile(r"(?<!\w)(?:non|nan|ok|okay|bon|bah|ben|eh|oh|hé|hey|là|ça|maintenant|juste|net"
                             r"|s'il te pla[iî]t|stp|tout de suite|de parler|deux secondes|une seconde|vas-y)(?!\w)",
                             re.IGNORECASE)
+NON = re.compile(r"\W*(?:non|nan|nope|surtout pas|pas (?:ça|maintenant|la peine)|no)\b", re.IGNORECASE)
 # Phrases que la transcription invente quand il n'entend que du bruit.
 HALLUCINATIONS = re.compile(r"amara\.org|sous-titr|merci d'avoir regardé|abonnez-vous", re.IGNORECASE)
 # « Mm-hmm », « euh », « hein » : tu l'écoutes ou tu réfléchis, ce n'est pas une demande. Il ne répond pas
@@ -158,25 +160,6 @@ def extraire_commande(texte: str) -> str | None:
         return None
     reste = f"{texte[:m.start()]} {texte[m.end():]}".strip(" ,.!?")
     return re.sub(r"\s+([,.!?])", r"\1", SALUTATION.sub("", reste)).strip(" ,.!?")
-
-
-# Une phrase qui finit sur un mot qui appelle une suite : tu cherchais tes mots, la fin de phrase a coupé trop tôt.
-PHRASE_COUPEE = re.compile(
-    r"(?:(?<![\w-])(?:de|du|des|le|la|les|un|une|à|au|aux|sur|pour|avec|dans|chez|vers|par|en|et|ou|mais|que|qui|si"
-    r"|me|te|lui|mon|ma|mes|ton|ta|tes|son|sa|ses|ce|cette|quand|comme|parce|je|tu|il|on"
-    r"|ouvrir|aller|mettre|dire|faire|envoyer|écrire|regarder|lancer|chercher|appeler|supprimer|effacer|trouver"
-    r"|montrer|lire|prendre|noter|ranger|répondre|demander|peux|peut|veux|voudrais|pourrais|est-ce que"
-    # « il faut que tu regardes », « j'aimerais que tu envoies » : il manque encore quoi
-    r"|que tu (?:regardes|ouvres|envoies|mettes|cherches|fasses|dises|lances|écrives|appelles|ailles|prennes"
-    r"|lises|trouves|supprimes|ranges|répondes|prépares|notes))|\b[ldjqst]u?')\W*$",
-    re.IGNORECASE)
-# « mets-moi un coup de f » : un mot coupé net, il ne reste qu'une consonne (en minuscule : « plan B » est fini).
-MOT_TRONQUE = re.compile(r"(?<![\w'-])[bcdfghjkmnpqrtvwxz]\W*$")
-
-
-def phrase_coupee(texte: str) -> bool:
-    texte = texte.strip()
-    return bool(PHRASE_COUPEE.search(texte) or MOT_TRONQUE.search(texte))
 
 
 # La transcription met un point, un « ? » ou un « ! » quand ta voix retombe : la phrase est finie.
@@ -226,6 +209,15 @@ def video_en_anglais(texte: str, toi: bool | None) -> bool:
     from . import stt
 
     return en_anglais(texte, meme_si_tu_le_parles=True) or stt.semble_anglais(texte)
+
+
+def anglais_d_a_cote(texte: str, demande: str) -> bool:
+    """Il travaille sur une demande en français, et le micro entend une phrase en anglais : la vidéo ou quelqu'un à
+    côté, même si la voix ressemble à la tienne. Son nom, un « stop », ou une demande en anglais : c'est pour lui."""
+    mots = set(re.findall(r"[\w']+", demande.casefold().replace("’", "'")))
+    return (bool(mots & FRANCAIS) and not en_anglais(demande, meme_si_tu_le_parles=True)
+            and en_anglais(texte, meme_si_tu_le_parles=True)
+            and not (NOM.search(texte) or stop_net(texte) or est_interruption(texte, "")))
 
 
 # Les mots qu'on trouve dans presque toutes tes phrases. Une phrase de quatre mots ou plus qui n'en contient
@@ -745,6 +737,9 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                     elif video_en_anglais(entendu, a_toi(phrase)):
                         print(f"   \033[2m(de l'anglais, pas ta voix : {entendu[:60]})\033[0m", flush=True)
                         entendu = ""
+                    elif anglais_d_a_cote(entendu, guet["demande"]):
+                        print(f"   \033[2m(de l'anglais à côté, il continue : {entendu[:60]})\033[0m", flush=True)
+                        entendu = ""
                     if getattr(phrase, "inconnue", False):
                         # Pas ta voix, ou ta voix couverte par la sienne (le score baisse quand vous parlez en
                         # même temps) : seul un « stop » net compte. Le reste, il l'ignore comme avant.
@@ -759,6 +754,13 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                         continue
                     pour_lui = False
                     if entendu and not arret.is_set() and est_interruption(entendu, dit_recemment(debut)):
+                        print(f"✋ Toi : {entendu}")
+                        tts.taire()
+                        cerveau.couper()
+                        coupure["texte"] = entendu
+                        return
+                    if entendu and not arret.is_set() and getattr(cerveau, "relance", False) and NON.match(entendu) and a_toi(phrase) is not False:
+                        # Il t'a posé une question puis s'y est mis tout seul (JERVIS_RELANCE_ACTION) : ton « non » l'arrête.
                         print(f"✋ Toi : {entendu}")
                         tts.taire()
                         cerveau.couper()
@@ -781,6 +783,11 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                             coupure["texte"] = entendu
                             return
                         if suite_de_ta_phrase(entendu, debut, par_dessus, toi):
+                            if cerveau.glisser(entendu):  # déjà en train d'agir : il garde ce qu'il a fait et l'ajoute
+                                print(f"🧑 Toi (suite, il continue son travail) : {entendu}")
+                                tts.taire()
+                                baisser(False)
+                                continue
                             # Il avait cru ta phrase finie : il lâche ce qu'il commençait et repart avec tout.
                             print(f"🧑 Toi (suite) : {entendu}")
                             tts.taire()
@@ -816,7 +823,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     # "fusion" : ce que tu dis avant sa réponse peut être la suite de ta demande (pas pour une tâche de fond).
     # "recents" : ses dernières phrases [fin, texte] (fin = inf tant qu'il la dit), pour reconnaître son écho.
     guet: dict = {"tache": None, "arret": None, "dit": "", "ajout": [], "parle": None, "recents": [],
-                  "retiens": 0.0, "fin_voix": 0.0, "vrai": False, "depart": 0.0, "fusion": False}
+                  "retiens": 0.0, "fin_voix": 0.0, "vrai": False, "depart": 0.0, "fusion": False, "demande": ""}
 
     def dit_recemment(debut: float) -> str:
         """Ce qu'il a dit pendant que tu parlais (ou juste avant) : le seul écho possible de sa voix. Un « stop »
@@ -885,7 +892,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         coupure["texte"] = coupure["suite"] = None
         guet["dit"] = ""
         guet["ajout"] = []
-        guet.update(vrai=False, retiens=0.0, fusion=fusion, garder=fusion)
+        guet.update(vrai=False, retiens=0.0, fusion=fusion, garder=fusion, demande=texte)
         depart = guet["depart"] = time.monotonic()
         texte = stt.avec_autres_ecoutes(texte, chrono.pop("autres_ecoutes", []))  # tes phrases chuchotées
         mesure = dict(chrono)  # un oui/non entendu pendant la réponse ne doit pas fausser la mesure
@@ -955,7 +962,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             return
         guet["dit"] = texte
         guet["parle"] = texte
-        guet.update(vrai=True, retiens=0.0, fusion=False)
+        guet.update(vrai=True, retiens=0.0, fusion=False, demande="")
         lancer_guet()
         try:
             await tts.parler(texte)

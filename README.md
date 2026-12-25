@@ -313,6 +313,13 @@ Son nom se change avec `JERVIS_PRENOM` (voir les réglages) ; `JERVIS_PRENOM=Jar
     en cours et change de cap si c'est une correction. S'il ne travaille pas (il réfléchit, il va répondre), il
     s'arrête et répond à ta nouvelle phrase. Un « ouais », un bout de phrase en l'air ou une voix qui n'est pas
     la tienne ne comptent pas. `JERVIS_ECOUTE_PENDANT_TRAVAIL=non` remet l'ancien « noté pour juste après ».
+  - **Il agit au lieu de te rendre la balle** : tu donnes un ordre et il répond « tu veux que je le fasse ? » ou
+    « dis-moi lequel » ? Il est relancé une fois, cherche seul ce qui manque, prend le choix le plus probable et te
+    dit lequel. Dis « non » et il s'arrête. Jamais pour payer, envoyer, publier ou supprimer, ni après un refus.
+    `JERVIS_RELANCE_ACTION=non` pour l'enlever.
+  - **Une vidéo en anglais à côté ne le détourne plus** : pendant qu'il travaille sur une demande en français,
+    une phrase en anglais (4 mots ou plus) est ignorée, sauf avec son nom ou un « stop ». Et si tu continues ta phrase
+    alors qu'il agit déjà, il l'ajoute à son travail au lieu de tout recommencer.
   - Parler juste après un « Voyons… » ou un « Je regarde. » ne le coupe plus : avant, le temps que ta phrase
     soit transcrite, son « Je regarde. » était fini, et il recommençait sa réponse (« Je regarde. » deux fois).
     Il ne dit d'ailleurs plus deux fois de suite la même phrase d'attente.
@@ -2548,6 +2555,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_CONFIRMATION_VOIX` | oui | un « oui » sensible doit être de ta voix (si elle est apprise) ; `non` pour couper |
 | `JERVIS_MODELE` | sonnet | modèle Claude (`sonnet` conseillé ; `opus` plus fort mais plus lent) |
 | `JERVIS_REFLEXION` | oui | `non` = il ne réfléchit plus avant de répondre (un peu plus rapide, moins malin) |
+| `JERVIS_RELANCE_ACTION` | oui | il te rend la balle après un ordre : relancé une fois pour le faire (jamais pour payer, envoyer, publier, supprimer). `non` = il attend ta réponse |
 | `JERVIS_EFFORT` | low | `low` = le plus rapide à l'oral (sa première phrase arrive 0,2 à 0,3 s plus tôt) ; `medium`, `high` = réfléchit plus. Les grosses tâches partent chez l'expert, qui garde son effort |
 | `JERVIS_DEBUT_TOT_CARACTERES` | 35 | une longue première phrase part à la voix dès sa première virgule (après au moins ce nombre de caractères et 6 mots) au lieu d'attendre le point ; `0` = il attend toujours le point |
 | `JERVIS_FOLLOW_UP_S` | 30 | secondes pour commencer ta phrase suivante sans redire son nom (repart à chaque échange) |

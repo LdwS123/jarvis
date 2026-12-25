@@ -106,6 +106,10 @@ MODELE_CLAUDE = _env("MODELE", "sonnet")
 # chez l'expert (plus bas), qui garde son propre effort.
 REFLEXION = _env("REFLEXION", "oui").lower() not in {"non", "off", "0"}
 EFFORT = _env("EFFORT", "low")
+# Tu lui donnes un ordre et il te rend la balle (« tu veux que je le fasse ? », « dis-moi lequel ») : une seule fois par
+# demande, il est relancé pour le faire avec le meilleur choix. Jamais après un refus, ni pour payer, envoyer, publier
+# ou supprimer.
+RELANCE_ACTION = _env("RELANCE_ACTION", "oui").lower() not in {"non", "off", "0"}
 # Il commence à parler sans attendre la fin de sa première phrase : dès qu'une virgule (ou « ; », « : ») tombe après
 # au moins DEBUT_TOT_CARACTERES caractères, ce premier morceau part à la voix. 0 = il attend toujours le point.
 DEBUT_TOT_CARACTERES = int(_env("DEBUT_TOT_CARACTERES", "35"))

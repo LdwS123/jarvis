@@ -459,6 +459,15 @@ for entendu, attendu in [("stop, mets du jazz", True), ("non mais arrête", True
     verifier(f"vraie interruption ? « {entendu} »", m.est_interruption(entendu, "Je regarde tes mails."), attendu)
 verifier("anglais d'une autre voix : une vidéo, même si tu parles anglais",
          [m.video_en_anglais(t, False) for t in ("But we can all need to.", "Yeah, bro.")], [True, True])
+verifier("il travaille sur une demande en français : l'anglais d'à côté ne le détourne pas",
+         [m.anglais_d_a_cote(t, d) for t, d in [
+             ("But we can all need to do this", "ouvre mes mails et trie les promos"),
+             ("But we can all need to do this", "open my mails and sort them for me please"),
+             ("Steve what is the time in there", "ouvre mes mails et trie les promos"),
+             ("stop", "ouvre mes mails et trie les promos"), ("et efface aussi les promos", "ouvre mes mails et trie"),
+             ("But we can all need to do this", "")]], [True, False, False, False, False, False])
+verifier("un « non » à sa question l'arrête", [bool(m.NON.match(t)) for t in ("Non.", "nan laisse", "le deuxième", "Nonante")],
+         [True, True, False, False])
 verifier("ta voix, ou pas encore apprise : ton anglais passe",
          [m.video_en_anglais("But we can all need to.", toi) for toi in (True, None)], [False, False])
 verifier("le français, son nom et « stop » passent toujours",
@@ -1005,6 +1014,65 @@ verifier("chaque demande est plus longue que la précédente",
          len(m.DEMANDES_PHRASE[1]) > len(m.DEMANDES_PHRASE[0]), True)
 verifier("ancienne boucle : « oui, vas-y » ne suffit plus comme phrase demandée",
          all("« oui, vas-y »" not in d for d in m.DEMANDES_PHRASE), True)
+
+# --- Il te rend la balle : relancé une fois pour agir -----------------------------------------------------------------
+for phrase, attendu in [
+        ("Tu veux que je le fasse ?", True), ("J'ai trouvé trois styles. Dis-moi lequel.", True),
+        ("Colle-moi les quatre liens et je lance.", True), ("Je le fais quand tu me donnes le feu vert.", True),
+        ("Tu préfères lequel ?", True), ("Tu veux que je lance les trois étapes, oui ou non ?", True),
+        ("Dis-moi le mot-clé ManyChat à mettre.", True),
+        ("C'est fait, le montage est prêt.", False), ("Dis-moi quand tu veux reprendre.", False),
+        ("Dis-moi ce que tu vois.", False), ("Si tu veux, je peux le ranger.", False), ("T'as veillé tard ?", False),
+        ("Tu veux que je paie avec la carte enregistrée ?", False), ("Tu veux que je l'envoie à Léa ?", False),
+        ("Le mail est prêt. Tu confirmes l'envoi ?", False), ("Tu veux que je supprime le dossier ?", False),
+        ("Tu veux que je le publie ?", False), ("Donne-moi le code reçu par SMS.", False), ("", False)]:
+    verifier(f"rend la balle ? « {phrase} »", _nat.rend_la_balle(phrase), attendu)
+
+
+class ClaudeRelance(FauxClaude):
+    """Une réponse par question posée ; un outil refusé avant la première si `refus`."""
+    def __init__(self, reponses, refus=False):
+        self.reponses, self.demandes, self.refus = reponses, [], refus
+
+    async def query(self, t): self.demandes.append(t)
+
+    async def receive_response(self):
+        if self.refus:
+            from claude_agent_sdk import ToolResultBlock, ToolUseBlock, UserMessage
+            yield AssistantMessage(content=[ToolUseBlock("t1", "clic", {})], model="m", parent_tool_use_id=None)
+            yield UserMessage(content=[ToolResultBlock("t1", "L'utilisateur a refusé. N'insiste pas.", True)])
+        self.morceaux = self.reponses[len(self.demandes) - 1]
+        async for message in super().receive_response():
+            yield message
+
+
+async def relances(demande, *reponses, refus=False, ecrit=None):
+    dit = []
+
+    async def parler(p): dit.append(p)
+    async def confirmer(q): return True
+    c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None, patience=False)
+    c._client = ClaudeRelance(reponses, refus)
+    await c.demander(demande, **({"ecrit": ecrit} if ecrit else {}))
+    return len(c._client.demandes), dit
+
+QUESTION = ["Tu veux que ", "je le fasse ?"]
+_rel = lambda *a, **k: asyncio.run(relances(*a, **k))  # noqa: E731
+verifier("un ordre, une question en retour : relancé, et il le fait",
+         _rel("monte la vidéo de ce matin", QUESTION, ["C'est ", "monté."]), (2, ["Tu veux que je le fasse ?", "C'est monté."]))
+verifier("une seule relance, même s'il redemande", _rel("monte la vidéo de ce matin", QUESTION, QUESTION)[0], 2)
+verifier("son « RIEN » ne se dit pas", _rel("je pensais à la vidéo", QUESTION, ["RI", "EN"]), (2, ["Tu veux que je le fasse ?"]))
+verifier("pas de relance : il a agi", _rel("monte la vidéo de ce matin", ["C'est monté."])[0], 1)
+verifier("pas de relance : phrase trop courte ou coupée",
+         [_rel(t, QUESTION)[0] for t in ("ah bon", "mets-moi un coup de f")], [1, 1])
+verifier("pas de relance : un compte rendu n'est pas ta demande",
+         _rel("(ta ronde) Voici ce que ta ronde vient de relever", QUESTION)[0], 1)
+verifier("pas de relance après un refus", _rel("monte la vidéo de ce matin", QUESTION, refus=True)[0], 1)
+brain.config.RELANCE_ACTION = False
+verifier("JERVIS_RELANCE_ACTION=non", _rel("monte la vidéo de ce matin", QUESTION)[0], 1)
+brain.config.RELANCE_ACTION = True
+verifier("ses consignes lui disent d'agir d'abord", "Agis d'abord." in brain._consignes(False), True)
+verifier("la relecture n'apprend plus à demander", "jamais « demander »" in brain.EXTRACTION, True)
 
 verifier("un tic seul (« Je comprends. ») ne se dit pas", (_nat.nettoyer("Je comprends.", True), _nat.nettoyer("Parfait.", True)), ("", "Parfait."))
 verifier("« Si tu veux, je peux… » en fin de réponse est enlevé",
