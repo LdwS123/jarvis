@@ -221,6 +221,8 @@ client = FauxClient(["jervis", "deepwiki", "notes", "arxiv", "claude.ai Canva", 
 asyncio.run(brain.couper_intrus(client))
 verifier("couper_intrus : les extras restent, l'intrus part", sorted(client.coupes), ["claude.ai Canva", "intrus"])
 
+verifier("ses consignes demandent une preuve avant « c'est fait »", "pas vérifié" in brain._consignes(False), True)
+
 extras._programme = vrai_programme
 print(f"\n{'✅' if not echecs else '❌'} serveurs MCP en plus : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)
