@@ -12,6 +12,8 @@ import time
 from contextlib import redirect_stdout
 from types import SimpleNamespace
 
+import numpy as np
+
 threading.Timer(40, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
 from jervis import appareils, audio, config, voix  # noqa: E402
@@ -180,6 +182,7 @@ def nouvelles_oreilles() -> audio.Oreilles:
     o._dernier_rappel = time.monotonic()
     o._branches = (None, None, None)
     o._ajouter = lambda bloc: None
+    o._fil_son = threading.current_thread()
     o._ouvrir()
     return o
 
@@ -198,6 +201,25 @@ verifier("au départ : sa voix passe par le flux (anti-écho)", (o.haut_parleur 
          (True, True))
 verifier("au départ : l'anti-écho attend les latences du Mac", o._anti_echo.delai, 30)
 verifier("rien n'a changé : on ne rouvre pas", o._a_rouvrir(), None)
+
+
+# Un bloc abîmé (casque arraché en plein son) est jeté, et le fil continue d'entendre la suite
+def bloc_abime():
+    p, _ = muet(nouvelles_oreilles)
+    recus = []
+    p._anti_echo, p._ajouter = None, recus.append
+    p._brut.put((None, None))
+    p._brut.put((np.zeros(4800, dtype=np.int16), np.zeros(4800, dtype=np.int16)))
+    fil = p._lancer_fil_son()
+    limite = time.monotonic() + 5
+    while not recus and time.monotonic() < limite:
+        time.sleep(0.02)
+    vivant = fil.is_alive()
+    p._ferme.set()
+    fil.join(2)
+    return len(recus), vivant
+
+verifier("un bloc de son abîmé ne rend pas Steve sourd", muet(bloc_abime)[0], (1, True))
 
 # Tes AirPods se connectent : macOS les prend comme micro et comme sortie.
 fini = []

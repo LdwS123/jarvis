@@ -542,7 +542,9 @@ verifier("éveil : coupé par défaut, rien ne tient l'écran", (len(cafes), att
 config.RESTER_EVEILLE, config.REVERROUILLER = True, True
 attente.demande_de("voix")   # tu viens de lui parler : tu es devant
 avant = pmset()
-asyncio.run(travail("+", "+"))
+async def ensemble():
+    await asyncio.gather(attente.tenir(), attente.tenir())   # deux demandes au même instant
+asyncio.run(ensemble())
 verifier("éveil : un seul caffeinate pour deux travaux", (len(cafes), cafes[0].fini), (1, False))
 asyncio.run(travail("-"))
 verifier("éveil : tenu tant qu'un travail dure", cafes[0].fini, False)

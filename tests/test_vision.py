@@ -466,6 +466,9 @@ for cible in ("la camera", "le partage", "me filmer", "de me regarder", "tes yeu
 
 for phrase in ("arrête le direct", "coupe le direct", "stop the camera", "quand je dis arrête la caméra, arrête-la"):
     verifier(f"« {phrase} » : il coupe", vision.arret_demande(phrase), True)
+for phrase in ("arrête d'enregistrer mon écran", "arrête de partager l'écran", "stop de capturer mon écran",
+               "n'arrête pas la musique, coupe la caméra", "ne ferme pas la page, arrête la caméra"):
+    verifier(f"« {phrase} » : il coupe", vision.arret_demande(phrase), True)
 # Une négation, ou l'écran tout court (« éteins l'écran » est pour Claude, qui éteint l'écran) : rien n'est coupé
 for phrase in ("ne coupe pas la caméra", "n'arrête pas le direct", "arrête pas la caméra", "éteins l'écran",
                "ferme l'écran", "coupe le son de la vidéo à l'écran"):

@@ -14,6 +14,7 @@ import math
 import re
 import threading
 import time
+import traceback
 import unicodedata
 
 from . import (bureau, chat, compteur, config, dev, langues, oral, poche, reunion, telephone, touche, tts, vocal,
@@ -57,19 +58,42 @@ NON = re.compile(r"\b(non|nan|surtout pas|annule|arrête|stop|laisse tomber|atte
                  r"|(?:n['’]|ne )?y va(?:s)? pas|ne fonce pas)\b",
                  re.IGNORECASE)
 # « pas de souci », « n'hésite pas » : des oui qui contiennent « pas ».
-OUI_MALGRE_PAS = re.compile(r"\b(pas de (?:souci|soucis|problème)|n'hésite pas|pourquoi pas)\b", re.IGNORECASE)
+OUI_MALGRE_PAS = re.compile(r"\b(pas de (?:souci|soucis|problème)|aucun (?:souci|problème)|n'hésite pas|pourquoi pas"
+                            r"|(?:ça|cela) (?:ne )?me dérange pas)\b", re.IGNORECASE)
+# « t'inquiète », « et n'oublie pas la pièce jointe » : ni un oui ni un non, il ne les compte pas.
+_NEUTRE = re.compile(r"\b((?:ne )?t'inquiète(?: pas)?|(?:ne )?t'en fais pas|(?:c'est|ce n'est) pas grave|n'oublie pas"
+                     r"|(?:ne )?me (?:re)?demande (?:pas|plus)|pas (?:la peine|besoin) de (?:me )?(?:re)?demander)\b",
+                     re.IGNORECASE)
+# Un « pas » suffit à retourner sa moitié de phrase : « je veux pas », « je suis pas d'accord », « n'envoie rien ».
+_NEGATION = re.compile(r"\b(?:pas|jamais|rien|ne|aucune?)\b|\bn'|\b(?:veux|voudrais) plus\b(?! (?:de\b|d'|que\b))",
+                       re.IGNORECASE)
+
+
+def _oui_et_non(reponse: str) -> tuple[bool, bool]:
+    """(il y a un oui, il y a un non), lus morceau par morceau : le « oui » d'un morceau nié n'en est pas un."""
+    texte = reponse.replace("’", "'")
+    oui, non = bool(OUI_MALGRE_PAS.search(texte)), False
+    for morceau in re.split(r"[,.;:!?…]+", _NEUTRE.sub(" ", OUI_MALGRE_PAS.sub(" ", texte))):
+        if _NEGATION.search(morceau):
+            non = True
+            continue
+        non = non or bool(NON.search(morceau))
+        oui = oui or bool(OUI.search(NON.sub(" ", morceau)))
+    return oui, non
 
 
 def lire_accord(reponse: str | None) -> bool | None:
-    """Oui → True, non → False, rien de clair (« hein ? », une autre phrase, « non non vas-y ») → None."""
-    if not reponse:
-        return None
-    sans_oui_pas = OUI_MALGRE_PAS.sub(" ", reponse)
-    non = bool(NON.search(sans_oui_pas))
-    oui = bool(OUI_MALGRE_PAS.search(reponse) or OUI.search(NON.sub(" ", sans_oui_pas)))  # « n'envoie pas » ≠ envoie
-    if oui != non:
-        return oui
-    return None
+    """Oui → True, non → False, rien de clair (« hein ? », une autre phrase, « non non, vas-y ») → None."""
+    oui, non = _oui_et_non(reponse) if reponse else (False, False)
+    return oui if oui != non else None
+
+
+def accord_ecrit(texte: str) -> bool | None:
+    """Par écrit, 👍 et 👎 comptent aussi ; mais « ok, ne le supprime pas » reste flou, jamais un oui."""
+    from . import distance
+    return distance.accord_simple(texte) if _oui_et_non(texte) == (False, False) else lire_accord(texte)
+
+
 # Tu décroches : il attend un vrai « allô » (pas un bruit de la pièce, ni une télé qui parle près du Mac).
 DECROCHE = re.compile(r"\b(?:all[ôo]|oui|ouais|salut|bonjour|bonsoir|coucou|hello|hey|vas[- ]y|je t'?[ée]coute|"
                       + re.escape(config.PRENOM) + r")\b", re.IGNORECASE)
@@ -182,15 +206,26 @@ FRANCAIS = frozenset("le la les un une des de du et est je tu il on pas ça que 
                      "tes mes c'est j'ai t'as".split())
 
 
-def en_anglais(texte: str) -> bool:
+def en_anglais(texte: str, meme_si_tu_le_parles: bool = False) -> bool:
     """Une vidéo YouTube en anglais, pas toi : beaucoup de petits mots anglais, presque aucun français.
-    Jamais quand tu lui parles toi-même anglais (JERVIS_LANGUES) : ton anglais n'est pas une vidéo."""
-    mots = re.findall(r"[\w']+", texte.casefold())
-    if len(mots) < 4 or langues.parle("en"):
+    Jamais quand tu lui parles toi-même anglais (JERVIS_LANGUES) : ton anglais n'est pas une vidéo. Sauf
+    `meme_si_tu_le_parles` : quand la voix entendue n'est pas la tienne."""
+    mots = re.findall(r"[\w']+", texte.casefold().replace("’", "'"))
+    if len(mots) < 4 or (langues.parle("en") and not meme_si_tu_le_parles):
         return False
     anglais = sum(m in ANGLAIS for m in mots) / len(mots)
     francais = sum(m in FRANCAIS for m in mots) / len(mots)
     return anglais >= 0.25 and francais < 0.08
+
+
+def video_en_anglais(texte: str, toi: bool | None) -> bool:
+    """De l'anglais (« Yeah, bro. ») dit par une voix qui n'est pas la tienne (`toi` faux) : la vidéo que tu regardes.
+    Ta voix reconnue, ou pas encore apprise (None), passe toujours ; son nom et un « stop » net aussi."""
+    if toi is not False or NOM.search(texte) or stop_net(texte):
+        return False
+    from . import stt
+
+    return en_anglais(texte, meme_si_tu_le_parles=True) or stt.semble_anglais(texte)
 
 
 # Les mots qu'on trouve dans presque toutes tes phrases. Une phrase de quatre mots ou plus qui n'en contient
@@ -295,8 +330,20 @@ def _sans_nom(texte: str) -> str:
     return re.sub(r"\s+", " ", SALUTATION.sub("", NOM.sub(" ", texte).strip(" ,.!?"))).strip().replace("’", "'")
 
 
-def fin_de_conversation(texte: str) -> bool:
-    return bool(FIN_DE_CONVERSATION.match(_sans_nom(texte)) or VEILLE.match(_sans_nom(texte)))
+# « Non », « parfait », « c'est bon » juste après sa question : c'est ta réponse, pas un au revoir. Sauf s'il
+# demandait seulement « autre chose ? » : là, « non » veut bien dire que c'est fini.
+REPONSE_COURTE = re.compile(r"^(?:(?:non|nan|ok|okay|bon|ah|bah|rien|parfait|super|c'est bon|ça ira|ça va aller)\b\W*)+$",
+                            re.IGNORECASE)
+AUTRE_CHOSE = re.compile(r"\b(?:autre chose|besoin de (?:moi|quelque)|quoi d'autre|je peux t'aider)\b[^.!?]*\?\W*$",
+                         re.IGNORECASE)
+
+
+def fin_de_conversation(texte: str, question: str = "") -> bool:
+    """Tu prends congé ? `question` : sa dernière réponse, au cas où elle finit par une question."""
+    nu, question = _sans_nom(texte), question.replace("’", "'").rstrip(" »\"")
+    if question.endswith("?") and REPONSE_COURTE.match(nu) and not AUTRE_CHOSE.search(question):
+        return False
+    return bool(FIN_DE_CONVERSATION.match(nu) or VEILLE.match(nu))
 
 
 def veille_demandee(texte: str) -> bool:
@@ -342,10 +389,44 @@ def direct_deja_annonce(recents: list, maintenant: float, fenetre: float = 20.0)
                and re.search(r"\bregard", texte, re.IGNORECASE) for fin, texte in recents[-2:])
 
 
+# « Je t'attends », « ça l'arrête » : le mot du stop y est, l'ordre n'y est pas.
+_PAS_UN_ORDRE = re.compile(r"(?:\b(?:je|tu|il|elle|on|qui|ça|que|le|la|un|une|au|en|ne|a|the|to)\s+|\b(?:[lmst]|qu)['’])$",
+                           re.IGNORECASE)
+
+
+def _stops(entendu: str) -> list[str]:
+    """Les mots d'arrêt qui sont vraiment des ordres : la phrase s'ouvre dessus (« arrête, mets du jazz »), ou elle
+    est courte et finit dessus (« mais arrête »). Pas « le bus s'arrête où », ni le « stop » d'une vidéo."""
+    if stop_net(entendu):
+        return [m.group() for m in STOP.finditer(entendu)]
+    ordres = []
+    for morceau in re.split(r"[,.;:!?…]+|\b(?:et|mais)\b", extraire_commande(entendu) or entendu, flags=re.IGNORECASE):
+        nu = AUTOUR_DU_STOP.sub(" ", morceau).strip()
+        mots = [m for m in STOP.finditer(nu) if m.group().casefold() != "c'est bon"]
+        if mots and mots[0].start() == 0:
+            ordres.append(mots[0].group())
+        elif mots and mots[-1].end() == len(nu) and len(re.findall(r"\w+", nu)) <= 5 \
+                and not _PAS_UN_ORDRE.search(nu[:mots[-1].start()]):
+            ordres.append(mots[-1].group())
+    return ordres
+
+
 def est_interruption(entendu: str, dit: str) -> bool:
-    """Le micro entend aussi sa propre voix : un mot ne compte que s'il n'est pas dans sa phrase à lui."""
+    """Son nom ou un vrai ordre d'arrêt. Le micro entend aussi sa propre voix : un mot ne compte que s'il n'est
+    pas dans sa phrase à lui."""
     dit = dit.casefold()
-    return any(m.group().casefold() not in dit for rx in (NOM, STOP) for m in rx.finditer(entendu))
+    return any(mot.casefold() not in dit for mot in [*(m.group() for m in NOM.finditer(entendu)), *_stops(entendu)])
+
+
+async def sans_mourir(travail, quoi: str, pause: float = 1.0, fini=lambda: False) -> None:
+    """Une oreille qui tombe se relève : une erreur imprévue s'écrit dans le journal et le travail repart. Avant,
+    il restait sourd (ou muet par écrit) jusqu'au redémarrage. `fini` : plus besoin de repartir."""
+    while not fini():
+        try:
+            return await travail()
+        except Exception as e:
+            print(f"⚠️  {quoi} : {type(e).__name__} : {str(e)[:200]}. Je relance.", flush=True)
+            await asyncio.sleep(pause)
 
 
 class Etat:
@@ -660,6 +741,9 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                         await asyncio.to_thread(stt.transcrire, phrase.audio, oreilles.anti_echo) or "")
                     if hors_alphabet(entendu):
                         entendu = ""  # le bruit d'une vidéo dans une autre écriture : pas toi
+                    elif video_en_anglais(entendu, a_toi(phrase)):
+                        print(f"   \033[2m(de l'anglais, pas ta voix : {entendu[:60]})\033[0m", flush=True)
+                        entendu = ""
                     if getattr(phrase, "inconnue", False):
                         # Pas ta voix, ou ta voix couverte par la sienne (le score baisse quand vous parlez en
                         # même temps) : seul un « stop » net compte. Le reste, il l'ignore comme avant.
@@ -778,7 +862,9 @@ async def mode_vocal(etat: Etat | None = None) -> None:
 
     def lancer_guet() -> None:
         guet["arret"] = threading.Event()
-        guet["tache"] = asyncio.create_task(guetter(guet, guet["arret"]))
+        guet["tache"] = asyncio.create_task(
+            sans_mourir(lambda arret=guet["arret"]: guetter(guet, arret), "l'écoute pendant son travail", 0.5,
+                        guet["arret"].is_set))
 
     async def suspendre_guet() -> bool:
         """Arrête le guet et libère le micro. Renvoie vrai s'il tournait."""
@@ -786,8 +872,10 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         if tache is None:
             return False
         guet["arret"].set()
-        await tache
-        guet["tache"] = None
+        try:
+            await tache
+        finally:
+            guet["tache"] = None
         return True
 
     async def demander(texte: str, fusion: bool = True) -> None:
@@ -925,8 +1013,10 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                     # l'action (pas de oui, pas d'action) et ta phrase lui arrive juste après.
                     guet["ajout"].append(reponse)
                     return False
-                if essai < 2:  # pas compris : on redemande au lieu de prendre ça pour un refus
-                    await parler("Pardon, c'est oui ou non ?" if reponse else "Oui ou non ?", interruptible=False)
+                if reponse and essai < 2:  # pas compris : on redemande au lieu de prendre ça pour un refus
+                    await parler("Pardon, c'est oui ou non ?", interruptible=False)
+                elif not essai:  # un silence : il le redit une fois, puis le petit son suffit
+                    await parler("Oui ou non ?", interruptible=False)
         finally:
             if reprendre and not coupure["texte"]:
                 etat("reflechit")
@@ -980,6 +1070,16 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                 prevenu = True
         return None, False
 
+    async def poser_la_question(ev: Evenement) -> None:
+        """La question d'une tâche de fond, à voix haute. Quoi qu'il arrive au micro, la tâche a sa réponse (non) :
+        elle n'attend jamais dans le vide. None (tu n'es pas là) : elle la relaie à l'iPhone."""
+        ok: bool | None = False
+        try:
+            ok = await confirmer(ev.texte, relayer=False)
+        finally:
+            if ev.futur and not ev.futur.done():
+                ev.futur.set_result(ok)
+
     async def dire_evenements() -> tuple[str | None, str | None]:
         """Dit ce qu'il a à te dire de lui-même : questions de tes tâches de fond, annonces, tâches finies (celles
         qui ont fini en même temps : un seul compte rendu), actions programmées.
@@ -991,9 +1091,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                 if ev.futur is not None and ev.futur.done():
                     continue  # la tâche n'attend plus la réponse (annulée, ou trop tard)
                 tts.bip()
-                ok = await confirmer(ev.texte, relayer=False)  # None (pas là) : la tâche la relaie à l'iPhone
-                if ev.futur and not ev.futur.done():
-                    ev.futur.set_result(ok)
+                await poser_la_question(ev)
                 if ajout := prendre_ajout():  # tu as parlé d'autre chose à la place d'un oui ou d'un non
                     return comme_ajout(ajout), None
                 continue
@@ -1060,7 +1158,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                 etat("ecoute")
                 fin = time.monotonic() + delai  # et il t'écoute à nouveau, comme après une réponse
                 continue
-            if suite and en_anglais(suite) and not NOM.search(suite):
+            autre_voix = oreilles.voix_connue and (voix := chrono.get("voix")) is not None and voix < config.SEUIL_VOIX
+            if suite and en_anglais(suite, meme_si_tu_le_parles=autre_voix) and not NOM.search(suite):
                 print(f"   \033[2m(en anglais, sûrement une vidéo : ignoré : {suite})\033[0m", flush=True)
                 continue
             if suite and charabia(suite) and not NOM.search(suite):
@@ -1077,9 +1176,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     async def repondre_questions() -> None:
         """Les questions de tes tâches de fond, posées dès qu'il y a un blanc dans la conversation."""
         while ev := standard.prendre(("question",)):
-            ok = await confirmer(ev.texte, relayer=False)
-            if ev.futur and not ev.futur.done():
-                ev.futur.set_result(ok)
+            await poser_la_question(ev)
 
     async def reprendre_avec_suite(commande: str) -> str:
         """Ta demande en entier : le début (sur lequel il s'était lancé), ce que tu as ajouté, et la fin
@@ -1096,7 +1193,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
 
     async def regarder_ensemble() -> str | None:
         """Le direct avec Gemini (endirect.py), le micro pour lui seul. Rend ce qu'il confie à Claude (avec ce qui
-        s'est dit pendant le direct), ou None. « Je regarde avec toi. » seulement si sa réponse ne l'a pas déjà dit."""
+        s'est dit pendant le direct), ou None. Un petit son quand il commence, sauf si sa réponse vient de l'annoncer."""
         if oreilles.haut_parleur is None:  # sans le flux duplex, pas d'anti-écho : il s'entendrait parler
             await parler("Pour regarder avec toi en direct, il me faut le micro avec l'anti-écho, et il n'est pas "
                          "actif là.", interruptible=False)
@@ -1109,7 +1206,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             await parler(endirect.SANS_CLE, interruptible=False)
             return None
         if not direct_deja_annonce(guet["recents"], time.monotonic()):
-            await parler("Je regarde avec toi.", interruptible=False)
+            tts.bip()  # un petit son suffit : il regarde
         etat("parle")
         async with micro:
             bilan = await endirect.regarder_avec_moi(oreilles, journal=lambda texte: print(texte, flush=True))
@@ -1120,7 +1217,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         elif bilan.raison == "ecran":
             await parler("Tu as coupé le partage : je ne regarde plus. Le reste continue.", interruptible=False)
         elif bilan.raison == "camera":  # « arrête la caméra » pendant le direct : tu entends que c'est fait
-            await parler("C'est coupé, je ne regarde plus.", interruptible=False)
+            await parler("C'est coupé.", interruptible=False)
         elif bilan.raison == "silence":
             await parler("Je ne regarde plus, personne ne parlait.", interruptible=False)
         elif bilan.raison == "duree":
@@ -1139,7 +1236,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                              "directement.", interruptible=False)
                 return None
             if not await confirmer(f"Je m'occupe de ça : {bilan.consigne.rstrip(' .!?…')} ?"):
-                await parler("D'accord, je n'y touche pas.", interruptible=False)
+                await parler("D'accord.", interruptible=False)
                 return None
             confirme = True
         print(f"🎥 → Claude : {bilan.consigne}", flush=True)
@@ -1163,12 +1260,12 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                 vision.reprendre_si_demande(commande)
             if vision.arret_demande(commande):  # « arrête la caméra » : fait tout de suite, sans Claude
                 vision.couper_a_la_demande()
-                await parler("C'est coupé, je ne regarde plus.", interruptible=False)
+                await parler("C'est coupé.", interruptible=False)
                 commande = await ecouter_suite()
                 continue
             if vision.a_regarder(commande):
                 threading.Thread(target=vision.reveiller, daemon=True, name="regard").start()
-            if fin_de_conversation(commande):
+            if fin_de_conversation(commande, cerveau.derniere_reponse):
                 discussion["active"] = False
                 await parler("Je me mets en veille." if veille_demandee(commande) else "À plus tard.",
                              interruptible=False)
@@ -1391,7 +1488,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     chat.MESSAGERIE.brancher(asyncio.get_running_loop())
     # Tu prends ton téléphone pour lui parler : sa voix sur le Mac s'arrête (dans sa boucle, pas dans le serveur)
     poche.TAIRE_LE_MAC = lambda boucle=asyncio.get_running_loop(): boucle.call_soon_threadsafe(tts.taire)
-    par_ecrit = asyncio.create_task(repondre_par_ecrit())
+    par_ecrit = asyncio.create_task(sans_mourir(repondre_par_ecrit, "le chat écrit"))
     iphone: list[asyncio.Task] = []
     boites: list = []   # d'où tu lui écris depuis l'iPhone : iMessage, WhatsApp « Message à moi-même »
     from . import distance
@@ -1403,8 +1500,6 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         if not discussion["active"]:
             cerveau.fin_de_conversation()
 
-    def accord(t: str) -> bool | None:
-        return a if (a := lire_accord(t)) is not None else distance.accord_simple(t)  # (accord_simple connaît 👍)
     if config.IMESSAGE.lower() not in {"non", "off", "0"}:
         # Ta conversation avec toi-même dans Messages : tu lui écris (ou le dictes à Siri) depuis l'iPhone,
         # il répond dans le même fil. Il faut l'Accès complet au disque pour lire Messages.
@@ -1413,12 +1508,12 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                                                                                  boite.fil),
                                envoyer_son=lambda adresse, son: outils._applescript(outils._IMESSAGE_SON, adresse,
                                                                                     str(son), boite.fil),
-                               dire=tts.vocal_en_fichier, accord=accord, journal=noter, suspect=cerveau.lu_dehors)
+                               dire=tts.vocal_en_fichier, accord=accord_ecrit, journal=noter, suspect=cerveau.lu_dehors)
         boites.append(boite)
     if config.WHATSAPP_MOI.lower() not in {"non", "off", "0"} and (distance.WHATSAPP_GROUPE / "ChatStorage.sqlite").exists():
         # Ta discussion WhatsApp « Message à moi-même » : une seule bulle par message. Il répond par WhatsApp
         # (écrit, ou en vrai vocal si tu lui as parlé).
-        boites.append(distance.BoiteWhatsApp(accord=accord, journal=noter, suspect=cerveau.lu_dehors))
+        boites.append(distance.BoiteWhatsApp(accord=accord_ecrit, journal=noter, suspect=cerveau.lu_dehors))
     async def relayer(question: str, delai: float | None = None) -> bool | None:
         """Une question restée sans réponse à voix haute (un CAPTCHA, une double vérification, la question d'une
         tâche de fond) alors que tu n'es pas devant le Mac : elle part sur ton iPhone, là où tu lui as écrit en
@@ -1528,11 +1623,18 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     # d'abord si tu ne lui as encore rien écrit).
     from . import reponses
 
+    envois: set[asyncio.Task] = set()  # sans référence gardée, Python peut jeter une tâche avant qu'elle finisse
+
+    def envoyer_derriere(travail) -> None:
+        tache = asyncio.create_task(travail)
+        envois.add(tache)
+        tache.add_done_callback(envois.discard)
+
     def prevenir_repondeur(texte: str) -> None:
         print(f"   {texte}", flush=True)
-        asyncio.create_task(notifier(config.PRENOM, texte))
+        envoyer_derriere(notifier(config.PRENOM, texte))
         if boites and config.REPONDEUR_IPHONE:
-            asyncio.create_task(distance.la_derniere(boites).raconter(texte))
+            envoyer_derriere(distance.la_derniere(boites).raconter(texte))
     reponses.REPONDEUR.prevenir = prevenir_repondeur
     # Ce qui n'est qu'à toi (attente.py) et « appelle maman » loin du Mac : un mot écrit par le code, sur ton iPhone.
     from . import attente
@@ -1551,7 +1653,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             print(f"   ⌨️  {souci}", flush=True)
         if not souci and (conseil := touche.reglage_systeme()):
             print(f"   ⌨️  {conseil}", flush=True)
-    await parler(config.ANNONCE, interruptible=False)
+    print(f"🤖 {config.PRENOM} : {config.ANNONCE}", flush=True)  # un petit son au lieu d'une phrase : il est prêt
+    tts.bip()
     if config.MODE_REUNION:
         surveillance.demarrer()  # (après l'annonce : le standard et Claude sont prêts)
     # La santé du Mac : un souci (disque plein, batterie, une app qui s'emballe) est dit une fois par jour.
@@ -1564,59 +1667,75 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     # La veille s'arrête pour une annonce, ou pour la touche fn tapée (entre deux phrases, jamais au milieu)
     reveil_veille = touche.L_un_ou_l_autre(standard.sonnerie, touche.FN.tapee) if config.TOUCHE_FN else standard.sonnerie
 
+    async def un_tour() -> None:
+        """Un tour d'écoute : ce qu'il a à te dire, ou ta demande et la conversation qui suit."""
+        if direct["consigne"] is not None:
+            await au_telephone()
+            return
+        if appel["en_cours"]:
+            await pendant_l_appel()
+            return
+        if standard.en_attente():
+            if oreilles.en_pause or poche.au_telephone():  # micro en pause = ne pas déranger (au téléphone :
+                # il te parle là-bas) : ça attendra que tu le rallumes, ou que tu aies fini
+                await asyncio.sleep(1)
+                return
+            # Il a quelque chose à te dire : il attend un blanc. Si tu l'appelles entre-temps, toi d'abord.
+            texte, reveil = await attendre_un_blanc(en_conversation=False)
+            if texte is None:
+                await traiter_evenements()
+                print("💤 En veille.")
+                return
+        else:
+            # Veille : on réagit si le modèle a entendu le mot-clé, ou si son nom est dans la phrase transcrite.
+            # Une annonce ou une tâche finie la réveille aussi (entre deux phrases, jamais au milieu).
+            etat("veille")
+            touche.FN.prendre()  # un fn tapé avant (pendant qu'il te parlait) ne compte plus
+            texte, reveil = await entendre(None, veille=True, arret=reveil_veille)
+            if texte is None and touche.FN.prendre():
+                texte, reveil = "", True  # fn tapée : comme « Salut Steve », il attend ta demande
+                print("⌨️  fn : je t'écoute.", flush=True)
+        if texte is None or (not texte and not reveil):
+            return
+        commande = extraire_commande(texte)
+        if commande is None and reveil:  # mot-clé bien entendu (ou fn), mais nom mal écrit par la transcription
+            commande = SALUTATION.sub("", texte).strip(" ,.!?")
+        if commande is None:
+            print(f"   \033[2m(entendu sans « {n} » : {texte})\033[0m", flush=True)
+            return
+        if texte:
+            pourquoi = "fn" if chrono.get("fn") else f"« {config.PHRASE_MOTCLE} »"
+            print(f"🧑 Toi : {texte}" + (f"  \033[2m({pourquoi})\033[0m" if reveil else ""), flush=True)
+        tts.bip()
+
+        if len(commande) < 3:  # juste « Salut Steve » : on attend la suite
+            etat("ecoute")
+            commande, _ = await entendre(config.NO_SPEECH_TIMEOUT_S, garder=True)
+            if commande:
+                print(f"🧑 Toi : {commande}")
+        if commande:  # (extraire_commande a retiré le point final : on regarde la phrase d'origine)
+            commande = await completer(commande, ponctuee=bool(FIN_NETTE.search(texte)))
+
+        await converser(commande)
+        discussion["active"] = False
+        cerveau.fin_de_conversation()  # il met sa mémoire à jour pendant que tu fais autre chose
+        print("💤 En veille.")
+
+    dernier_souci = -math.inf
     try:
         while True:
-            if direct["consigne"] is not None:
-                await au_telephone()
-                continue
-            if appel["en_cours"]:
-                await pendant_l_appel()
-                continue
-            if standard.en_attente():
-                if oreilles.en_pause or poche.au_telephone():  # micro en pause = ne pas déranger (au téléphone :
-                    # il te parle là-bas) : ça attendra que tu le rallumes, ou que tu aies fini
-                    await asyncio.sleep(1)
-                    continue
-                # Il a quelque chose à te dire : il attend un blanc. Si tu l'appelles entre-temps, toi d'abord.
-                texte, reveil = await attendre_un_blanc(en_conversation=False)
-                if texte is None:
-                    await traiter_evenements()
-                    print("💤 En veille.")
-                    continue
-            else:
-                # Veille : on réagit si le modèle a entendu le mot-clé, ou si son nom est dans la phrase transcrite.
-                # Une annonce ou une tâche finie la réveille aussi (entre deux phrases, jamais au milieu).
-                etat("veille")
-                touche.FN.prendre()  # un fn tapé avant (pendant qu'il te parlait) ne compte plus
-                texte, reveil = await entendre(None, veille=True, arret=reveil_veille)
-                if texte is None and touche.FN.prendre():
-                    texte, reveil = "", True  # fn tapée : comme « Salut Steve », il attend ta demande
-                    print("⌨️  fn : je t'écoute.", flush=True)
-            if texte is None or (not texte and not reveil):
-                continue
-            commande = extraire_commande(texte)
-            if commande is None and reveil:  # mot-clé bien entendu (ou fn), mais nom mal écrit par la transcription
-                commande = SALUTATION.sub("", texte).strip(" ,.!?")
-            if commande is None:
-                print(f"   \033[2m(entendu sans « {n} » : {texte})\033[0m", flush=True)
-                continue
-            if texte:
-                pourquoi = "fn" if chrono.get("fn") else f"« {config.PHRASE_MOTCLE} »"
-                print(f"🧑 Toi : {texte}" + (f"  \033[2m({pourquoi})\033[0m" if reveil else ""), flush=True)
-            tts.bip()
-
-            if len(commande) < 3:  # juste « Salut Steve » : on attend la suite
-                etat("ecoute")
-                commande, _ = await entendre(config.NO_SPEECH_TIMEOUT_S, garder=True)
-                if commande:
-                    print(f"🧑 Toi : {commande}")
-            if commande:  # (extraire_commande a retiré le point final : on regarde la phrase d'origine)
-                commande = await completer(commande, ponctuee=bool(FIN_NETTE.search(texte)))
-
-            await converser(commande)
-            discussion["active"] = False
-            cerveau.fin_de_conversation()  # il met sa mémoire à jour pendant que tu fais autre chose
-            print("💤 En veille.")
+            try:
+                await un_tour()
+            except Exception:  # une panne d'un tour (micro débranché, Claude coupé) n'éteint pas l'assistant
+                print(f"⚠️  Ce tour a échoué, je continue :\n{traceback.format_exc()[-1500:]}", flush=True)
+                if guet["arret"] is not None:
+                    guet["arret"].set()  # l'écoute lancée pendant ce tour rend le micro
+                discussion["active"] = False
+                await asyncio.sleep(1)
+                if time.monotonic() - dernier_souci > 60:  # dit une fois, pas en boucle
+                    dernier_souci = time.monotonic()
+                    with contextlib.suppress(Exception):
+                        await parler("J'ai eu un souci, redis-moi ça.", interruptible=False)
     finally:
         if delais:
             delais.sort()

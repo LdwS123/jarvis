@@ -237,6 +237,22 @@ _, erreurs = reglages.valider({"EFFORT": "turbo"})
 verifier("EFFORT inconnu : refusé en clair", bool(erreurs) and erreurs[0].startswith("Vitesse inconnue"), True)
 verifier("l'état donne les vitesses et celle en service",
          (reglages.etat()["efforts"], reglages.etat()["en_service"]["EFFORT"]), (["low", "medium", "high"], config.EFFORT))
+# Une page fermée en pleine réponse ne laisse pas de trace dans le journal ; une vraie erreur, si.
+import contextlib  # noqa: E402
+import io  # noqa: E402
+
+
+def trace(erreur: Exception) -> bool:
+    with contextlib.redirect_stderr(io.StringIO()) as sortie:
+        try:
+            raise erreur
+        except Exception:
+            reglages.ServeurLocal.handle_error(object.__new__(reglages.ServeurLocal), None, ("127.0.0.1", 1))
+    return bool(sortie.getvalue())
+
+
+verifier("page fermée : pas de trace ; vraie erreur : une trace",
+         [trace(BrokenPipeError()), trace(ConnectionResetError()), trace(ValueError("x"))], [False, False, True])
 verifier("statut illisible : marqué « je ne sais pas »", reglages.lire_statut("Error"),
          {"installe": True, "connecte": False, "illisible": True})
 verifier("statut sans loggedIn : illisible aussi", reglages.lire_statut('{"autre": 1}').get("illisible"), True)

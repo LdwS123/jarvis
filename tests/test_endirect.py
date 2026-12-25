@@ -460,6 +460,11 @@ verifier("le résumé reste court", len(endirect.Bilan(echanges=["x" * 3000]).re
 # Gemini dit au revoir de lui-même
 bilan, *_ = lancer([FauxWS([{"toolCall": {"functionCalls": [{"id": "t", "name": "terminer", "args": {}}]}}])])
 verifier("terminer", bilan.raison, "terminer")
+from jervis import vision as _regard
+bilan, *_ = lancer([FauxWS([{"toolCall": {"functionCalls": [{"id": "t", "name": "terminer",
+                                                             "args": {"couper_regard": True}}]}}])])
+verifier("terminer avec couper_regard : la caméra se coupe vraiment", (bilan.raison, _regard.coupe()), ("camera", True))
+_regard._etat["coupe"] = False
 
 # Un clic sur un point, par l'outil
 endirect.cliquer_point = lambda x, y, quoi="": {"fait": (x, y, quoi) == (250.0, 600.0, "la vignette")}

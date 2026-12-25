@@ -88,6 +88,10 @@ SERVICES = [f"Service {i}" for i in range(1, 21)]
 verifier("rendu : fait", lot.lire_rendu(rendu()), ("fait", "compte créé"))
 verifier("rendu : bloqué, sans accent, en gras", lot.lire_rendu("**Statut** : **BLOQUE**\n**Résumé** : un CAPTCHA"),
          ("bloqué", "un CAPTCHA"))
+verifier("rendu : le modèle recopié ne compte pas, la dernière ligne si",
+         (lot.lire_rendu("STATUT : FAIT | BLOQUÉ | RATÉ\nSTATUT : RATÉ\nRÉSUMÉ : panne")[0],
+          lot.lire_rendu("STATUT : FAIT | BLOQUÉ | RATÉ")[0], lot.lire_rendu("STATUT : BLOQUÉE")[0]),
+         ("raté", "raté", "bloqué"))
 verifier("rendu : raté", lot.lire_rendu(rendu("RATÉ", "le site est en panne"))[0], "raté")
 verifier("rendu : sans ligne STATUT, c'est raté", lot.lire_rendu("j'ai fini ma journée"), ("raté", "pas de compte rendu lisible"))
 verifier("rendu : un lien ou une adresse glissés par l'agent deviennent « … »",

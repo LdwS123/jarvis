@@ -1105,8 +1105,8 @@ class Cerveau:
                     pass
                 self._client = ClaudeSDKClient(options=self._options)
                 await self._client.connect()
-            await attente.tenir()   # l'écran reste allumé pendant qu'il travaille (JERVIS_RESTER_EVEILLE)
             try:
+                await attente.tenir()   # l'écran reste allumé pendant qu'il travaille (JERVIS_RESTER_EVEILLE)
                 return await self._demander(f"({origine}) {texte}" if ecrit is not None else texte, ecrit)
             finally:
                 await attente.lacher()
@@ -1259,6 +1259,9 @@ class Cerveau:
                         self._dit_en_ce_moment = phrase
                         try:
                             await self._parler(phrase)
+                        except Exception as e:  # une phrase ratée ne doit pas bloquer toutes les suivantes
+                            self._journal(f"   ⚠️  Une phrase n'a pas pu être dite ({type(e).__name__}: {e}).")
+                            continue
                         finally:
                             self._dit_en_ce_moment = None
                         if self._coupee != phrase:
@@ -1391,8 +1394,13 @@ class Cerveau:
             if attente:
                 attente.cancel()
             parole.put_nowait(None)
-            await lecteur          # il finit de dire ce qui est déjà dans la file (ou s'arrête si on l'a coupé)
-            self._parole = None
+            try:
+                await lecteur      # il finit de dire ce qui est déjà dans la file (ou s'arrête si on l'a coupé)
+            except asyncio.CancelledError:  # Steve s'arrête : la voix ne continue pas toute seule derrière
+                lecteur.cancel()
+                raise
+            finally:
+                self._parole = None
             if self._glisses and not self._interrompu:  # plus aucun outil après ce que tu as dit : pour la suite
                 self._pas_lus = (f"{MARQUE_PAS_LU} " if self._non_dit else "") + " ".join(self._glisses)
             precisions, self._precisions = self._precisions, []
@@ -1649,7 +1657,15 @@ class Cerveau:
         if self._client and not self._interrompu:
             self._interrompu = True
             self._coupee = self._dit_en_ce_moment  # la phrase qu'il disait : il la reprendra en entier
-            asyncio.get_running_loop().create_task(self._client.interrupt())
+            self._coupure = asyncio.get_running_loop().create_task(self._interrompre())  # gardée : sinon elle peut
+            # disparaître avant d'avoir tourné, et il continuerait à travailler malgré ton « stop »
+
+    async def _interrompre(self) -> None:
+        """Dit à Claude Code d'arrêter la réponse en cours. S'il ne répond plus, il est déjà arrêté."""
+        try:
+            await self._client.interrupt()
+        except Exception as e:
+            self._journal(f"   ⚠️  L'arrêt n'est pas passé ({type(e).__name__}: {e}).")
 
     async def arreter(self) -> None:
         if self._menage_en_cours:

@@ -141,14 +141,16 @@ def reprendre() -> None:
 # « L'écran » seul n'est pas une cible : « éteins l'écran » éteint l'écran (Claude), « coupe le son de la vidéo à
 # l'écran » coupe le son. L'écran compte avec « filmer / regarder » ou « partage d'écran ». « Le direct » (Gemini) oui.
 ARRETE_LE_REGARD = re.compile(
-    r"\b(?:arrete\w*|coupe\w*|stop\w*|ferme\w*|desactive\w*|eteins|eteindre|termine\w*)\b[^.!?]{0,25}"
+    r"\b(?:arrete\w*|coupe\w*|stop\w*|ferme\w*|desactive\w*|eteins|eteindre|termine\w*)\b[^.!?]{0,25}?"
     r"\b(?:camera|cam|partage|direct|regard\w*|filmer|filme|yeux|vision|mater|mate)\b"
     r"|\b(?:arrete\w*|stop\w*) de (?:me )?(?:filmer|regarder|mater)\b"
+    r"|\b(?:arrete\w*|stop\w*) (?:de |d')(?:me )?(?:enregistrer|capturer|lire|voir|partager|surveiller)\b"
+    r"[^,.!?]{0,15}\becran\b"
     r"|\bne (?:me )?(?:filme|regarde|mate) plus\b"
     r"|\b(?:stop|turn off) (?:the |my )?(?:camera|screen ?shar\w*|sharing|recording|watching)\b")
 # « Ne coupe pas la caméra », « n'arrête pas le direct », « arrête pas la caméra » : le contraire d'un ordre
 _NEGATION_AVANT = re.compile(r"(?:\bne |\bn')(?:\w+ ){0,1}$")
-_PAS_APRES = re.compile(r"^\S+ (?:pas|jamais)\b")
+_PAS_APRES = re.compile(r"^\w+ (?:pas|jamais)\b")
 # « arrête de regarder la vidéo » est une demande de Claude, pas de couper l'écran : le verbe doit viser lui ou l'écran
 CIBLE_CLAIRE = re.compile(r"\b(?:camera|cam|partage|ecran|filmer|yeux|vision|direct)\b"
                          r"|\bme (?:regarder?|mater?|filmer?)\b|\b(?:regarde|filme|mate) plus\b")
@@ -160,9 +162,11 @@ def arret_demande(texte: str) -> bool:
     partage, « me filmer ») coupe toujours ; seul le vague « arrête de regarder » laisse passer ce qui vise autre
     chose (la vidéo…). Une négation (« ne coupe pas la caméra ») ne coupe rien."""
     s = _simple_phrase(texte)
-    for m in ARRETE_LE_REGARD.finditer(s):
+    depuis = 0
+    while m := ARRETE_LE_REGARD.search(s, depuis):
         if not m.group().startswith("ne ") and (_NEGATION_AVANT.search(s[:m.start()])
                                                  or _PAS_APRES.match(m.group())):
+            depuis = m.start() + 1   # « n'arrête pas la musique, coupe la caméra » : le second ordre compte
             continue
         return bool(CIBLE_CLAIRE.search(s)) or not PAS_LE_REGARD.search(s)
     return False

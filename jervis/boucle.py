@@ -217,10 +217,12 @@ def lire_compte_rendu(texte: str) -> dict[str, Any]:
 
 
 def lire_delai(texte: str) -> float:
-    """« 15 », « 90 min », « 2 h », « demain » → minutes, dans [BOUCLE_DELAI_MIN, BOUCLE_DELAI_MAX]."""
+    """« 15 », « 90 min », « 2 h », « 2h30 », « demain » → minutes, dans [BOUCLE_DELAI_MIN, BOUCLE_DELAI_MAX]."""
     t = _cle(texte)
     m = re.search(r"(\d+(?:[.,]\d+)?)\s*(h|heure|j|jour)?", t)
-    if m:
+    if hm := re.search(r"\b(\d+)\s*h(?:eures?)?\s*(?:et\s*)?(\d{1,2})\b", t):   # « 2h30 », « 1 heure 15 »
+        minutes = int(hm.group(1)) * 60 + int(hm.group(2))
+    elif m:
         minutes = float(m.group(1).replace(",", ".")) * {"h": 60, "heure": 60, "j": 1440, "jour": 1440}.get(
             m.group(2) or "", 1)
     elif "demain" in t:

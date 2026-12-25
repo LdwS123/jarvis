@@ -376,12 +376,13 @@ async def avec_patience(morceaux, avant):
     async def parler(p): dit.append(p)
     async def confirmer(q): return True
     vrai_s, config.PATIENCE_S = config.PATIENCE_S, 0.3
+    vrai_p, config.PATIENCE = config.PATIENCE, True   # coupée d'origine
     try:
         c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None, patience=True)
         c._client = FauxClaudeLent(morceaux, avant)
         await c.demander("raconte")
     finally:
-        config.PATIENCE_S = vrai_s
+        config.PATIENCE_S, config.PATIENCE = vrai_s, vrai_p
     return dit
 
 # Sa phrase commence à s'écrire juste avant le délai de patience : pas de « Voyons… » collé devant.
@@ -390,6 +391,25 @@ verifier("pas de « Voyons… » quand sa phrase arrive", dit, ["Bon, en fait c'
 # Rien du tout pendant longtemps (il travaille) : là, le « Voyons… » a du sens.
 dit = asyncio.run(avec_patience(["C'est fait."], avant=0.6))
 verifier("« Voyons… » quand il travaille en silence", dit[0] in config.PHRASES_PATIENCE and dit[1:], ["C'est fait."])
+
+# Une phrase que la voix n'arrive pas à dire ne bloque pas les suivantes
+async def voix_en_panne():
+    dit = []
+    async def parler(p):
+        if "Un" in p:
+            raise RuntimeError("haut-parleur parti")
+        dit.append(p)
+    async def confirmer(q): return True
+    c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None)
+    c._client = FauxClaudeLent(["Un premier bout de phrase. ", "Et voici la deuxième phrase."], 0)
+    await asyncio.wait_for(c.demander("raconte"), 10)
+    return dit
+verifier("une phrase ratée n'emporte pas la suite", asyncio.run(voix_en_panne()), ["Et voici la deuxième phrase."])
+
+# « Non » répond à sa question ; il ne finit la conversation que si la question était « autre chose ? »
+for dit, question, finie in [("non", "Tu veux que je l'envoie ?", False), ("non", "Autre chose ?", True),
+                             ("merci", "", True)]:
+    verifier(f"fin de conversation : « {dit} » après « {question} »", bool(m.fin_de_conversation(dit, question)), finie)
 
 # --- 5 bis. « Stop » : tout ce qui veut dire stop, et seulement ça -------------------------------------------------
 STOPS = [  # (ce que tu dis, un stop et rien d'autre ?, ce qui reste à faire après)
@@ -432,6 +452,33 @@ verifier("rien dit : il l'annonce", m.direct_deja_annonce([], 5.0), False)
 verifier("un « Voyons… » fini depuis longtemps ne compte plus", m.sur_un_voyons([[5.0, "Voyons…"]], 9.0), False)
 verifier("écho : « stop » qu'il vient de dire lui-même", m.est_interruption("stop", "Je mets stop au minuteur."), False)
 verifier("écho : un « arrête » qu'il n'a pas dit", m.est_interruption("arrête", "Je regarde tes mails."), True)
+for entendu, attendu in [("stop, mets du jazz", True), ("non mais arrête", True), ("mais attends", True), ("Steve", True),
+                         ("ok attends deux secondes", True), ("arrête la caméra", True), ("je t'attends", False),
+                         ("dis-moi où le bus s'arrête", False), ("Gatelay a stop on chief show also.", False),
+                         ("mets un stop", False), ("envoie-le, c'est bon", False), ("c'est bon", True)]:
+    verifier(f"vraie interruption ? « {entendu} »", m.est_interruption(entendu, "Je regarde tes mails."), attendu)
+verifier("anglais d'une autre voix : une vidéo, même si tu parles anglais",
+         [m.video_en_anglais(t, False) for t in ("But we can all need to.", "Yeah, bro.")], [True, True])
+verifier("ta voix, ou pas encore apprise : ton anglais passe",
+         [m.video_en_anglais("But we can all need to.", toi) for toi in (True, None)], [False, False])
+verifier("le français, son nom et « stop » passent toujours",
+         [m.video_en_anglais(t, False) for t in ("ouvre mes mails", "Steve, what is the time in there", "stop")], [False] * 3)
+
+
+async def _oreille_qui_tombe() -> int:
+    essais = 0
+
+    async def travail() -> None:
+        nonlocal essais
+        essais += 1
+        if essais < 3:
+            raise RuntimeError("micro perdu")
+
+    await m.sans_mourir(travail, "essai", 0)
+    return essais
+
+
+verifier("une oreille qui tombe se relève", asyncio.run(_oreille_qui_tombe()), 3)
 
 
 # --- 6. En vrai : phrase coupée → « Oui ? » sans Claude, et lui couper la parole -----------------------------------
@@ -454,6 +501,7 @@ class FauxOreilles:
     en_pause = False
     anti_echo = True
     au_telephone = False
+    voix_connue = False
 
     def apprendre_voix(self, phrase, sure): return None
     def fermer(self): pass
@@ -628,7 +676,7 @@ jouer([
     (3.4, "en fait mets plutôt du jazz"),    # … mais là tu lui coupes la parole
     (4.6, "merci"),
 ], 7)
-verifier("phrase coupée : il attend la suite sans rien dire (plus de « Oui ? »)", dit_par_steve[1:2], ["C'est fait."])
+verifier("phrase coupée : il attend la suite sans rien dire (plus de « Oui ? »)", dit_par_steve[:1], ["C'est fait."])
 verifier("phrase coupée : le début et la suite arrivent ensemble (et corrigés)",
          recu[:1], ["est-ce que tu peux ouvrir Claude Code"])
 verifier("lui couper la parole : il s'arrête", "Fin de l'histoire." in dit_par_steve, False)
@@ -644,7 +692,7 @@ jouer([
 ], 5)
 verifier("suite : il lâche le début et repart avec la phrase entière",
          recu[:2], ["regarde les logs", f"{m.MARQUE_SUITE} regarde les logs et dis-moi pourquoi il me coupe"])
-verifier("suite : une seule réponse, pour la phrase entière", dit_par_steve[1:], ["C'est fait.", "À plus tard."])
+verifier("suite : une seule réponse, pour la phrase entière", dit_par_steve, ["C'est fait.", "À plus tard."])
 
 print("\n🤫 Tant que tu parles, il ne prend pas la parole")
 jouer([
@@ -652,8 +700,8 @@ jouer([
     (2.3, "ouais", 1.3),                             # … mais tu parles de 1,3 s à 2,3 s (rien pour lui)
     (4.2, "merci"),
 ], 6)
-verifier("retenue : il a quand même répondu", dit_par_steve[1:2], ["C'est fait."])
-verifier("retenue : il a attendu que tu aies fini de parler", dit_quand[1:2] and dit_quand[1] >= 2.3, True)
+verifier("retenue : il a quand même répondu", dit_par_steve[:1], ["C'est fait."])
+verifier("retenue : il a attendu que tu aies fini de parler", dit_quand[:1] and dit_quand[0] >= 2.3, True)
 
 config.ANNONCE_CALME_S = 0.4       # un blanc de 0,4 s : le moment de dire ce qu'il a à dire
 config.ANNONCE_ATTENTE_MAX_S = 3.0
@@ -698,7 +746,7 @@ jouer([
 ], 5)
 verifier("hésitation : il a attendu la suite, et pris ta correction",
          recu[:1], ["envoie un mail à Pierre pour lui dire que j'arrive"])
-verifier("hésitation : une seule réponse", dit_par_steve[1:], ["C'est fait.", "À plus tard."])
+verifier("hésitation : une seule réponse", dit_par_steve, ["C'est fait.", "À plus tard."])
 
 print("\n✋ « Stop » pendant qu'il parle, même quand ta voix est mal reconnue (sa voix couvre la tienne)")
 jouer([

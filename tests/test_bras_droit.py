@@ -203,7 +203,7 @@ async def tester_ecrit():
     verifier("après la demande écrite, ses questions repassent par la voix", await c._confirmer_apres_parole("Je peux ?"), True)
     verifier("… et c'est bien le micro qui a été sollicité", questions[-1], ("voix", "Je peux ?"))
 
-    # Ta voix pendant une demande écrite : elle attend son tour (et il te le dit), sans couper l'écrit.
+    # Ta voix pendant une demande écrite : elle attend son tour, sans couper l'écrit.
     porte = asyncio.Event()
     lent = FauxClaude([message(TextBlock("Long travail fini."))], attente=porte)
     c._client = lent
@@ -213,7 +213,7 @@ async def tester_ecrit():
     verifier("couper pendant l'écrit : la demande écrite continue", lent.coupe, False)
     vocale = asyncio.create_task(c.demander("quelle heure il est"))
     await asyncio.sleep(0.02)
-    verifier("ta voix attend : il te prévient", dit, ["Je finis ce que tu m'as écrit, une seconde."])
+    verifier("ta voix attend, sans annonce", dit, [])
     verifier("… et ta demande vocale n'est pas encore partie", lent.recu[-1].endswith("(écrit) fais un gros truc"), True)
     porte.set()
     verifier("l'écrit finit", await ecrite, "Long travail fini.")

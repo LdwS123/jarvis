@@ -52,6 +52,20 @@ verifier("à voix haute : « vas-y », « tu y vas », « fonce » → oui",
          [m.lire_accord(t) for t in ("vas-y", "tu y vas", "fonce")], [True] * 3)
 verifier("à voix haute : « n'y va pas », « on n'y va pas », « ne fonce pas » → non",
          [m.lire_accord(t) for t in ("n'y va pas", "on n'y va pas", "ne fonce pas", "tu n'y vas pas")], [False] * 4)
+verifier("à voix haute : un oui nié est un non",
+         [m.lire_accord(t) for t in ("je veux pas", "je veux plus", "pas d'accord", "je suis pas d'accord",
+                                     "ce n’est pas ok", "pas parfait", "n'envoie rien ok", "ok n'efface pas",
+                                     "oui mais pas maintenant", "surtout pas")], [False] * 10)
+verifier("à voix haute : un oui et un non → ni l'un ni l'autre",
+         [m.lire_accord(t) for t in ("ne le supprime pas, ok", "ok, ne le supprime pas", "non non, vas-y", "hein ?")],
+         [None] * 4)
+verifier("à voix haute : les oui qui contiennent « pas » restent des oui",
+         [m.lire_accord(t) for t in ("pas de souci", "aucun problème", "pourquoi pas", "t'inquiète pas, vas-y",
+                                     "oui et n'oublie pas la pièce jointe", "ça me dérange pas",
+                                     "oui, ne me redemande plus", "oui je veux plus de détails")], [True] * 8)
+verifier("par écrit : 👍 oui, 👎 non, « ok, ne le supprime pas » ni l'un ni l'autre",
+         [m.accord_ecrit(t) for t in ("👍", "👎", "ok, ne le supprime pas", "oui", "pas d'accord")],
+         [True, False, None, True, False])
 
 
 async def standard_et_relais() -> dict:

@@ -71,7 +71,8 @@ verifier("compte rendu : rien de lisible → on continue dans une heure",
          (boucle.lire_compte_rendu("j'ai fini ma journée")["statut"], boucle.lire_compte_rendu("")["delai"]),
          ("CONTINUE", 60))
 for texte, minutes in [("15", 15), ("2", config.BOUCLE_DELAI_MIN), ("demain", 1440), ("3 jours", 1440),
-                       ("90 min", 90), ("1 heure", 60), ("", 60)]:
+                       ("90 min", 90), ("1 heure", 60), ("", 60),
+                       ("2h30", 150), ("1 heure 15", 75), ("2 h", 120)]:
     verifier(f"délai « {texte} »", boucle.lire_delai(texte), minutes)
 verifier("plage d'heures normale", (boucle.dans_la_plage("14:00", "09:00", "18:00"),
                                     boucle.dans_la_plage("19:00", "09:00", "18:00")), (True, False))

@@ -198,7 +198,7 @@ class Oreilles:
         self._branches: tuple = (None, None, None)  # les appareils du moment où le flux a été ouvert
         micro, sortie = self._ouvrir()
         print(f"   🎙  J'écoute par « {micro} », je réponds par « {sortie} ».", flush=True)
-        threading.Thread(target=self._traiter_duplex, daemon=True, name="jervis-son").start()
+        self._fil_son = self._lancer_fil_son()
         threading.Thread(target=self._surveiller, daemon=True, name="jervis-casque").start()
         self._resume()
 
@@ -335,11 +335,19 @@ class Oreilles:
         print(f"   🎧 {raison[0].upper()}{raison[1:]} : je t'écoute par « {micro} », je réponds par « {sortie} ».",
               flush=True)
 
+    def _lancer_fil_son(self) -> threading.Thread:
+        fil = threading.Thread(target=self._traiter_duplex, daemon=True, name="jervis-son")
+        fil.start()
+        return fil
+
     def _surveiller(self) -> None:
         """Fil à part : toutes les SURVEILLANCE_SON_S secondes, il regarde si le micro vit encore et si macOS
         a changé d'appareils (casque, AirPods). Si oui, il rouvre le flux ; si ça rate, il réessaie au tour suivant."""
         en_panne = False
         while not self._ferme.wait(config.SURVEILLANCE_SON_S):
+            if not self._fil_son.is_alive():  # sans ce fil, le micro tourne mais Steve n'entend plus rien
+                print("   ⚠️  Le fil du son s'était arrêté : je le relance.", flush=True)
+                self._fil_son = self._lancer_fil_son()
             if self.en_pause:
                 continue
             try:
@@ -363,7 +371,12 @@ class Oreilles:
                 mic48, ref48 = self._brut.get(timeout=0.2)
             except queue.Empty:
                 continue
-            mic, ref = self._mic(mic48), self._ref(ref48)
+            try:
+                mic, ref = self._mic(mic48), self._ref(ref48)
+            except Exception as e:  # un bloc abîmé (casque débranché en plein son) : jeté, les filtres repartent
+                print(f"   ⚠️  Un bloc du micro a été jeté ({type(e).__name__}: {e}).", flush=True)
+                self._mic, self._ref = _Decimateur(), _Decimateur()
+                continue
             if self._anti_echo:
                 try:
                     mic = self._anti_echo.traiter(mic, ref)

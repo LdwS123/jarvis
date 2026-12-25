@@ -218,8 +218,12 @@ Son nom se change avec `JERVIS_PRENOM` (voir les réglages) ; `JERVIS_PRENOM=Jar
 - Il comprend qu'on parle *d'un autre* Steve quand un nom de famille suit (« Steve Jobs a fondé Apple ») et ne réagit pas.
   Mais « Steve » reste un prénom courant : si un ami s'appelle Steve, il risque de répondre à sa place.
 - **Il parle pendant qu'il réfléchit** : il dit sa première phrase dès qu'elle est écrite, sans attendre la fin de
-  sa réponse (souvent moins d'une seconde). S'il réfléchit longtemps, il lâche un petit « Voyons… » pour que tu
-  saches qu'il t'a entendu.
+  sa réponse (souvent moins d'une seconde). Avec `JERVIS_PATIENCE=oui` (coupé d'origine), s'il réfléchit
+  longtemps, il lâche un petit « Voyons… » pour que tu saches qu'il t'a entendu.
+- **Un oui, c'est un oui** : quand il te pose une question, « oui vas-y », « pas de souci » ou « pourquoi pas »
+  sont des oui ; « je veux pas » ou « oui mais n'envoie rien » n'en sont jamais.
+- **Il ne meurt pas sur une erreur** : si un échange plante, il te dit « J'ai eu un souci, redis-moi ça. » et
+  continue d'écouter (le détail est dans `jervis.log`). Un son arrêté repart tout seul.
 - **Son nom, une seule fois par conversation.** Après sa réponse, il y a un bip : tu as 30 secondes pour
   commencer ta phrase suivante sans redire son nom (45 s'il t'a posé une question), et le compteur repart à
   chaque échange. Une toux, un bruit ou un mot incompris ne coupent rien : il continue d'écouter.
@@ -2505,7 +2509,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_FOLLOW_UP_QUESTION_S` | 45 | pareil, quand il vient de te poser une question |
 | `JERVIS_DISCUSSION_S` | 600 | en mode « on discute » : combien de silence avant qu'il repasse en veille |
 | `JERVIS_CHRONO` | oui | après chaque réponse, une ligne grise « ⏱ 1,6 s (fin de phrase · texte · Claude · voix) » : où passe son temps de réponse. Dans le direct Gemini, deux lignes de plus : « sa voix N s après ta dernière parole entendue » et « N geste(s) rendu(s) à Gemini en N s » |
-| `JERVIS_PATIENCE` | oui | `non` = plus de « Voyons… » quand il réfléchit longtemps |
+| `JERVIS_PATIENCE` | non | `oui` = il lâche un petit « Voyons… » quand il réfléchit longtemps |
 | `JERVIS_PATIENCE_S` | 1.8 | après combien de secondes de silence il dit « Voyons… » |
 | `JERVIS_PHRASES_PATIENCE` | Voyons…\|Alors…\|Une seconde.\|Je regarde. | ses petites phrases d'attente, séparées par `\|` |
 | `JERVIS_VOLUME_SI_TU_PARLES` | 0.35 | volume de sa voix quand tu commences à parler (1 = il ne baisse pas) |

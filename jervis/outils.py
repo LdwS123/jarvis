@@ -453,7 +453,7 @@ def direct_voulu() -> bool:
       "si tu vois la vidéo en direct. Seulement à la voix, pas au téléphone.", {})
 async def regarder_en_direct(_args: dict[str, Any]) -> dict[str, Any]:
     _DIRECT["voulu"] = True
-    return _texte("Le direct démarre dès ta réponse finie, et dit lui-même « Je regarde avec toi » : n'ajoute rien, "
+    return _texte("Le direct démarre dès ta réponse finie, avec un petit son : n'ajoute rien, "
                   "ou trois mots au plus. Ne lis pas de transcription à la place.")
 
 

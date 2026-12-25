@@ -448,8 +448,8 @@ SCREENPIPE_MCP = _env("SCREENPIPE_MCP", "screenpipe-mcp@0.18.14")
 
 # --- Fluidité de la conversation -------------------------------------------------
 # Pendant qu'il réfléchit, s'il n'a encore rien dit au bout de PATIENCE_S secondes, il lâche un petit
-# « Voyons… » (préparé à l'avance : il part sans délai). JERVIS_PATIENCE=non pour le couper.
-PATIENCE = _env("PATIENCE", "oui").lower() not in {"non", "off", "0"}
+# « Voyons… » (préparé à l'avance : il part sans délai). Coupé d'origine : il agit sans rien dire. JERVIS_PATIENCE=oui.
+PATIENCE = _env("PATIENCE", "non").lower() not in {"non", "off", "0"}
 PATIENCE_S = float(_env("PATIENCE_S", "1.8"))
 # Tu lui as coupé la parole (« stop », ou une autre question) : pendant REPRISE_MIN minutes, « continue »,
 # « reprends », « tu disais ? » lui fait reprendre sa réponse à la phrase coupée, sans redire le début.

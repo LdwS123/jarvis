@@ -168,7 +168,7 @@ supprimer, confirmer un achat, autoriser) : `confier_a_steve`, qui demandera son
 un mail, un fichier, une tâche longue hors de l'écran ; pour tout ce qui se fait à l'écran, fais-le toi-même.
 - S'il dit « c'est bon », « merci c'est tout » ou qu'il a fini : dis au revoir en trois mots et appelle `terminer`.
 - S'il dit « arrête la caméra », « arrête le direct », « coupe » ou « arrête de regarder » : appelle `terminer` \
-tout de suite, sans rien dire avant, et ne continue jamais à regarder ni à parler après."""
+avec `couper_regard` vrai, tout de suite, sans rien dire avant, et ne continue jamais à regarder ni à parler après."""
 
 
 OUTILS = [{"functionDeclarations": [
@@ -208,8 +208,9 @@ OUTILS = [{"functionDeclarations": [
                     "demande complète en une ou deux phrases (300 caractères au plus, relue à voix haute avant).",
      "parameters": {"type": "OBJECT", "properties": {"consigne": {"type": "STRING"}}, "required": ["consigne"]}},
     {"name": "terminer",
-     "description": "Ferme le direct quand il a fini (« c'est bon », « merci c'est tout »).",
-     "parameters": {"type": "OBJECT", "properties": {}}},
+     "description": "Ferme le direct quand il a fini (« c'est bon », « merci c'est tout »). `couper_regard` : vrai "
+                    "s'il a demandé d'arrêter la caméra, le partage ou de regarder.",
+     "parameters": {"type": "OBJECT", "properties": {"couper_regard": {"type": "BOOLEAN"}}}},
 ]}]
 
 
@@ -782,7 +783,12 @@ class Session:
             for f in appel.get("functionCalls") or []:
                 nom, args, ident = str(f.get("name") or ""), f.get("args") or {}, str(f.get("id") or "")
                 self._journal(f"   🎬 {nom} {json.dumps(args, ensure_ascii=False)[:160]}")
-                if nom == "terminer":
+                if nom == "terminer" and args.get("couper_regard") is True:
+                    from . import vision   # Gemini a compris « arrête la caméra » même mal transcrit : ça coupe vraiment
+                    self._couper()
+                    vision.couper_a_la_demande()
+                    self.fermer("camera")
+                elif nom == "terminer":
                     self.fermer("terminer")
                 elif nom == "confier_a_steve":
                     self.fermer("confier", str(args.get("consigne") or "").strip() or None)

@@ -216,15 +216,24 @@ async def _eveiller_vrai() -> Any:
         return None
 
 EVEILLER: Callable[[], Awaitable[Any]] = _eveiller_vrai   # remplaçable dans les tests
-_EVEIL: dict[str, Any] = {"travaux": 0, "proc": None}
+_EVEIL: dict[str, Any] = {"travaux": 0, "proc": None, "en_route": False}
 
 
 async def tenir() -> None:
     """Un travail commence (ta demande, un agent de fond) : l'écran reste allumé tant qu'il dure (si tu l'as choisi)."""
     _EVEIL["travaux"] += 1
     try:
-        if config.RESTER_EVEILLE and _EVEIL["proc"] is None and not await ecran_verrouille():
-            _EVEIL["proc"] = await EVEILLER()
+        if not config.RESTER_EVEILLE or _EVEIL["proc"] is not None or _EVEIL["en_route"]:
+            return
+        _EVEIL["en_route"] = True   # deux travaux qui commencent ensemble : un seul caffeinate
+        try:
+            proc = None if await ecran_verrouille() else await EVEILLER()
+        finally:
+            _EVEIL["en_route"] = False
+        if proc is not None and not _EVEIL["travaux"]:   # tout s'est fini pendant qu'il démarrait
+            proc.terminate()
+        else:
+            _EVEIL["proc"] = proc
     except Exception:
         pass
 
