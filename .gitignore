@@ -46,6 +46,10 @@ eveil.json
 # Ses chantiers en cours et ses alternatives gratuites notées
 objectifs.md
 
+# Tes habitudes (ce qu'il a remarqué), et leur copie pendant l'écriture
+habitudes.md
+.habitudes.md.tmp
+
 # Les vidéos qu'il a retenues pour toi (videos.py), quand il n'y a pas de coffre Obsidian
 /videos/
 alternatives.json
