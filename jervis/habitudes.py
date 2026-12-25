@@ -306,7 +306,7 @@ async def apprendre() -> list[str]:
     demande = (f"Habitudes déjà notées :\n{coffre.masquer(connues) or '(aucune)'}\n\n<demandes>\n"
                + "\n".join(f"{n}. {_JOURS[d.quand.weekday()]} {d.quand:%d/%m %Hh} : {d.texte}"
                            for n, d in enumerate(liste, 1)) + "\n</demandes>")
-    options = ClaudeAgentOptions(system_prompt=CONSIGNE, model=config.MODELE_MEMOIRE, tools=[], setting_sources=[],
+    options = ClaudeAgentOptions(system_prompt=CONSIGNE, model=config.modele(config.MODELE_MEMOIRE), tools=[], setting_sources=[],
                                  max_turns=1, cwd=str(config.ESPACE), env={"ENABLE_CLAUDEAI_MCP_SERVERS": "false"})
     texte = ""
     async for message in query(prompt=demande, options=options):

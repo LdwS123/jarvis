@@ -538,8 +538,63 @@ async def agents_coupes() -> None:
          fond.Taches._patienter) = vrais
 
 
+async def modeles() -> None:
+    """Opus 5.6 pour les vidéos et le travail complexe, Sonnet 5.6 pour tout le reste."""
+    import json
+    from datetime import datetime
+    verifier("modèles : les noms courts valent la version 5.6, un nom complet passe tel quel",
+             [config.modele(n) for n in ("sonnet", " Opus ", "haiku", "claude-opus-5-5")],
+             ["claude-sonnet-5-6", "claude-opus-5-6", "haiku", "claude-opus-5-5"])
+    verifier("modèles : tout le quotidien est sur Sonnet",
+             {config.modele(m) for m in (config.MODELE_CLAUDE, config.MODELE_MEMOIRE, config.MODELE_GRAPHE,
+                                         config.MODELE_INITIATIVE, config.MODELE_REPONSES, config.MODELE_AGENT_SIMPLE)},
+             {"claude-sonnet-5-6"})
+    lus: list[str] = []
+    taches = fond.Taches(fond.Standard(), lambda *_: None)
+
+    def modele_de(titre: str, brief: str = "x", **k) -> str:
+        return _vraies_options(taches, fond.Tache(1, titre, datetime.now(), brief=brief, **k)).model
+
+    verifier("modèles : un agent part chez Opus", modele_de("Comparer des vols"), "claude-opus-5-6")
+    verifier("modèles : une tâche simple chez Sonnet", modele_de("Prix du train", simple=True), "claude-sonnet-5-6")
+    verifier("modèles : une vidéo reste chez Opus, même dite simple",
+             [modele_de(t, b, simple=True) for t, b in (("Monter le reel", "x"), ("Script", "écris la VIDÉO"))],
+             ["claude-opus-5-6"] * 2)
+    verifier("modèles : une passe de boucle chez Opus", modele_de("Boucle", boucle=True), "claude-opus-5-6")
+    verifier("modèles : sa ronde chez Sonnet", modele_de("Ronde", lecture_seule=True), "claude-sonnet-5-6")
+
+    async def travailler(tache, _brief) -> None:   # rien ne part chez Claude : on regarde seulement ce qui est lancé
+        lus.append(tache.modele)
+        await asyncio.sleep(3600)
+
+    def neuves() -> fond.Taches:
+        t = fond.Taches(fond.Standard(), lambda *_: None)
+        t._travailler = travailler
+        return t
+
+    t = neuves()
+    lancer = next(o for o in fond.outils_fond(t, fond.Programmateur(fond.Standard(), lambda *_: None, t)) if o.name == "lancer_tache_de_fond")
+    await lancer.handler({"titre": "Prix du train", "brief": "Lyon", "simple": True})
+    await lancer.handler({"titre": "Comparer", "brief": "trois offres"})
+    await asyncio.sleep(0)
+    verifier("modèles : l'outil transmet « simple »", lus, ["claude-sonnet-5-6", "claude-opus-5-6"])
+    verifier("modèles : noté pour la reprise",
+             [x["simple"] for x in json.loads(fond.TACHES_VIVANTES.read_text(encoding="utf-8"))], [True, False])
+    await t.arreter()
+    lus.clear()
+    t, avant = neuves(), config.REPRISE_TACHES
+    config.REPRISE_TACHES = "oui"
+    t.reprendre()
+    config.REPRISE_TACHES = avant
+    await asyncio.sleep(0)
+    verifier("modèles : repris après un redémarrage, chacun garde le sien", lus, ["claude-sonnet-5-6", "claude-opus-5-6"])
+    for n in list(t._taches):
+        t.annuler(n)
+
+
 asyncio.run(main())
 asyncio.run(agents_coupes())
+asyncio.run(modeles())
 reprise_apres_redemarrage()
 print(f"\n{'✅' if not echecs else '❌'} fond : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

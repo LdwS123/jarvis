@@ -1043,7 +1043,7 @@ async def rediger(fil: Fil, style_: Style, consigne: str) -> str:
     # Un IBAN, un numéro de sécu ou un code écrit dans la conversation ne part pas chez Claude (coffre.py).
     demande = (f"<conversation>\n{coffre.masquer(conversation(fil))}\n</conversation>\n"
                "Les lignes « Moi : » sont les siennes. Écris son prochain message (ou PASSE : la raison).")
-    options = ClaudeAgentOptions(system_prompt=systeme, model=config.MODELE_REPONSES, tools=[], setting_sources=[],
+    options = ClaudeAgentOptions(system_prompt=systeme, model=config.modele(config.MODELE_REPONSES), tools=[], setting_sources=[],
                                  max_turns=1, cwd=str(config.ESPACE), env={"ENABLE_CLAUDEAI_MCP_SERVERS": "false"})
     texte = ""
     async for message in query(prompt=demande, options=options):

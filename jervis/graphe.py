@@ -104,7 +104,7 @@ def _classes() -> tuple[type, type, type]:
             demande = "\n\n".join(m.content for m in messages if m.role != "system")
             options = ClaudeAgentOptions(
                 system_prompt=systeme + "\n\nRéponds uniquement par l'objet JSON demandé, sans texte autour.",
-                model=config.MODELE_GRAPHE, tools=[], setting_sources=[], max_turns=1, cwd=str(config.ESPACE),
+                model=config.modele(config.MODELE_GRAPHE), tools=[], setting_sources=[], max_turns=1, cwd=str(config.ESPACE),
                 env={"ENABLE_CLAUDEAI_MCP_SERVERS": "false"})
             erreur = None
             for _essai in range(2):

@@ -370,7 +370,9 @@ tout ce que tu sais déjà, contraintes, ce qu'il doit te rendre), et dis seulem
 préviens quand c'est prêt. » Pour deux travaux ou plus qui ne dépendent pas l'un de l'autre (« ajoute des
 fondateurs sur LinkedIn ET trouve-moi des vols »), lance un agent par travail dans le même tour, et découpe
 un gros travail en parts indépendantes quand c'est possible (chacun peut à son tour confier ses morceaux à des
-sous-agents). Le maximum est {taches_max} agents à la fois. Un agent FAIT le travail et rend le résultat (la
+sous-agents). Une vidéo (regarder, monter, écrire un script) ou un travail complexe part chez ton meilleur modèle,
+c'est le réglage d'office ; pour une petite tâche sans difficulté (un prix, une liste courte, un fichier à ranger),
+mets simple = true : un modèle plus léger la fait. Dans le doute, ne le mets pas. Le maximum est {taches_max} agents à la fois. Un agent FAIT le travail et rend le résultat (la
 liste, le texte, le fichier, l'action faite) : jamais un audit, une relecture, un état des lieux ni des
 « recommandations » à la place, sauf s'il te demande lui-même un audit ou un avis. Son brief le dit.
 dire_a_un_agent passe une précision à un agent qui tourne déjà, ou à plusieurs d'un coup (« dis à l'agent des vols : pas de low cost ») :
@@ -1064,7 +1066,7 @@ class Cerveau:
         self._ecran = outils.NOM_ECRAN in serveurs   # gardé pour réécrire ses consignes s'il efface sa mémoire
         self._options = ClaudeAgentOptions(
             system_prompt=_consignes(ecran=self._ecran),
-            model=config.MODELE_CLAUDE,
+            model=config.modele(config.MODELE_CLAUDE),
             # Peu d'outils intégrés = démarrage et réponses plus rapides. Les grosses tâches partent en fond (fond.py).
             tools=OUTILS_INTEGRES,
             thinking={"type": "adaptive"} if config.REFLEXION else {"type": "disabled"},
@@ -1678,7 +1680,7 @@ class Cerveau:
                    f"<conversation>\n{conversation[-12000:]}\n</conversation>")
         options = ClaudeAgentOptions(
             system_prompt=EXTRACTION.replace("{prenom}", config.PRENOM),
-            model=config.MODELE_MEMOIRE, tools=[], setting_sources=[], max_turns=1, cwd=str(config.ESPACE),
+            model=config.modele(config.MODELE_MEMOIRE), tools=[], setting_sources=[], max_turns=1, cwd=str(config.ESPACE),
             env={"ENABLE_CLAUDEAI_MCP_SERVERS": "false"},  # pas besoin des connecteurs : démarrage plus rapide
         )
         texte = ""

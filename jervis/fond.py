@@ -102,6 +102,9 @@ class Standard:
 
 # --- Tâches de fond ------------------------------------------------------------------------
 
+# Une vidéo part toujours chez l'expert, même si Steve l'a crue simple.
+_VIDEO = re.compile(r"\b(?:vid[ée]os?|reels?|montages?|tiktoks?|youtube|sous-titres?|rushe?s)\b", re.IGNORECASE)
+
 @dataclass
 class Tache:
     numero: int
@@ -120,6 +123,7 @@ class Tache:
     # La copie du profil de son navigateur qu'il ouvre (outils.copier_profil) : tes sessions, jetées à la fin.
     profil: Path | None = field(default=None, repr=False)
     recette: str = ""                # le titre de la recette (savoir-faire) glissée dans son brief, s'il y en a une
+    simple: bool = False             # une petite tâche : Sonnet suffit (sinon l'expert, Opus)
     session: str = ""                # sa session Claude : de quoi la reprendre après un redémarrage de Steve
     brief: str = field(default="", repr=False)
     # Ce que tu lui dis pendant qu'il travaille (dire_a_un_agent, « Lui dire… » sur le tableau de bord) : il le lit
@@ -142,6 +146,12 @@ class Tache:
     # Son gardien, le même d'un essai à l'autre : une session reprise garde en tête ce qu'elle a lu, lui aussi.
     garde: Any = field(default=None, repr=False)
     pause: str = ""                  # il attend tout seul avant de repartir (« la limite de l'abonnement, jusqu'à 19 h 31 »)
+
+    @property
+    def modele(self) -> str:
+        """Son modèle : l'expert pour les vidéos et le travail complexe, le modèle léger pour une petite tâche."""
+        leger = self.simple and not _VIDEO.search(f"{self.titre}\n{self.brief}")
+        return config.modele(config.MODELE_AGENT_SIMPLE if leger else config.MODELE_EXPERT)
 
     @property
     def en_ce_moment(self) -> str:
@@ -428,7 +438,8 @@ class Taches:
     def _noter_vivantes(self) -> None:
         if self._extinction:
             return  # on s'éteint : on garde la liste telle quelle pour le prochain démarrage
-        vivantes = [{"titre": t.titre, "brief": t.brief, "session": t.session, "debut": t.debut.isoformat()}
+        vivantes = [{"titre": t.titre, "brief": t.brief, "session": t.session, "debut": t.debut.isoformat(),
+                     "simple": t.simple}
                     for t in self._taches.values() if not t.lecture_seule and t.au_rapport is None and t.brief]
         vivantes += self._coupees  # toujours à reprendre au prochain démarrage, tant que tu ne les as pas relancés
         with contextlib.suppress(OSError):
@@ -463,7 +474,7 @@ class Taches:
         coupees, self._coupees = self._coupees, []
         for t in coupees:
             self.lancer(t.get("titre", "sans titre"), t["brief"], session=t.get("session", ""),
-                        debut=datetime.fromisoformat(t["debut"]))
+                        debut=datetime.fromisoformat(t["debut"]), simple=t.get("simple") is True)
         if coupees:
             self._journal(f"   🧵 {len(coupees)} tâche(s) de fond reprise(s) {quand}")
         self._noter_vivantes()
@@ -478,12 +489,13 @@ class Taches:
         return f"{n} tâche(s) relancée(s) : {titres}."
 
     def lancer(self, titre: str, brief: str, au_rapport: Callable[[str], str | None] | None = None,
-               lecture_seule: bool = False, session: str = "", debut: datetime | None = None) -> str:
+               lecture_seule: bool = False, session: str = "", debut: datetime | None = None,
+               simple: bool = False) -> str:
         if len(self._taches) >= config.TACHES_MAX:
             return (f"Déjà {len(self._taches)} tâches en cours (le maximum) : attends qu'une finisse, "
                     "ou annules-en une.")
         tache = Tache(self._suivant, titre.strip() or "sans titre", debut or datetime.now(),
-                      lecture_seule=lecture_seule, au_rapport=au_rapport, session=session, brief=brief)
+                      lecture_seule=lecture_seule, au_rapport=au_rapport, session=session, brief=brief, simple=simple)
         self._suivant += 1
         self._bilan["lancees"] += 1
         self._boucle = asyncio.get_running_loop()
@@ -503,7 +515,7 @@ class Taches:
         tache.travail = self._boucle.create_task(self._travailler(tache, brief))
         self._taches[tache.numero] = tache
         self._noter_vivantes()
-        self._journal(f"   🧵 Tâche {tache.numero} lancée : {tache.titre}")
+        self._journal(f"   🧵 Tâche {tache.numero} lancée ({tache.modele}) : {tache.titre}")
         return f"Tâche {tache.numero} lancée en arrière-plan. Tu seras prévenu quand elle sera finie."
 
     def lister(self) -> str:
@@ -720,7 +732,7 @@ class Taches:
         if tache.lecture_seule:  # sa ronde : un modèle plus léger, et rien que des lectures
             return ClaudeAgentOptions(
                 system_prompt=f"{RONDE.replace('{prenom}', config.PRENOM)}\nNous sommes le {_maintenant()}.\n{memoire}",
-                model=config.MODELE_INITIATIVE, effort="low", thinking={"type": "disabled"},
+                model=config.modele(config.MODELE_INITIATIVE), effort="low", thinking={"type": "disabled"},
                 # Pas de web : un mail piégé ne doit pas pouvoir lui faire ouvrir une adresse (fuite par l'URL).
                 tools=[], setting_sources=[], cwd=str(config.ESPACE),
                 mcp_servers={outils.NOM_SERVEUR: outils.serveur_jervis()}, max_buffer_size=config.TAMPON_MAX,
@@ -733,7 +745,7 @@ class Taches:
                      f"{extras.consigne()}{memoire}")
         return ClaudeAgentOptions(
             system_prompt=consignes,
-            model=config.MODELE_EXPERT,
+            model=tache.modele,
             effort=config.EFFORT_EXPERT,
             thinking={"type": "adaptive"},
             tools=[*OUTILS_INTEGRES, *(["Agent"] if config.SOUS_AGENTS else [])],
@@ -1517,9 +1529,13 @@ def outils_fond(taches: Taches, programmateur: Programmateur) -> list:
           "c'est long ou en plusieurs étapes : recherche sur le web ou sur LinkedIn, prospection, comparaison, "
           "réservation, rédaction, code. Plusieurs travaux indépendants = plusieurs appels dans le même tour, un "
           "agent chacun. `titre` = 3 à 6 mots ; `brief` = tout ce qu'il doit savoir : l'objectif, ce que tu sais "
-          "déjà, les contraintes, et ce qu'il doit te rendre.", {"titre": str, "brief": str})
+          "déjà, les contraintes, et ce qu'il doit te rendre. `simple` = true seulement pour une petite tâche sans "
+          "difficulté (un modèle plus léger la fait) ; jamais pour une vidéo ou un travail complexe.",
+          {"type": "object", "properties": {"titre": {"type": "string"}, "brief": {"type": "string"},
+                                            "simple": {"type": "boolean"}},
+           "required": ["titre", "brief"]})
     async def lancer_tache_de_fond(args: dict[str, Any]) -> dict[str, Any]:
-        return _t(taches.lancer(args["titre"], args["brief"]))
+        return _t(taches.lancer(args["titre"], args["brief"], simple=args.get("simple") is True))
 
     @tool("taches_en_cours", "Liste les agents de fond, tout de suite (sans attendre l'agent) : ce que chacun fait en "
           "ce moment et depuis quand, le temps écoulé, le temps restant estimé (d'après ses étapes et les agents "

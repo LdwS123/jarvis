@@ -384,7 +384,7 @@ temps est passé ; la plus grosse part est presque toujours Claude (sa première
 - le ménage se fait entre deux demandes, en fond : couper les connecteurs arrivés en retard, et après une longue
   pause (`JERVIS_OUBLI_MIN`) remettre la conversation à zéro, qui prenait 2 s au début de ta phrase suivante.
 
-Il reste sur Sonnet (le modèle par défaut) : la vitesse vient de tout ça, pas d'un modèle moins malin.
+Il reste sur Sonnet 5.6 (le modèle par défaut) : la vitesse vient de tout ça, pas d'un modèle moins malin.
 
 **Tu peux lui chuchoter** (quand les autres dorment). Trois choses, toutes sur le Mac :
 
@@ -651,7 +651,7 @@ Ce que ça coûte :
 | « Appelle maman », « appelle le resto » | il trouve le numéro (Contacts, ou la fiche du lieu) et appelle avec ton iPhone, depuis le Mac. Toi tu parles, lui se tait. « Raccroche » (voir « Appeler avec ton iPhone ») |
 | (depuis ton iPhone) « Dis Siri, Steve » → « mets un rappel demain 9 h » | tu lui écris dans ta conversation avec toi-même ; il le fait sur le Mac et te répond dans le même fil, lu par Siri dans tes AirPods (voir « Steve depuis ton iPhone ») |
 | « Tu te souviens du resto qu'on a cherché la semaine dernière ? » | il fouille vos conversations passées (`espace/conversations.jsonl`) |
-| « Fais une recherche sur les vols pour Lisbonne en mars, et compare » | il lance un **agent de fond** (Opus, qui réfléchit longtemps) et te rend la main tout de suite. Tu peux lui demander autre chose ; quand c'est fini, il te prévient et te résume le résultat. Plusieurs travaux d'un coup (« ajoute des fondateurs sur LinkedIn et trouve-moi des vols ») = un agent chacun, jusqu'à 8 en parallèle. « Où en sont mes agents ? » (il dit ce que chacun fait là, tout de suite), « annule la tâche 2 ». Les agents ont leur propre Chrome, vide : pas connectés à tes comptes |
+| « Fais une recherche sur les vols pour Lisbonne en mars, et compare » | il lance un **agent de fond** (Opus 5.6, qui réfléchit longtemps ; Sonnet 5.6 pour une petite tâche simple, jamais pour une vidéo) et te rend la main tout de suite. Tu peux lui demander autre chose ; quand c'est fini, il te prévient et te résume le résultat. Plusieurs travaux d'un coup (« ajoute des fondateurs sur LinkedIn et trouve-moi des vols ») = un agent chacun, jusqu'à 8 en parallèle. « Où en sont mes agents ? » (il dit ce que chacun fait là, tout de suite), « annule la tâche 2 ». Les agents ont leur propre Chrome, vide : pas connectés à tes comptes |
 | « À 18 h 30, dis-moi de partir à la gare » | une annonce programmée : à l'heure dite, il te le dit à voix haute (et une notification s'affiche) |
 | « Tous les jours à 9 h, regarde si mon train a du retard » | il le fera lui-même chaque jour à 9 h, puis te dira le résultat. « Qu'est-ce que tu as de programmé ? », « annule le 3 » |
 | « Qu'est-ce que je faisais hier vers 15 h ? », « retrouve l'article sur l'IA que j'ai lu ce matin » | avec screenpipe (voir plus bas), il retrouve ce qui est passé sur ton écran |
@@ -1124,7 +1124,7 @@ réglages, ses consignes ; sans iPhone ni Claude).
 
 ### Ce qu'il retient tout seul
 
-Après chaque conversation, un petit modèle (Haiku) relit l'échange et garde ce qui sera encore utile dans un mois :
+Après chaque conversation, un modèle sans outils (Sonnet 5.6) relit l'échange et garde ce qui sera encore utile dans un mois :
 un prénom, une habitude, un projet. Les banalités et ce qui ne vaut que pour aujourd'hui sont ignorés.
 Il le sait dès la conversation suivante ; demande-lui « qu'est-ce que tu sais de moi ? » pour vérifier.
 Chaque échange est aussi écrit dans `espace/conversations.jsonl`, où il cherche quand tu lui parles du passé.
@@ -1470,7 +1470,7 @@ Une même consigne pour plusieurs agents part en un seul appel (`dire_a_un_agent
 ### Il retient tes habitudes
 
 Tu demandes la même chose tous les matins, tu montes toujours tes vidéos dans la même app : il finit par le savoir sans
-que tu le lui dises. Une fois par jour, au retour en veille, Haiku relit tes demandes des `JERVIS_HABITUDES_JOURS`
+que tu le lui dises. Une fois par jour, au retour en veille, Sonnet relit tes demandes des `JERVIS_HABITUDES_JOURS`
 derniers jours (14) et propose ce qui revient. Le code vérifie ensuite chaque proposition dans le journal : les phrases
 citées doivent exister, parler de ça, et tomber **au moins trois jours différents** ; sinon elle est jetée. Le moment
 (« surtout le matin ») est compté, pas deviné. Résultat dans `habitudes.md` (dans Obsidian s'il est branché) :
@@ -2601,7 +2601,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_APPRENDRE_VOIX` | oui | il apprend ta voix tout seul (4 phrases où tu dis son nom), puis l'affine à chaque phrase de toi |
 | `JERVIS_SEUIL_APPRENDRE` | 0.65 | il n'affine ta voix qu'avec les phrases où il est au moins aussi sûr que c'est toi |
 | `JERVIS_CONFIRMATION_VOIX` | oui | un « oui » sensible doit être de ta voix (si elle est apprise) ; `non` pour couper |
-| `JERVIS_MODELE` | sonnet | modèle Claude (`sonnet` conseillé ; `opus` plus fort mais plus lent) |
+| `JERVIS_MODELE` | sonnet | modèle Claude (`sonnet` = Sonnet 5.6, conseillé ; `opus` = Opus 5.6, plus fort mais plus lent). Dans tous les réglages de modèle, un nom complet (`claude-…`) marche aussi, pour choisir une version précise |
 | `JERVIS_REFLEXION` | oui | `non` = il ne réfléchit plus avant de répondre (un peu plus rapide, moins malin) |
 | `JERVIS_RELANCE_ACTION` | oui | il te rend la balle après un ordre : relancé une fois pour le faire (jamais pour payer, envoyer, répondre à quelqu'un, publier, réserver, résilier, supprimer, ni après un refus). `non` = il attend ta réponse |
 | `JERVIS_EFFORT` | low | `low` = le plus rapide à l'oral (sa première phrase arrive 0,2 à 0,3 s plus tôt) ; `medium`, `high` = réfléchit plus. Les grosses tâches partent chez l'expert, qui garde son effort |
@@ -2616,7 +2616,8 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_VOLUME_SI_TU_PARLES` | 0.35 | volume de sa voix quand tu commences à parler (1 = il ne baisse pas) |
 | `JERVIS_CURSOR_CIBLE` | claude_code | « mets ça dans Cursor » sans préciser : `claude_code` = l'extension Claude Code (l'onglet déjà ouvert), `agent` = le chat de l'agent de Cursor |
 | `JERVIS_CHROME_PERSO` | oui | `non` = il n'utilise plus ton Chrome, seulement le sien |
-| `JERVIS_MODELE_EXPERT` | opus | modèle de son expert, pour les grosses tâches |
+| `JERVIS_MODELE_EXPERT` | opus | modèle de ses agents (Opus 5.6) : vidéos, travail complexe, lots et boucles |
+| `JERVIS_MODELE_AGENT_SIMPLE` | sonnet | modèle d'un agent pour une petite tâche simple (une vidéo reste toujours chez l'expert) |
 | `JERVIS_EFFORT_EXPERT` | high | effort de l'expert (`xhigh` ou `max` pour les tâches très dures) |
 | `JERVIS_CONNECTEURS` | Gmail, Google Calendar, Google Drive, Zapier | connecteurs claude.ai à garder (chacun se connecte sur claude.ai → Paramètres → Connecteurs) |
 | `JERVIS_MAC` | oui | `non` = il ne pilote plus les apps du Mac (Peekaboo) |
@@ -2677,7 +2678,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_CODE_ACCES_MIN` | 60 | combien de minutes l'accord reste ouvert après le mot de passe du Mac |
 | `JERVIS_CONNECTEURS_FOND_S` | 10 | le temps qu'un agent attend ses connecteurs (Gmail, Agenda…) avant de démarrer sans eux |
 | `JERVIS_MEMOIRE_AUTO` | oui | `non` = il ne retient que ce que tu lui demandes |
-| `JERVIS_MODELE_MEMOIRE` | haiku | modèle qui relit les conversations pour la mémoire |
+| `JERVIS_MODELE_MEMOIRE` | sonnet | modèle qui relit les conversations pour la mémoire et les habitudes (`haiku` use moins ton forfait) |
 | `JERVIS_GRAPHE` | oui | relie ce qu'il retient dans un graphe (`espace/graphe.db`) ; `non` = mémoire seule |
 | `JERVIS_RECHERCHE_SENS` | oui | `non` = `chercher_partout` cherche par les mots seulement, sans Ollama |
 | `JERVIS_OLLAMA_URL` | http://127.0.0.1:11434 | où trouver Ollama, qui calcule les empreintes des phrases |

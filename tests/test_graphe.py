@@ -109,7 +109,7 @@ async def tester_clients():
     options = vus[0][1]
     verifier("lecteur : un petit Claude sans outils ni connecteurs",
              (options.model, options.tools, options.max_turns, options.env.get("ENABLE_CLAUDEAI_MCP_SERVERS")),
-             (config.MODELE_GRAPHE, [], 1, "false"))
+             (config.modele(config.MODELE_GRAPHE), [], 1, "false"))
     verifier("lecteur : la consigne système passe en système",
              ("Tu extrais des liens." in options.system_prompt, "Tu extrais" in vus[0][0]), (True, False))
 

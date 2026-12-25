@@ -99,6 +99,17 @@ DISCUSSION_S = float(_env("DISCUSSION_S", "600"))
 WHISPER_MODEL = _env("WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
 
 # --- Cerveau (Claude Code, sur ton abonnement) -----------------------------
+# Sonnet pour tout le quotidien, Opus pour ses agents sur les vidéos et le travail complexe (MODELE_EXPERT, plus bas).
+# Les noms courts valent la version écrite ici : « sonnet » tout seul, Claude Code le traduit par une plus ancienne.
+# Un nom complet dans un réglage (JERVIS_MODELE_EXPERT=claude-…) part tel quel.
+VERSIONS = {"sonnet": "claude-sonnet-5-6", "opus": "claude-opus-5-6"}
+
+
+def modele(nom: str) -> str:
+    """Le nom exact à donner à Claude pour un réglage de modèle (« opus » → « claude-opus-5-6 »)."""
+    return VERSIONS.get(nom.strip().lower(), nom.strip())
+
+
 MODELE_CLAUDE = _env("MODELE", "sonnet")
 # Réflexion : il pense avant de répondre, autant que la question le demande (presque rien pour « mets de la
 # musique », beaucoup plus pour « organise ma semaine »). Effort : low = plus rapide (le défaut : à l'oral, sa
@@ -118,6 +129,9 @@ DEBUT_TOT_CARACTERES = int(_env("DEBUT_TOT_CARACTERES", "35"))
 # ce temps, et te prévient quand c'est fini. Mêmes outils, mêmes confirmations.
 MODELE_EXPERT = _env("MODELE_EXPERT", "opus")
 EFFORT_EXPERT = _env("EFFORT_EXPERT", "high")
+# Une tâche de fond simple (un prix, une liste courte, un fichier à ranger) : Steve la signale en la lançant, et elle
+# part chez ce modèle-là, plus léger pour ton forfait. Une vidéo reste toujours chez l'expert.
+MODELE_AGENT_SIMPLE = _env("MODELE_AGENT_SIMPLE", "sonnet")
 # Un lot (lot.py : « inscris-moi sur ces vingt sites », « essaie trois approches et garde la meilleure ») lance un
 # agent par élément, LOT_PARALLELE à la fois (chacun a son navigateur, son profil, sa tâche) : LOT_ITEMS_MAX éléments au
 # plus par lot, LOT_JOUR_MAX agents de lot lancés par jour (chacun est une vraie session Claude : c'est ton forfait
@@ -218,10 +232,10 @@ IPHONE_ECRAN = "non" if IPHONE_ECRAN in {"non", "off", "0"} else "libre" if IPHO
 CIBLE_CURSOR = _env("CURSOR_CIBLE", "claude_code").strip().lower()
 
 # --- Mémoire ---------------------------------------------------------------------
-# Après chaque conversation, un petit modèle relit ce que vous vous êtes dit et retient seul ce qui compte
+# Après chaque conversation, un modèle sans outils relit ce que vous vous êtes dit et retient seul ce qui compte
 # (en remplaçant ce qui n'est plus vrai). Chaque échange est aussi gardé dans espace/conversations.jsonl.
 MEMOIRE_AUTO = _env("MEMOIRE_AUTO", "oui").lower() not in {"non", "off", "0"}
-MODELE_MEMOIRE = _env("MODELE_MEMOIRE", "haiku")
+MODELE_MEMOIRE = _env("MODELE_MEMOIRE", "sonnet")
 
 # --- Le graphe de ce qu'il sait (Graphiti, tout en local) ---------------------------
 # Les faits retenus sont aussi reliés dans un graphe : les gens, les lieux, les projets, les liens entre eux,
