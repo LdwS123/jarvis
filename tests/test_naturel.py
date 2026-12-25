@@ -1135,6 +1135,44 @@ def _ecran_garde(ecran):
 
 
 verifier("conversation neuve : l'écran vu avant suit le fil repris", (_ecran_garde({"ecran": True}), _ecran_garde({})), (True, False))
+
+
+def _ecran_note(erreur, au_debut):
+    """L'écran vu (joint à cette phrase, ou plus tôt dans la conversation), puis Claude Code plante ou déborde."""
+    async def rien_dire(*_): return True
+
+    class Claude:
+        async def query(self, _t): pass
+        async def receive_response(self):
+            if erreur == "plante":
+                raise RuntimeError("mort")
+            texte = "Prompt is too long" if erreur == "plein" else "C'est vu."
+            yield AssistantMessage(content=[TextBlock(texte)], model="m", parent_tool_use_id=None)
+
+    async def neuf(*_):
+        c._gardien.conversation_neuve()
+        remis.append(True)
+        return ""
+    remis = []
+    c = brain.Cerveau(rien_dire, rien_dire, journal=lambda *_: None, anticiper=None, patience=False)
+    c._client, c._relancer, c._repartir_a_neuf = Claude(), neuf, neuf
+    c._gardien.ecran_dans_le_fil = au_debut
+    avant = brain.vision.a_regarder, brain.vision.pour_claude, brain.vision.image_pour_claude, brain.vision.vue
+    brain.vision.a_regarder = lambda *_: not au_debut
+    brain.vision.pour_claude = lambda **_: "[Écran : …]\n"
+    brain.vision.image_pour_claude = lambda *_: (None, "")
+    brain.vision.vue = lambda *_: object()
+    try:
+        asyncio.run(c.demander("regarde ça"))
+    finally:
+        (brain.vision.a_regarder, brain.vision.pour_claude, brain.vision.image_pour_claude, brain.vision.vue) = avant
+    return bool(remis), bool(c._recents[-1].get("ecran"))
+
+
+for _erreur in ("plante", "plein", ""):
+    for _debut in (False, True):
+        verifier(f"écran vu ({'avant' if _debut else 'joint'}), Claude {_erreur or 'répond'} : l'échange le garde",
+                 _ecran_note(_erreur, _debut), (bool(_erreur), True))
 _journal_avant = outils.JOURNAL
 with tempfile.TemporaryDirectory() as _d:
     outils.JOURNAL = Path(_d) / "conversations.jsonl"

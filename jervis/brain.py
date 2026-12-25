@@ -1235,6 +1235,8 @@ class Cerveau:
         elif self._a_rappeler:
             nouveau = self._rappel()
         self._a_rappeler = False
+        # Gardé à part : s'il plante ou déborde en route, le Gardien repart à zéro avant que l'échange soit noté.
+        ecran_vu = self._gardien.ecran_dans_le_fil
         self._derniere_demande = time.monotonic()
         if self._nouveautes:  # sa mémoire a changé depuis le début de la session : on le lui dit
             nouveau += f"[Nouveau dans ta mémoire : {' ; '.join(self._nouveautes)}] "
@@ -1357,7 +1359,7 @@ class Cerveau:
             photo, sans = (await asyncio.to_thread(vision.image_pour_claude, cle)
                            if ici and config.VISION_IMAGE > 0 else (None, ""))
             if ecran or photo:
-                self._gardien.ecran_dans_le_fil = True
+                self._gardien.ecran_dans_le_fil = ecran_vu = True
                 image_jointe = f" + image ({len(photo) // 1024} ko)" if photo else ""
                 self._journal(f"   \033[2m👁 écran joint : {len(ecran)} car.{image_jointe}\033[0m")
             demande = f"[{_maintenant()}] {nouveau}{ecran}{sans if ecran else ''}{texte}"
@@ -1517,7 +1519,7 @@ class Cerveau:
         # Le fil, lui, garde tout en entier (ses brouillons, les comptes rendus de ses agents) : ce qui vient d'ailleurs
         # y est marqué, et le Gardien reste méfiant quand il le lui redonne (_rappel).
         cache = [qui for qui, oui in (("toi", mefiance), ("steve", mefiance or dehors)) if oui]
-        ecran = {"ecran": True} if self._gardien.ecran_dans_le_fil else {}
+        ecran = {"ecran": True} if ecran_vu else {}
         self._recents = garder_recents([*self._recents, {"quand": f"{datetime.now():%Y-%m-%dT%H:%M}", "toi": texte,
                                                           "steve": reponse, "cache": cache, **ecran}])
         try:
