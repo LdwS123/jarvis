@@ -2368,6 +2368,12 @@ class Gardien:
         self._vu_cette_demande = False
         self._tape_whatsapp = False
 
+    def nouvel_essai(self) -> None:
+        """Un agent coupé repart tout seul, parfois des heures après : tes « oui » d'avant ne valent plus, il redemande.
+        Tes refus et tout ce qui le rend prudent (ce qu'il a lu, ce qu'il a tapé dans WhatsApp) restent."""
+        self._reponses = {cle: ok for cle, ok in self._reponses.items() if not ok}
+        self._vu_cette_demande = False  # le prochain see remplace les apps vues avant la coupure
+
     def a_lu_dehors(self, ailleurs: bool = True, hors_iphone: bool = True) -> None:
         """Il vient de lire (ou va lire) un texte venu d'ailleurs : une page, un mail, une sortie de commande.
         `ailleurs` faux : seulement l'écran de WhatsApp (méfiance quand même, mais ses gestes y restent possibles).

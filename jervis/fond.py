@@ -757,11 +757,14 @@ class Taches:
 
     def _garde(self, tache: Tache, confirmer: Callable[[str], Awaitable[bool]]) -> Any:
         """Le gardien de l'agent, créé une seule fois. Coupé puis reparti tout seul, il reprend sa conversation : ce
-        qu'une page ou un mail y a glissé est toujours là, un gardien neuf ne s'en méfierait plus."""
+        qu'une page ou un mail y a glissé est toujours là, un gardien neuf ne s'en méfierait plus. Tes « oui », eux, ne
+        servent pas deux fois."""
         if tache.garde is None:
             tache.garde = boucle.gardien(tache.titre) if tache.boucle else Gardien(confirmer)
             if tache.session:  # reprise après un redémarrage de Steve : ce qu'elle avait lu n'est noté nulle part
                 tache.garde.a_lu_dehors()
+        else:
+            tache.garde.nouvel_essai()
         return tache.garde
 
     def _lire_consignes(self, tache: Tache) -> str:

@@ -517,8 +517,13 @@ async def agents_coupes() -> None:
             taches = fond.Taches(fond.Standard(), lambda *_: None)
             tache = fond.Tache(1, "Vols", datetime.now(), boucle=passe)
             garde = _vraies_options(taches, tache).can_use_tool
+            dedans = garde.nouvel_essai.__self__   # le Gardien, nu ou dans celui de la boucle
+            dedans.a_lu_dehors()
+            dedans._reponses.update({"envoyer": True, "effacer": False})
             tache.session = "s9"
             repris = _vraies_options(taches, tache)
+            verifier(f"… tes oui d'avant la coupure ne valent plus, tes refus et sa méfiance si (boucle : {passe})",
+                     (dedans._reponses, dedans.contenu_externe, dedans.dehors_dans_le_fil), ({"effacer": False}, True, True))
             verifier(f"reparti tout seul : le même gardien, avec sa méfiance (boucle : {passe})",
                      (repris.can_use_tool is garde, repris.resume), (True, "s9"))
         for session in ("", "s9"):
