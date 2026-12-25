@@ -284,6 +284,10 @@ verifier("instantané : le journal est relu dès qu'il change", ecran.instantane
          {"qui": "toi", "texte": "Merci."})
 
 page, nonce = ecran.page()
+PAGES = {n: (Path(tableau.__file__).parent / f"{n}.html").read_text(encoding="utf-8")
+         for n in ("tableau", "reglages", "appairage", "fenetre")}
+verifier("pages : la même encre partout, sans néon",
+         [n for n, p in PAGES.items() if "--nuit: #0E0E0D" not in p or "#6FE0FF" in p or "text-shadow:" in p], [])
 verifier("page : rien à remplir ne reste", [m for m in ("__NONCE__", "__JETON__", "__PRENOM__") if m in page], [])
 verifier("page : le style et le script portent le nonce", (f'<style nonce="{nonce}">' in page, f'<script nonce="{nonce}">' in page),
          (True, True))

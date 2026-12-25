@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import types
+from concurrent.futures import Future
 from pathlib import Path
 
 os.environ.setdefault("JERVIS_REGLAGES", "non")  # tes vrais choix ne comptent pas ici
@@ -26,7 +27,7 @@ threading.Timer(90, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).sta
 import numpy as np  # noqa: E402
 from claude_agent_sdk import AssistantMessage, StreamEvent, TextBlock  # noqa: E402
 
-from jervis import audio, brain, compteur, config, langues, outils, reglages  # noqa: E402
+from jervis import audio, brain, compteur, config, langues, outils, reglages, stt  # noqa: E402
 from jervis import __main__ as m  # noqa: E402
 
 echecs: list[str] = []
@@ -114,6 +115,51 @@ phrase = FaussesOreilles().ecouter_phrase(1.0, quand_tu_coupes=lambda: False)
 verifier("sa voix ne s'est pas arrêtée : pas de coupure retenue", phrase.coupure, None)
 phrase = FaussesOreilles().ecouter_phrase(1.0)
 verifier("sans quand_tu_coupes : rien ne change", phrase.coupure, None)
+
+# --- 2 bis. Ta phrase s'écrit déjà pendant ta pause -----------------------------------------------------------------
+print("\n✍️  Il écrit pendant ta pause")
+lances: list = []
+
+
+def devance(son):
+    lances.append((len(son), Future()))
+    return lances[-1][1]
+
+
+phrase = FaussesOreilles().ecouter_phrase(1.0, devancer=devance)
+verifier("commencé une seule fois, avant la fin de la phrase, et gardé avec elle",
+         (len(lances), lances[0][0] < len(phrase.audio), phrase.avance is lances[0][1]), (1, True, True))
+lances.clear()
+hesite = FaussesOreilles()
+hesite._q = queue.Queue()
+for bloc in [VOIX] * 8 + [BLANC] * 3 + [VOIX] * 8 + [BLANC] * 8:  # une petite pause au milieu
+    hesite._q.put((bloc, bloc, False))
+phrase = hesite.ecouter_phrase(1.0, devancer=devance)
+verifier("tu reprends : le premier texte est jeté, le second couvre toute la phrase",
+         ([f.cancelled() for _, f in lances], phrase.avance is lances[-1][1], lances[-1][0] > lances[0][0]),
+         ([True, False], True, True))
+lances.clear()
+avant, config.DEVANCE_S = config.DEVANCE_S, 0
+phrase = FaussesOreilles().ecouter_phrase(1.0, devancer=devance)
+config.DEVANCE_S = avant
+verifier("JERVIS_DEVANCE_S=0 : comme avant", (lances, phrase.avance), ([], None))
+avant, config.DETECTION = config.DETECTION, "motcle"
+phrase = FaussesOreilles().ecouter_phrase(1.0, veille=True, devancer=devance)
+verifier("en veille au mot-clé, sans son nom : rien n'est écrit d'avance", (lances, phrase.avance), ([], None))
+config.DETECTION = avant
+
+transcrit: list[int] = []
+vrai, stt._transcrire = stt._transcrire, lambda son, nom: transcrit.append(len(son)) or f"texte {len(transcrit)}"
+son = np.zeros(8000, dtype=np.int16)
+verifier("le texte pris d'avance sert tel quel, sans deuxième passage",
+         (stt.finir(stt.devancer(son), son), len(transcrit), transcrit[0] >= len(son)), ("texte 1", 1, True))
+annule = Future()
+annule.cancel()
+rate = Future()
+rate.set_exception(RuntimeError("panne"))
+verifier("annulé, en panne ou pas commencé : la phrase est transcrite normalement",
+         [stt.finir(f, son) for f in (annule, rate, None)], ["texte 2", "texte 3", "texte 4"])
+stt._transcrire = vrai
 
 # Ta voix est jugée sur ce qui suit la coupure, sans la sienne mêlée
 vus: list[int] = []

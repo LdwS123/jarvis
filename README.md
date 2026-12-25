@@ -2552,6 +2552,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_BOOST_NOM` | 0 (4 pour Jarvis) | souffle son nom à Parakeet quand il ne l'a pas trouvé ; inutile pour Steve (il ferait entendre « steve » dans « steak ») |
 | `JERVIS_FIN_INTELLIGENTE` | oui | `non` = fin de phrase après un silence fixe (`JERVIS_SILENCE_END_S`, 0.8 s) |
 | `JERVIS_SILENCE_COURT_S` | 0.35 | pause après laquelle il commence à se demander si tu as fini (puis toutes les 0,25 s) |
+| `JERVIS_DEVANCE_S` | 0.2 | dès cette pause, il commence à écrire ta phrase sans attendre d'être sûr que tu as fini (jeté si tu reprends) ; 0 = il attend la fin |
 | `JERVIS_SILENCE_MAX_S` | 2.5 | pause après laquelle il coupe quoi qu'il arrive |
 | `JERVIS_SEUIL_FIN` | 0.8 | certitude qu'il lui faut juste après un blanc : monte-le (0.9) s'il te coupe encore |
 | `JERVIS_SEUIL_FIN_TARD` | 0.3 | certitude qui lui suffit à la fin de `SILENCE_MAX_S` (il devient moins exigeant au fil de ta pause) |

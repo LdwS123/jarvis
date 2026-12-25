@@ -684,6 +684,9 @@ SILENCE_COURT_S = float(_env("SILENCE_COURT_S", "0.35"))  # pause après laquell
 SILENCE_MAX_S = float(_env("SILENCE_MAX_S", "2.5"))       # pause après laquelle il coupe quoi qu'il arrive
 SEUIL_FIN = float(_env("SEUIL_FIN", "0.8"))               # monte-le (0.9) s'il te coupe encore
 SEUIL_FIN_TARD = float(_env("SEUIL_FIN_TARD", "0.3"))
+# Dès cette pause, il commence à écrire ta phrase sans attendre d'être sûr que tu as fini : si tu as fini, le texte
+# est déjà prêt ; si tu reprends, il le jette. 0 : il attend la fin de ta phrase, comme avant.
+DEVANCE_S = float(_env("DEVANCE_S", "0.2"))
 # Pendant ta pause, il se repose la question toutes les ENTRE_QUESTIONS_S secondes.
 ENTRE_QUESTIONS_S = float(_env("ENTRE_QUESTIONS_S", "0.25"))
 # Phrase qui finit en l'air (« Steve, est-ce que tu peux ouvrir… ») : il t'écoute encore ce temps-là

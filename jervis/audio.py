@@ -51,6 +51,7 @@ class Phrase:
     chuchotee: bool = False  # dite en chuchotant (sans que la voix vibre)
     par_touche: bool = False  # dite avec la touche fn (enfoncée pendant ta phrase, ou tapée avant sa fin)
     coupure: int | None = None  # l'échantillon où sa voix s'est arrêtée pour t'écouter (tu lui coupais la parole)
+    avance: object = None   # sa transcription, commencée pendant ta pause (un Future ; None : pas commencée)
 
 
 class _Decimateur:
@@ -613,6 +614,7 @@ class Oreilles:
         garder_inconnue: bool = False,
         touche=None,
         quand_tu_coupes=None,
+        devancer=None,
     ) -> Phrase | None:
         """Attend que tu parles, puis enregistre jusqu'à la fin de ta phrase.
         Renvoie None si personne n'a parlé pendant `attente_max` secondes (None = attendre sans fin)
@@ -627,7 +629,9 @@ class Oreilles:
         mot-clé : ta phrase est pour lui.
         `quand_tu_coupes()` est appelé une fois, dès COUPURE_S de parole (une voix qui dure, pas un « hm ») ; s'il
         renvoie vrai (sa voix s'est arrêtée pour t'écouter), la phrase retient où (`coupure`) : ta voix est jugée sur
-        ce qui suit, sans la sienne mêlée."""
+        ce qui suit, sans la sienne mêlée.
+        `devancer(audio)` commence à transcrire dès DEVANCE_S de pause et rend un Future (`phrase.avance`), jeté si
+        tu reprends. Pas appelé pour une phrase qu'il ne transcrirait pas (mode motcle, sans le mot-clé)."""
         if repartir_a_zero:
             self.vider()
         duree_bloc = config.FRAME / config.SAMPLE_RATE
@@ -659,6 +663,7 @@ class Oreilles:
             signale = False
             coupure: int | None = None  # le bloc où sa voix s'est tue pour t'écouter
             prochain_essai = 0.0  # pas avant cette durée de parole : la dernière vérif disait « pas ta voix »
+            avance = None  # la transcription commencée pendant ta pause
             coupee = True  # sauf si on sort de la boucle parce que ta phrase est finie
             while len(morceaux) * duree_bloc < duree_max:
                 lu = self._lire(None if laisser_finir else arret)
@@ -671,6 +676,9 @@ class Oreilles:
                 if self._est_voix(propre, debruite, calme):
                     parole += duree_bloc
                     silence, demande = 0.0, -1.0  # tu as repris : on redemandera à smart-turn
+                    if avance is not None:
+                        avance.cancel()  # il manque la suite : ce texte-là ne sert plus
+                        avance = None
                     if quand_tu_parles and not signale and parole >= config.MIN_PAROLE_S:
                         signale = True
                         quand_tu_parles(True)
@@ -682,6 +690,10 @@ class Oreilles:
                             coupure = len(morceaux) if quand_tu_coupes() else -1
                 else:
                     silence += duree_bloc
+                    if (devancer and avance is None and config.DEVANCE_S and silence >= config.DEVANCE_S
+                            and parole >= config.MIN_PAROLE_S
+                            and (reveil or not (veille and config.DETECTION == "motcle"))):
+                        avance = devancer(np.concatenate(morceaux))
                     finie, demande = self._phrase_finie(morceaux, silence, demande)
                     if finie:
                         coupee = False
@@ -695,7 +707,8 @@ class Oreilles:
                 if signale and quand_tu_parles:
                     quand_tu_parles(False)  # pas pour lui : on remet le volume
                 continue  # sans le mot-clé, on ne transcrit même pas
-            phrase = Phrase(np.concatenate(morceaux), reveil, parole, silence, coupee=coupee, par_touche=par_touche)
+            phrase = Phrase(np.concatenate(morceaux), reveil, parole, silence, coupee=coupee, par_touche=par_touche,
+                            avance=avance)
             if coupure is not None and coupure >= 0:
                 phrase.coupure = sum(len(m) for m in morceaux[:coupure])
             phrase.chuchotee = self._chuchotee is not None and self._chuchotee(phrase.audio)

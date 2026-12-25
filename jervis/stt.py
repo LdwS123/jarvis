@@ -15,7 +15,7 @@ les autres (chinois, géorgien, japonais, arabe…) chez Whisper, dans cette lan
 import os
 import re
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 
 import numpy as np
 
@@ -237,6 +237,24 @@ def transcrire(audio_int16: np.ndarray, nom: bool = False) -> str:
     """`nom=True` quand son nom compte (veille, coupure de parole) : on aide le moteur à reconnaître son nom.
     Pas pendant qu'il parle sans anti-écho : il finirait par l'« entendre » dans sa propre voix."""
     return _sur_le_fil_mlx(_transcrire, audio_int16, nom)
+
+
+def devancer(audio_int16: np.ndarray, nom: bool = False) -> Future:
+    """Commence à transcrire sans attendre le résultat : pendant ta pause, avant même de savoir si tu as fini.
+    Le silence qui manque encore est ajouté : sans lui, le moteur peut rogner le dernier mot ou oublier le point."""
+    manque = max(0.0, config.SILENCE_COURT_S - config.DEVANCE_S)
+    silence = np.zeros(round(manque * config.SAMPLE_RATE), dtype=audio_int16.dtype)
+    return _fil.submit(_transcrire, np.concatenate([audio_int16, silence]), nom)
+
+
+def finir(avance: Future | None, audio_int16: np.ndarray, nom: bool = False) -> str:
+    """Le texte de ta phrase : celui commencé pendant ta pause, sinon (pas commencé, annulé, en panne) maintenant."""
+    if avance is not None:
+        try:
+            return avance.result()
+        except Exception:
+            pass
+    return transcrire(audio_int16, nom)
 
 
 def langue_de(audio_int16: np.ndarray) -> str:

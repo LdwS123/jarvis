@@ -609,7 +609,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             # En veille, la touche fn vaut le mot-clé (enfoncée pendant ta phrase, ou tapée avant sa fin)
             fn = touche.FN.tenue_depuis if veille and config.TOUCHE_FN else None
             phrase = await asyncio.to_thread(oreilles.ecouter_phrase, attente, arret, veille=veille,
-                                             laisser_finir=arret is not None, repartir_a_zero=not garder, touche=fn)
+                                             laisser_finir=arret is not None, repartir_a_zero=not garder, touche=fn,
+                                             devancer=lambda son: stt.devancer(son, veille))
             if phrase is None:
                 return None, False
             chrono["fn"] = phrase.par_touche
@@ -631,7 +632,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             # Le score de ta voix principale (sans les empreintes apprises seules) : confirmer s'en sert pour les oui sensibles
             chrono["voix"] = getattr(phrase, "voix_stricte", None)
             entendue = time.monotonic()
-            texte = corriger_transcription(await asyncio.to_thread(stt.transcrire, phrase.audio, veille) or "")
+            texte = corriger_transcription(await asyncio.to_thread(
+                stt.finir, getattr(phrase, "avance", None), phrase.audio, veille) or "")
             chrono.update(fin=entendue - phrase.silence, silence=phrase.silence,
                           transcription=time.monotonic() - entendue, texte_pret=time.monotonic())
         if not texte or HALLUCINATIONS.search(texte) or BRUITS.match(texte) or hors_alphabet(texte):
