@@ -286,7 +286,10 @@ async def tester_memoriser():
     verifier("graphe absent : on n'essaie même pas", len(journal), 1)
     lecons.effacer()
 
+_regard = brain.vision.a_regarder
+brain.vision.a_regarder = lambda *_: False  # « lis le mail » joindrait le vrai écran du Mac où tourne le test
 asyncio.run(tester_ecrit())
+brain.vision.a_regarder = _regard
 
 
 # --- 3 bis. Coupé en pleine phrase : « continue » et il reprend là où il en était ------------------------------------

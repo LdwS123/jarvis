@@ -91,7 +91,9 @@ _BALLE_GRAVE = re.compile(
     r"|redémarr|éteind|éteins|install|pouss(?:e|er)\b|push|merge|fusionn|(?:re)?dépl(?:oi|oy)|remplac|réinitialis)", _I)
 # … et ça, même dit plus tôt dans la réponse (« Il reste à payer. J'ai les deux tailles. Laquelle tu préfères ? »).
 _GRAVE_AVANT = re.compile(r"\b(?:pa(?:ie|y)|achet|achèt|command(?:er|e la)|virement|rembours|supprim|effac|envoy|publi|transf"
-                          r"|résili|désinstall|écras|mots? de passe)", _I)
+                          r"|résili|désinstall|écras|mots? de passe"
+                          # (à faire, pas déjà fait : « j'ai installé » ou « j'ai poussé » n'empêche rien)
+                          r"|(?:redémarr|install|pouss|merg|fusionn|remplac|réinitialis|(?:re)?déploy)er\b|éteindre)", _I)
 
 
 def rend_la_balle(reponse: str) -> bool:

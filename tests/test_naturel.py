@@ -12,6 +12,7 @@ import threading
 import time
 import sys
 import types
+from datetime import datetime
 
 threading.Timer(80, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
@@ -174,6 +175,7 @@ async def reponse_dite(demande: str, morceaux: list[str]) -> list[str]:
     return dit
 
 
+_noter_echange_vrai = outils.noter_echange
 outils.noter_echange = lambda *a, **_k: None
 CERVEAU = [
     ("mets Spotify", ["Bien sûr ! ", "Je lance ", "Spotify. ", "Tu veux que je fasse autre chose ?"], ["Je lance Spotify."]),
@@ -1042,6 +1044,9 @@ for phrase, attendu in [
         ("Tu veux que je le publie ?", False), ("Donne-moi le code reçu par SMS.", False), ("", False),
         ("Tu veux que je lui réponde ?", False), ("Je réserve la table ?", False), ("Tu veux que je résilie ?", False),
         ("Il reste à payer 40 euros. J'ai les deux tailles. Il fait beau. Tu préfères laquelle ?", False),
+        ("Il reste à déployer le site. Les tests passent. Il fait beau. Tu préfères lequel ?", False),
+        ("Il faudra redémarrer le Mac. Tout est prêt. Il fait beau. Tu préfères quand ?", False),
+        ("J'ai installé l'outil. Les tests passent. Il fait beau. Tu veux que je lance la suite ?", True),
         ("J'ai vidé le cache. Le code compile. Tout marche. Tu veux que je lance les tests ?", True)]:
     verifier(f"rend la balle ? « {phrase} »", _nat.rend_la_balle(phrase), attendu)
 
@@ -1116,6 +1121,28 @@ for mefiance, attendu in ((True, 1), (False, 2)):
     verifier(f"ton écran joint plus tôt dans la conversation, méfiance={mefiance}",
              _rel("monte la vidéo de ce matin", QUESTION, ["C'est ", "monté."], ecran_dans_le_fil=True)[0], attendu)
 brain.config.MEFIANCE = mefiance_avant
+
+
+def _ecran_garde(ecran):
+    """Une conversation neuve qui reprend vos derniers échanges : l'écran vu avant compte toujours."""
+    async def rien_dire(*_): return True
+    c = brain.Cerveau(rien_dire, rien_dire, journal=lambda *_: None, anticiper=None, patience=False)
+    c._recents = [{"quand": f"{datetime.now():%Y-%m-%dT%H:%M}", "toi": "regarde", "steve": "vu", "cache": [], **ecran}]
+    c._gardien.ecran_dans_le_fil = True
+    c._gardien.conversation_neuve()
+    c._rappel()
+    return c._gardien.ecran_dans_le_fil
+
+
+verifier("conversation neuve : l'écran vu avant suit le fil repris", (_ecran_garde({"ecran": True}), _ecran_garde({})), (True, False))
+_journal_avant = outils.JOURNAL
+with tempfile.TemporaryDirectory() as _d:
+    outils.JOURNAL = Path(_d) / "conversations.jsonl"
+    _noter_echange_vrai("regarde", "vu", ecran=True)
+    _noter_echange_vrai("merci", "de rien")
+    verifier("après un redémarrage aussi : le journal garde « écran vu »",
+             [bool(e.get("ecran")) for e in outils.echanges_recents(1)], [True, False])
+outils.JOURNAL = _journal_avant
 brain.config.RELANCE_ACTION = False
 verifier("JERVIS_RELANCE_ACTION=non", _rel("monte la vidéo de ce matin", QUESTION)[0], 1)
 brain.config.RELANCE_ACTION = True

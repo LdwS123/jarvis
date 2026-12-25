@@ -332,12 +332,16 @@ def elements_importants(texte: str) -> list[str]:
     return gardes
 
 
-def noter_echange(toi: str, steve: str, cache_toi: bool = False, cache_steve: bool = False) -> None:
+def noter_echange(toi: str, steve: str, cache_toi: bool = False, cache_steve: bool = False,
+                  ecran: bool = False) -> None:
     """Une ligne par échange : ce que tu as dit, ce qu'il a répondu, et à part, en entier, ses éléments importants
-    (brouillons, liens, horaires, décisions). Ce qui vient d'un texte lu ailleurs est marqué « cache »."""
+    (brouillons, liens, horaires, décisions). Ce qui vient d'un texte lu ailleurs est marqué « cache » ;
+    « ecran » : une image de ton écran était dans la conversation."""
     ligne: dict[str, Any] = {"quand": f"{datetime.now():%Y-%m-%dT%H:%M}", "toi": toi, "steve": steve}
     if cache := [qui for qui, oui in (("toi", cache_toi), ("steve", cache_steve)) if oui]:
         ligne["cache"] = cache
+    if ecran:
+        ligne["ecran"] = True
     if importants := elements_importants(steve) + elements_importants(toi):
         ligne["importants"] = importants
     JOURNAL.parent.mkdir(parents=True, exist_ok=True)
@@ -366,7 +370,7 @@ def echanges_recents(heures: float, chemin: Path | None = None) -> list[dict[str
             e = json.loads(ligne)
             if datetime.fromisoformat(str(e["quand"])).timestamp() >= depuis:
                 gardes.append({"quand": str(e["quand"]), "toi": str(e.get("toi", "")), "steve": str(e.get("steve", "")),
-                               "cache": list(e.get("cache") or [])})
+                               "cache": list(e.get("cache") or []), **({"ecran": True} if e.get("ecran") else {})})
         except (ValueError, KeyError, TypeError):
             continue
     return gardes
