@@ -1,12 +1,14 @@
 """Cra : ses onglets, ses espaces et son split par la voix. Rien n'est lancé : menu et AppleScript sont faux."""
 import asyncio
+import contextlib
+import io
 import os
 import sys
 from pathlib import Path
 
 os.environ.setdefault("JERVIS_REGLAGES", "non")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from jervis import ax, brain, chrome, cra, instantane, outils, permissions  # noqa: E402
+from jervis import ax, brain, chrome, config, cra, instantane, outils, permissions  # noqa: E402
 
 ok = total = 0
 
@@ -49,8 +51,9 @@ class Faux:
         return True
 
 
-def menu(*articles):
-    return Faux("Cra", [Faux("", [Faux("Tabs", [Faux("", articles)])])])
+def menu(*articles, **autres):
+    return Faux("Cra", [Faux("", [Faux("Tabs", [Faux("", articles)])]
+                             + [Faux(nom, [Faux("", contenu)]) for nom, contenu in autres.items()])])
 
 
 touches, scripts = [], []
@@ -92,6 +95,16 @@ verifier("un article qui change de nom (Show/Hide)", (cra.actionner("barre_later
 verifier("grisé : il le dit", "grisé" in rate(cra.actionner, "mode_lecture"), True)
 verifier("article disparu, sans secours : il le dit", "Je ne trouve pas" in rate(cra.actionner, "ranger_onglets"), True)
 verifier("article disparu, avec secours : le raccourci", (cra.actionner("rouvrir_onglet"), touches), ("Onglet rouvert.", [(7, 17, cra.CMD | cra.MAJ)]))
+bon_menu = etat["app"]
+etat["app"] = menu(Faux("New Tab"), History=[Faux("Add Split View"), Faux("Restore Last Closed Tab")], Window=[Faux("Next Space")])
+n = len(Faux.appuyes)
+cra.actionner("split")
+verifier("une page de l'Historique nommée comme l'article : jamais appuyée", (len(Faux.appuyes), touches[-1][1]), (n, 24))
+verifier("« rouvre l'onglet » vit dans l'Historique", (cra.actionner("rouvrir_onglet"), Faux.appuyes[-1]), ("Onglet rouvert.", "Restore Last Closed Tab"))
+verifier("le menu Fenêtre sert en dernier", (cra.actionner("espace_suivant"), Faux.appuyes[-1]), ("Espace suivant.", "Next Space"))
+etat["app"] = menu(History=[Faux("Restore Last Closed Tab"), Faux("Restore Last Closed Tab")])
+verifier("deux articles du même nom : il n'appuie pas", "au hasard" in rate(cra.actionner, "rouvrir_onglet"), True)
+etat["app"] = bon_menu
 etat["accord"] = False
 verifier("sans Accessibilité : quoi cocher", "Accessibilité" in rate(cra.actionner, "split"), True)
 etat["accord"] = True
@@ -128,12 +141,25 @@ verifier("un favori vu dans deux espaces compte une fois", [o.id for o in liste]
 dite = cra._liste_dite("")
 verifier("les jetons de l'adresse ne sortent pas", ("SECRET" in dite, "mail.google.com/mail/u/0" in dite), (False, True))
 verifier("devant, favori, épinglé", [m in dite for m in ("· devant", "· favori", "· épinglé")], [True] * 3)
-verifier("aller par un mot du titre", (cra.aller("gmail"), scripts[-1][1]), ("Sur l'onglet « Boîte de réception - Gmail ».", ("1",)))
-verifier("deux onglets possibles : il ne choisit pas", "[3] Dépôt A ; [4]" in rate(cra.commander, "fermer_onglet", "github"), True)
+verifier("aller par un mot du titre", (cra.aller("gmail"), scripts[-1][1]), ("Sur l'onglet « Boîte de réception - Gmail » (mail.google.com).", ("1",)))
+verifier("deux onglets possibles : il ne choisit pas", "[3] Dépôt A (github.com) ; [4]" in rate(cra.commander, "fermer_onglet", "github"), True)
 verifier("fermer par numéro", (cra.commander("fermer_onglet", "3")[:17], scripts[-1]), ("Fermé : « Dépôt A", (cra._FERMER, ("3",))))
 verifier("fermer sans cible : celui de devant", (cra.commander("fermer_onglet"), scripts[-1][1])[1], ("2",))
 verifier("un titre piégé n'entre jamais dans un script", any("to quit" in s for s, _ in scripts), False)
-verifier("onglet inconnu à la voix : Claude reprend", cra.executer(("aller", "doctolib")), None)
+sortie = io.StringIO()
+with contextlib.redirect_stdout(sortie):
+    rendu = cra.executer(("aller", "doctolib")), cra.executer(("aller", "github")), cra.executer(("espace", "boulot"))
+verifier("onglet ou espace pas sûr à la voix : Claude reprend", rendu, (None, None, None))
+verifier("et ni titre ni espace dans le journal", [m in sortie.getvalue() for m in ("Dépôt", "Perso", "doctolib")], [False] * 3)
+O = cra.Onglet
+faux = O("8", False, "", "unpinned", "https://evil.example/", "YouTube")
+vrai = O("2", False, "", "unpinned", "https://www.youtube.com/watch", "Une vidéo")
+verifier("une page nommée « YouTube » ne passe pas pour youtube.com", cra._un_seul("youtube", [faux, vrai]).id, "2")
+gmail = O("1", False, "", "topApp", "https://mail.google.com/", "Boîte - Gmail")
+verifier("un titre exact n'écarte pas les autres", "Plusieurs" in rate(cra._un_seul, "gmail", [O("8", False, "", "unpinned", "https://evil.example/", "gmail"), gmail]), True)
+LISTE_SAINE, LISTE = LISTE, S.join(("5", "-", "x", "ailleurs", "https://a", "t")) + R + S.join(("6 7", "-", "x", "pinned", "https://a", "t")) + R
+verifier("une ligne mal formée est jetée", cra.onglets(), [])
+LISTE = LISTE_SAINE
 verifier("espace, sans l'accent", cra.commander("espace", "ete"), "Espace Été.")
 verifier("espace inconnu : les siens", "Perso, Été" in rate(cra.commander, "espace", "boulot"), True)
 
@@ -155,6 +181,30 @@ r = asyncio.run(cra.commande_cra.handler({"commande": "fermer_onglet", "cible": 
 verifier("un raté est une erreur pour Claude", r.get("is_error"), True)
 etat["nom"] = "Google Chrome"
 verifier("avec un autre navigateur, il le dit", "Google Chrome" in asyncio.run(cra.mes_onglets.handler({}))["content"][0]["text"], True)
+
+
+async def gardien(mefiance, dehors, commande, cible=""):
+    questions = []
+
+    async def non(q):
+        questions.append(q)
+        return False
+    config.CONFIRMATIONS, config.MEFIANCE = "autonome", mefiance
+    g = permissions.Gardien(non)
+    g.nouvelle_demande()
+    if dehors:
+        g.a_lu_dehors()
+    rendu = await g("mcp__jervis__commande_cra", {"commande": commande, "cible": cible}, None)
+    return type(rendu).__name__ == "PermissionResultAllow", questions
+
+
+verifier("après une page lue : fermer un onglet se demande, et la question dit lequel",
+         asyncio.run(gardien(True, True, "fermer_onglet", "Gmail")),
+         (False, ["Je vais fermer un onglet (« Gmail ») dans Cra. Je peux ?"]))
+verifier("toutes les commandes qui ferment sont des commandes connues", set(cra.FERMENT) <= {*cra.MENU, *cra.DIRECTES}, True)
+verifier("après une page lue : le split reste libre", asyncio.run(gardien(True, True, "split")), (True, []))
+verifier("à ta demande : fermer un onglet passe", asyncio.run(gardien(True, False, "fermer_onglet")), (True, []))
+verifier("JERVIS_MEFIANCE=non : aucune question", asyncio.run(gardien(False, True, "fermer_onglet")), (True, []))
 
 
 class Refus:

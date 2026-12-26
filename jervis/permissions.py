@@ -22,7 +22,7 @@ from typing import Any, Awaitable, Callable, Iterable
 from claude_agent_sdk import tool
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny, ToolPermissionContext
 
-from . import appels, attente, coffre, comptes, config, extras, proprio
+from . import appels, attente, coffre, comptes, config, cra, extras, proprio
 
 
 class Decision(Enum):
@@ -810,6 +810,10 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
     if action == "liberer_port":
         force = " de force" if entree.get("forcer") else ""
         return f"Je vais arrêter{force} le programme qui occupe le port {entree.get('port')}. Je peux ?"
+    if action == "commande_cra":
+        geste = cra.FERMENT.get(str(entree.get("commande") or ""), "toucher à tes onglets")
+        cible = " ".join(str(entree.get("cible") or "").split())[:80]
+        return f"Je vais {geste}{f' (« {cible} »)' if cible else ''} dans Cra. Je peux ?"
     if action in DEV_EN_CAGE or action == "ouvrir_projet":
         projet = _projet_vise(entree) or str(entree.get("projet") or "ton dernier projet")
         if action == "lancer_tests":
@@ -2847,6 +2851,10 @@ class Gardien:
             decision = Decision.DEMANDER  # arrêter un programme, ouvrir un projet dans une app : pas sous la dictée
             autorisable, pourquoi = False, ("arrêter un programme ou ouvrir un projet juste après un texte venu "
                                             "d'ailleurs")
+        if (decision is Decision.OUI and mefiant and action_dev == "commande_cra"
+                and entree.get("commande") in cra.FERMENT):
+            decision = Decision.DEMANDER  # fermer tes onglets : pas sous la dictée d'une page
+            autorisable, pourquoi = False, "fermer ou ranger tes onglets juste après un texte venu d'ailleurs"
         if decision is Decision.OUI and mefiant and action_dev in DEV_EN_CAGE and not Path(CAGE_EXEC).exists():
             decision = Decision.DEMANDER
             autorisable, pourquoi = False, "le code d'un projet après un texte venu d'ailleurs, et pas de cage sur ce Mac"
