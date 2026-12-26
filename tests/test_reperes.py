@@ -9,6 +9,7 @@ Rien n'est lu pour de vrai : ni accessibilité, ni Chrome ; les éléments sont 
 import io
 import os
 import threading
+from pathlib import Path
 
 threading.Timer(60, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
@@ -123,6 +124,11 @@ verifier("onglets lus", o, {"onglet_actif": 2, "adresse": "https://www.youtube.c
                             "onglets": ["Gmail", "YouTube - Recette"]})
 verifier("Chrome fermé : rien", reperes.lire_onglets(""), {})
 verifier("réponse bizarre : rien", reperes.lire_onglets("erreur\nx"), {})
+
+# ── Pillow : ImageMath jamais (GHSA-rr9w-vmjp-9cg9 : une image piégée y fait planter Python ; sans correctif en 13.0.0) ──
+code = sorted((Path(__file__).resolve().parent.parent / "jervis").rglob("*.py"))
+verifier("le code de Steve est bien lu", len(code) > 50, True)
+verifier("ImageMath nulle part", [f.name for f in code if "ImageMath" in f.read_text(encoding="utf-8")], [])
 
 print(f"\n{'✅' if not echecs else '❌'} repères : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)
