@@ -478,10 +478,17 @@ def page_devant(processus: str = "Google Chrome", maxi: int = 9000) -> list[tupl
     """[(rôle, sous-rôle, texte, valeur d'une case)] de la page affichée dans la fenêtre devant de l'app, dans l'ordre
     de lecture. None si l'app ne tourne pas, n'a pas de page devant, ou que macOS refuse (Accessibilité)."""
     pid = pid_de(processus)
-    if not pid or not autorise() or (app := application(pid)) is None:
+    return page_de(pid, maxi) if pid else None
+
+
+def page_de(pid: int, maxi: int = 9000, sinon_premiere: bool = False) -> list[tuple[str, str, str, int | None]] | None:
+    """page_devant, pour un programme précis (le navigateur d'un agent). `sinon_premiere` : aucune fenêtre n'est la
+    principale (l'app est derrière) ? La première fait l'affaire."""
+    if not autorise() or (app := application(pid)) is None:
         return None
     app.mettre("AXManualAccessibility", True)   # Chrome ne bâtit l'arbre de ses pages que si on le lui demande
-    fenetre = next((w for w in app.liste("AXWindows") if w.booleen("AXMain")), None)
+    fenetres = app.liste("AXWindows")
+    fenetre = next((w for w in fenetres if w.booleen("AXMain")), fenetres[0] if sinon_premiere and fenetres else None)
     page = fenetre and trouver(fenetre, condition=lambda e: e.texte("AXRole") == "AXWebArea")
     if not page:
         return None

@@ -1195,6 +1195,9 @@ celui qui sert quand c'est utile : « aide-moi à remplir cette candidature », 
 
 - Il ne lit un document que quand la demande le demande, et ce qui est écrit dedans reste une information, jamais
   un ordre.
+- **Une page web aussi** (outil `lire_page`) : nettoyée sur le Mac (BeautifulSoup, lxml, markdownify), sans menus, pubs
+  ni scripts. Il lit le texte exact, pas un résumé, et par morceaux si elle est longue. Seulement Internet, jamais
+  le Mac ni ton réseau. Une page en JavaScript, ou qui demande d'être connecté, passe par un navigateur.
 - **Il les lit en texte** (outil `lire_document`) : un PDF, un Word, un Excel, un PowerPoint, un EPUB deviennent du
   texte compact, tableaux compris, grâce à [MarkItDown](https://github.com/microsoft/markitdown) (Microsoft, open
   source), **tout en local**. Bien moins de jetons qu'un PDF lu page par page en images, et c'est plus rapide. Au
@@ -1929,6 +1932,8 @@ Sans compte ni clé, il a en plus :
 | `aws` | la doc d'AWS, ses régions | distant (AWS) |
 | `cloudflare` | la doc de Cloudflare (Workers, Pages, R2, D1…) | distant (Cloudflare) |
 | `huggingface` | les modèles, jeux de données et Spaces publics | distant (Hugging Face) |
+| `grep` | de vrais exemples de code, dans plus d'un million de dépôts GitHub publics | distant (grep.app) |
+| `svelte` | la doc de Svelte et SvelteKit, la relecture d'un composant | distant (Svelte) |
 | `apple` | la doc d'Apple (SwiftUI, AppKit…), la compatibilité par version, les vidéos de la WWDC | npx, version épinglée |
 | `youtube` | les sous-titres d'une vidéo (« résume-moi cette vidéo ») | npx, version épinglée |
 | `nextjs` | la doc de Next.js ; ses autres actions (mettre à jour, piloter le navigateur) te demandent d'abord | npx, version épinglée |
@@ -2054,8 +2059,11 @@ reprend tout seul, sans que tu aies à dire « c'est bon » :
   page : l'adresse et le titre des onglets du site (AppleScript ; avec Cra, dans tous tes espaces), et la page
   devant, lue comme VoiceOver la lit (Accessibilité). **À la voix** : « montre-moi le CAPTCHA » (redis-le : le
   suivant), « montre la page qui m'attend », « qu'est-ce qui m'attend ? » (il te dit les sites, tous agents
-  confondus). Un CAPTCHA dans le navigateur invisible d'un agent ne peut pas t'être passé : il te le dit dans son
-  rapport. Il reprend dès que l'onglet change d'adresse ou de titre (une ancre ou un
+  confondus). **Dans le navigateur invisible d'un agent de fond aussi** : ce navigateur se rouvre avec une fenêtre (une
+  seconde, avec ses cookies), tu es prévenu, la fenêtre passe devant si tu ne touches à rien, tu fais le CAPTCHA,
+  l'agent reprend et la fenêtre se referme. Une seule fenêtre d'agent à la fois ; les autres avancent sur autre
+  chose. N'y tape rien d'autre, surtout pas un mot de passe : l'agent pourrait le lire. Une boucle, qui tourne sans
+  toi, n'ouvre jamais de fenêtre : elle le dit dans son rapport. Mac verrouillé : l'agent attend ton retour. Il reprend dès que l'onglet change d'adresse ou de titre (une ancre ou un
   compteur « (3) » ne comptent pas), qu'il se ferme, que la case « Je ne suis pas un robot » est cochée ou que le
   CAPTCHA a disparu, ou que le champ du mot de passe s'en va. Il ne résout jamais un CAPTCHA et ne tape jamais ton
   mot de passe ; rien de la page ne remonte à Claude, que la raison (« Le CAPTCHA est passé »). Au bout de
@@ -2693,7 +2701,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_TELEPHONE_PAROLE_MAX_S` | 60 | le bouton pour parler s'arrête seul au bout de ce temps |
 | `JERVIS_TELEPHONE_VOCAL_MAX` | 1200 | au-delà de ce nombre de caractères, sa voix lit le début de la réponse sur ton téléphone et te dit que la suite est à l'écran |
 | `JERVIS_TELEPHONE_MAC_MUET` | oui | quand tu lui parles sur ton téléphone, le Mac se tait et n'écoute pas son micro : il ne te répond qu'au téléphone (`non` : comme avant) |
-| `JERVIS_LECTURE_MAX` | 30000 | `lire_document` : au plus ce nombre de caractères d'un document d'un coup (la suite ensuite) ; plus petit = moins de jetons |
+| `JERVIS_LECTURE_MAX` | 30000 | `lire_document` et `lire_page` : au plus ce nombre de caractères d'un coup (la suite ensuite) ; plus petit = moins de jetons |
 | `JERVIS_TELEPHONE_APRES_S` | 8 | combien de secondes le Mac reste ainsi après sa réponse, le temps que ton téléphone commence à la lire |
 | `JERVIS_EVEIL_HEURES` | 0 | « Rester éveillé » se coupe tout seul au bout de N heures (0 = seulement quand tu l'éteins) |
 | `JERVIS_CONFIRMATIONS` | autonome | `autonome` = il fait tout seul, il ne demande que pour l'argent ; `confiance` = il confirme ce qui détruit, les secrets, le Terminal et ce qui ne vient pas de toi ; `essentielles` = en plus, chaque message envoyé ; `toutes` = avant chaque création ou modification |
@@ -2902,6 +2910,8 @@ Payer coupé, les numéros de carte, les CAPTCHA et ses publications (fausse not
 Ses outils d'infos (actualité, météo, change, Wikipédia, jours fériés, cryptos), sans réseau : `tests/test_infos.py`.
 Ses autres outils d'infos (entreprises, adresses, produits… jusqu'à l'heure dans le monde), sans réseau : `tests/test_infos2.py`.
 Le catalogue des API et l'appel (aucune adresse du Mac ni du réseau, même par une redirection), son carnet, la mémoire courte, GraphQL en lecture seule, les clés (Trousseau et presse-papiers simulés : une clé ne part que vers son site), la mise à jour en fond, sans réseau ni DNS : `tests/test_apis.py`.
+Lire une page web sans navigateur (menus retirés, longues pages en morceaux ; fausses pages, sans réseau) : `tests/test_pages.py`.
+La fenêtre d'un agent pour un CAPTCHA : ouverte, attendue, refermée, Mac verrouillé (fausse session, fausse page) : `tests/test_navigateur_visible.py`.
 Le mode réunion et le compte rendu en plusieurs langues (faux micro, fausse transcription, dossier temporaire) : `tests/test_reunion.py`.
 Le bureau : fenêtres, modes, musique, rangement et son annulation, santé du Mac, recherche Spotlight (faux AppleScript, faux dossier perso) : `tests/test_bureau.py`.
 Ses boucles et son autopilote (le compte rendu d'une passe, les plafonds, le gardien qui refuse d'envoyer, le moteur avec de fausses tâches, puis les vraies avec un faux client) : `tests/test_boucle.py`.
@@ -2953,10 +2963,10 @@ tout remettre sur un Mac neuf : le `LISEZMOI.md` du dépôt.
   l'annuaire des entreprises, la Base Adresse Nationale, geo.api.gouv.fr, Open Food Facts, le site des prix des
   carburants, Open Library, Apple (iTunes), Hacker News (Algolia), l'USGS, MyMemory, TVmaze, GitHub, PyPI, npm et
   OpenAlex que le sujet, le lieu, la monnaie, le pays, le nom, le code-barres ou la phrase à traduire demandés (sans clé ni compte, sous un nom générique), jamais ta voix ni ta mémoire.
-- Les serveurs MCP gratuits distants (DeepWiki, Context7, Microsoft Learn, AWS, Cloudflare, Hugging Face) ne
-  reçoivent que la question écrite (une bibliothèque, un dépôt, des mots-clés), jamais ta voix, ta mémoire ni tes
+- Les serveurs MCP gratuits distants (DeepWiki, Context7, Microsoft Learn, AWS, Cloudflare, Hugging Face, grep.app, Svelte) ne
+  reçoivent que la question écrite (une bibliothèque, un dépôt, des mots-clés, ou le composant à relire pour Svelte), jamais ta voix, ta mémoire ni tes
   fichiers. Apple, YouTube, Next.js, Wikipédia et arXiv tournent sur le Mac et n'interrogent que leur site.
-  `JERVIS_MCP_GRATUITS=aucun` les coupe tous.
+  `JERVIS_MCP_GRATUITS=aucun` les coupe tous. `lire_page` ne donne au site que l'adresse demandée, depuis ton Mac.
 - La recherche dans le catalogue des API se fait sur le Mac. `appeler_api` n'envoie à l'API choisie que l'adresse et
   les paramètres de la question (une ville, un nom…), sous le même nom générique ; ses consignes lui interdisent
   d'y mettre ton mail, ton adresse ou ta mémoire. Son carnet des API reste sur le Mac. Les clés gratuites restent

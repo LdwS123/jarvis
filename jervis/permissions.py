@@ -1198,7 +1198,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        r"changer_reglage|"
                        # Ce qui n'est qu'à lui, et les limites des sites : des phrases du code, un domaine, une date
                        # (attente.py, limites.py).
-                       r"attendre_ton_geste|noter_limite|"
+                       r"attendre_ton_geste|montrer_mon_navigateur|noter_limite|"
                        # Son catalogue d'alternatives gratuites et ses chantiers : écrits par le code ou par lui
                        # (gratuit.py, objectifs.py).
                        r"chercher_alternative_gratuite|noter_alternative|noter_objectif|lancer_boucle|arreter_boucle|"

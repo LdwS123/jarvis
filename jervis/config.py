@@ -655,8 +655,8 @@ CHROME_APP = _env("CHROME_APP", "").strip()
 PLAYWRIGHT_MCP = _env("PLAYWRIGHT_MCP", "@playwright/mcp@0.0.86")
 
 # --- Serveurs MCP gratuits en plus (jervis/extras.py) ---------------------------------
-# La doc de tes outils de dev (DeepWiki, Context7, Microsoft, AWS, Cloudflare, Hugging Face, Apple, Next.js), les
-# sous-titres YouTube, Wikipédia et arXiv (ces deux-là avec uv : brew install uv). Sans compte ni clé.
+# La doc de tes outils de dev (DeepWiki, Context7, Microsoft, AWS, Cloudflare, Hugging Face, Svelte, Apple, Next.js), des
+# exemples de code pris sur GitHub (grep), les sous-titres YouTube, Wikipédia et arXiv (ces deux-là avec uv : brew install uv). Sans compte ni clé.
 # « tous », « aucun », ou une liste : « deepwiki,context7,wikipedia ».
 MCP_GRATUITS = _env("MCP_GRATUITS", "tous")
 # Tes serveurs à toi, au format de Claude Code ({"mcpServers": {...}}), écrits à la main.

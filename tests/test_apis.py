@@ -286,9 +286,9 @@ verifier("une boucle de redirections : arrêtée", (r.get("is_error"), "redirect
 REPONSES[("api.exemple.org", "/page")] = httpx.Response(200, headers={"content-type": "text/html; charset=utf-8"}, text=(
     "<html><head><style>p{color:red}</style><script>alert('x')</script></head>"
     "<body><h1>Bonjour</h1><p>L&#39;API &amp; sa doc</p></body></html>"))
-verifier("HTML : sans balises ni script, et WebFetch conseillé",
+verifier("HTML : sans balises ni script, et lire_page conseillé",
          texte(appeler(apis.appeler_api, url="https://api.exemple.org/page")),
-         f"(Une page web, pas une API : pour la lire, WebFetch fait mieux.) Bonjour L'API & sa doc\n{DEHORS}")
+         f"(Une page web, pas une API : pour la lire, lire_page fait mieux.) Bonjour L'API & sa doc\n{DEHORS}")
 REPONSES[("api.exemple.org", "/csv")] = httpx.Response(200, headers={"content-type": "text/csv"}, text="a,b\n1,2")
 verifier("CSV : tel quel", texte(appeler(apis.appeler_api, url="https://api.exemple.org/csv")), f"a,b\n1,2\n{DEHORS}")
 REPONSES[("api.exemple.org", "/image")] = httpx.Response(200, headers={"content-type": "image/png"},

@@ -35,7 +35,7 @@ TMP = Path(tempfile.mkdtemp(prefix="jervis-test-extras-"))
 config.MCP_PERSO = TMP / "mcp.json"
 config.MCP_GRATUITS = "tous"
 config.RECHERCHE_OUTILS = ""
-DISTANTS = {"deepwiki", "context7", "microsoft", "aws", "cloudflare", "huggingface"}
+DISTANTS = {"deepwiki", "context7", "microsoft", "aws", "cloudflare", "huggingface", "grep", "svelte"}
 NPX = {"apple", "youtube", "nextjs"}
 UVX = {"wikipedia", "arxiv"}
 
@@ -45,7 +45,7 @@ for reglage, attendu in [("tous", set(extras.CATALOGUE)), ("aucun", set()), ("",
     config.MCP_GRATUITS = reglage
     verifier(f"JERVIS_MCP_GRATUITS={reglage!r}", extras.voulus(), attendu)
 config.MCP_GRATUITS = "tous"
-verifier("le catalogue : 11 serveurs", set(extras.CATALOGUE), DISTANTS | NPX | UVX)
+verifier("le catalogue : 13 serveurs", set(extras.CATALOGUE), DISTANTS | NPX | UVX)
 
 # --- 2. Ce qui se branche : selon npx et uvx ------------------------------------------------------------------------
 vrai_programme = extras._programme

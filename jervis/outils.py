@@ -24,7 +24,7 @@ from urllib.parse import quote
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
 from . import (apis, appels, attente, bureau, chrome, coffre, comptes, compteur, config, cra, dev, distance, graphe, gratuit, habitudes, infos, infos2, lecons,
-               lecture, lexique, limites, noms, objectifs, obsidian, permissions, proactif, processus, recherche, reponses, reunion,
+               lecture, lexique, limites, noms, objectifs, obsidian, pages, permissions, proactif, processus, recherche, reponses, reunion,
                savoir_faire, videos, vocal)
 
 MEMOIRE = config.DOSSIER_MEMOIRE / "memoire.md"
@@ -1341,6 +1341,7 @@ OUTILS.append(objectifs.outil_noter_objectif)  # ses chantiers sur plusieurs jou
 OUTILS.extend(infos.OUTILS_INFOS)  # actualité, météo, change, Wikipédia, jours fériés, cryptos (infos.py)
 OUTILS.extend(infos2.OUTILS_INFOS2)  # entreprises, adresses, produits, air, carburants, livres… (infos2.py)
 OUTILS.extend(apis.OUTILS_APIS)  # toutes les API publiques gratuites : le catalogue, l'appel, les clés (apis.py)
+OUTILS.extend(pages.OUTILS_PAGES)  # une page web en texte, nettoyée sur le Mac (pages.py)
 OUTILS.extend(appels.OUTILS_APPELS)  # appeler par l'iPhone depuis le Mac, et raccrocher (appels.py)
 # Ce qui n'est qu'à toi (Mac verrouillé, mot de passe, approbation, autorisation) et les limites des sites
 OUTILS.extend([attente.attendre_ton_geste, limites.noter_limite])
@@ -1374,7 +1375,7 @@ def _npx(args: list[str]) -> dict[str, Any] | None:
     return {"type": "stdio", "command": npx, "args": ["-y", *args], "env": {"PATH": chemin}}
 
 
-def serveur_navigateur(isole: bool = False, profil: Path | None = None) -> dict[str, Any] | None:
+def serveur_navigateur(isole: bool = False, profil: Path | None = None, reglage: Path | None = None) -> dict[str, Any] | None:
     """isole=True : un Chrome à part, invisible, pour une tâche de fond (le profil de Steve ne s'ouvre qu'une fois) :
     à profil vide, ou sur `profil`, une copie du sien (copier_profil) où tes sessions sont déjà ouvertes."""
     if not config.NAVIGATEUR:
@@ -1384,7 +1385,9 @@ def serveur_navigateur(isole: bool = False, profil: Path | None = None) -> dict[
                ["--isolated"] if isole else ["--user-data-dir", str(config.PROFIL_NAVIGATEUR)])
     args = [config.PLAYWRIGHT_MCP, *chrome.pour_playwright(), *dossier,
             "--output-dir", str(_TEMP / ("navigateur-fond" if fond else "navigateur"))]
-    if config.NAVIGATEUR_INVISIBLE or fond:
+    if reglage is not None:   # invisible ou non, c'est ce fichier qui le dit (navigateur_visible.py)
+        args += ["--config", str(reglage)]
+    elif config.NAVIGATEUR_INVISIBLE or fond:
         args.append("--headless")
     return _npx(args)
 

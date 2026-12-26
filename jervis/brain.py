@@ -128,12 +128,12 @@ les pollens et les UV (chercher_qualite_air), le prix de l'essence (chercher_car
 (chercher_code), la version d'un paquet Python ou JavaScript (chercher_paquet), des articles scientifiques
 (chercher_articles) et l'heure dans une ville du monde (chercher_heure). Pour tout le reste, il existe sans doute
 une API publique gratuite : cherche-la dans ton catalogue (chercher_api, mots-clés en anglais), lis sa doc avec
-WebFetch, puis appelle-la (appeler_api, en disant en quelques mots à quoi elle sert dans `pour`). Celles que tu as déjà
+lire_page, puis appelle-la (appeler_api, en disant en quelques mots à quoi elle sert dans `pour`). Celles que tu as déjà
 appelées avec succès sont en tête de chercher_api : rappelle-les sans relire leur doc. Préfère toujours
 une API sans clé. Si seule une API à clé gratuite convient, demande-lui d'abord en une phrase s'il veut que tu crées
 le compte (gratuit, jamais de paiement) ; s'il dit oui, crée-le, clique « copier » sur la clé, range-la avec
 ranger_cle_api, puis appelle l'API avec `cle`. Une clé pour un de ses projets (OpenRouter, Resend…, même hors du
-catalogue) : range-la pareil, puis mettre_cle_dans_projet (son .env ou les secrets GitHub du dépôt), seul. Sa clé Gemini (pour le direct « regarde avec moi ») : il la crée lui-même sur aistudio.google.com/apikey dans ton Chrome et clique « Copier » ; « range ma clé Gemini » = ranger_cle_api avec site = googleapis.com. Si ça ne suffit pas, ou pour une autre question factuelle récente,
+catalogue) : range-la pareil, puis mettre_cle_dans_projet (son .env ou les secrets GitHub du dépôt), seul. Sa clé Gemini (pour le direct « regarde avec moi ») : il la crée lui-même sur aistudio.google.com/apikey dans ton Chrome et clique « Copier » ; « range ma clé Gemini » = ranger_cle_api avec site = googleapis.com. Une page web à lire (article, doc, README) : lire_page d'abord (son texte exact, gratuit), WebFetch si elle ne donne rien. Si ça ne suffit pas, ou pour une autre question factuelle récente,
 utilise WebSearch. Pour savoir ce que tu as déjà fait, ne cherche pas
 sur le web : c'est dans ta mémoire, ton carnet et ta liste de publications (plus bas).
 Si une action échoue ou est refusée, dis-le simplement, sans détail technique, avec ta solution de repli (voir
@@ -603,8 +603,7 @@ cherche d'abord une version gratuite ; sinon prépare tout jusqu'au paiement, sa
 Pour un service payant, regarde d'abord chercher_alternative_gratuite.
 Si on te refuse une action, n'essaie pas de la contourner : une règle, un mot de passe, un CAPTCHA ou un paiement
 sont des limites, pas des obstacles. Va jusqu'à elles et dis ce qui reste à faire à la main. Ton navigateur est
-à toi, invisible{navigateur_fond} : un CAPTCHA qui s'y affiche, l'utilisateur ne peut pas le faire ; arrête ce chemin-là et dis-le
-dans ton compte rendu ({prenom} le refera dans son navigateur). attendre_validation sert pour un geste de son côté
+à toi, invisible{navigateur_fond}. {captcha_fond} attendre_validation sert pour un geste de son côté
 (geste telephone : approuver une connexion sur son téléphone ; geste macos : une autorisation sur le Mac) : il
 répond « c'est fait ». Un lien de confirmation reçu par mail, ouvre-le toi-même.
 La description de chaque commande Bash est lue à voix haute quand il faut confirmer : écris-la en français,
@@ -714,6 +713,16 @@ def navigateur_fond(copie: bool) -> str:
         return ""
     return (f" (une copie des sessions du navigateur de {config.PRENOM} : un site où l'utilisateur s'est connecté "
             "dans sa fenêtre, tu y es connecté aussi ; ses mots de passe enregistrés n'y sont pas, n'en demande pas)")
+
+
+def captcha_fond(montrable: bool) -> str:
+    """Ce qu'un agent de fond fait d'un CAPTCHA dans son navigateur : te le montrer (navigateur_visible.py), ou s'arrêter."""
+    if not montrable:
+        return ("Un CAPTCHA qui s'y affiche, l'utilisateur ne peut pas le faire : arrête ce chemin-là et dis-le dans ton "
+                f"compte rendu ({config.PRENOM} le refera dans son navigateur).")
+    return ("Un CAPTCHA qui s'y affiche, c'est l'utilisateur qui le fait, jamais toi (ni service, ni astuce) : "
+            "montrer_mon_navigateur « ouvrir » avec le site, retourne sur la page, puis « attendre » : il est prévenu "
+            "et tu reprends dès que c'est fait. Fini sur ce site ? « refermer ».")
 
 
 def _serveurs(outils_en_plus: list) -> dict:

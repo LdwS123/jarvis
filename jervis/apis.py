@@ -353,7 +353,7 @@ def _ce_quil_en_sait(a: dict[str, Any], connus: dict[str, dict[str, Any]],
       "couvre. `recherche` = plusieurs mots-clés EN ANGLAIS (« iss space astronaut », « dog breed », « bible verse », "
       "« train france ») ; vide = la liste des catégories et celles que tu as déjà utilisées. `avec_cle` = true pour "
       "voir aussi celles qui demandent une clé gratuite. Montre d'abord celles que tu as déjà appelées avec succès "
-      "(l'adresse exacte et ses paramètres : tu peux la rappeler). Sinon : lis la doc avec WebFetch pour trouver "
+      "(l'adresse exacte et ses paramètres : tu peux la rappeler). Sinon : lis la doc avec lire_page pour trouver "
       "l'adresse exacte, puis appelle-la avec appeler_api.",
       {"type": "object",
        "properties": {"recherche": {"type": "string"}, "n": {"type": "integer"}, "avec_cle": {"type": "boolean"}}})
@@ -629,7 +629,7 @@ def _lisible(corps: bytes, type_: str) -> str:
     if "html" in type_:
         texte = re.sub(r"(?is)<(script|style|noscript)\b.*?</\1>", " ", texte)
         texte = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", texte)).split())
-        return "(Une page web, pas une API : pour la lire, WebFetch fait mieux.) " + texte
+        return "(Une page web, pas une API : pour la lire, lire_page fait mieux.) " + texte
     if type_ and not type_.startswith("text/") and not any(t in type_ for t in ("xml", "csv", "javascript", "yaml")):
         return f"(Un fichier {type_} de {len(corps)} octets : pas du texte, je ne peux pas le lire ici.)"
     return texte
@@ -653,10 +653,12 @@ class Cle:
 
 
 async def appeler(url: str, params: dict[str, Any] | None = None, cle: Cle | None = None,
-                  graphql: dict[str, Any] | None = None) -> tuple[int, str, str]:
+                  graphql: dict[str, Any] | None = None, lisible: Any = None,
+                  octets: int = OCTETS_MAX) -> tuple[int, str, str]:
     """GET `url` (ses paramètres ajoutés), ou POST de la requête `graphql`, en suivant au plus 3 redirections,
     chacune vérifiée. Chaque requête part vers l'adresse IP vérifiée (le nom reste dans l'en-tête Host et dans le
-    certificat TLS demandé), et jamais par un proxy réglé dans l'environnement. Renvoie (code, texte, type)."""
+    certificat TLS demandé), et jamais par un proxy réglé dans l'environnement. Renvoie (code, texte, type).
+    `lisible(corps, type)` : qui met la réponse en texte (_lisible, ou celui de pages.py) ; `octets` : la taille gardée."""
     async with httpx.AsyncClient(timeout=config.INFOS_DELAI_S, follow_redirects=False, transport=infos.TRANSPORT,
                                  trust_env=False,
                                  headers={"User-Agent": infos.AGENT, "Accept": "application/json, */*;q=0.5"}) as client:
@@ -686,10 +688,10 @@ async def appeler(url: str, params: dict[str, Any] | None = None, cle: Cle | Non
                 corps = b""
                 async for morceau in r.aiter_bytes():
                     corps += morceau
-                    if len(corps) >= OCTETS_MAX:
+                    if len(corps) >= octets:
                         break
                 type_ = r.headers.get("content-type", "").casefold()
-                texte = _lisible(corps[:OCTETS_MAX], type_)
+                texte = (lisible or _lisible)(corps[:octets], type_)
                 return r.status_code, cle.masquer(texte) if cle else texte, type_
             finally:
                 await r.aclose()

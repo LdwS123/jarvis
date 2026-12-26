@@ -294,8 +294,10 @@ consignes = brain._consignes(False)
 for morceau in ("Avant d'agir", "chercher_alternative_gratuite", "noter_alternative", "noter_objectif",
                 "attendre_validation", "réussite difficile"):
     verifier(f"ses consignes parlent de « {morceau} »", morceau in consignes, True)
-for morceau in ("« Méthode : »", "attendre_validation", "chercher_alternative_gratuite", "l'utilisateur ne peut pas le faire"):
+for morceau in ("« Méthode : »", "attendre_validation", "chercher_alternative_gratuite"):
     verifier(f"ses agents de fond : « {morceau} »", morceau in brain.EXPERT, True)
+verifier("un agent sans fenêtre : « l'utilisateur ne peut pas le faire »",
+         "l'utilisateur ne peut pas le faire" in brain.captcha_fond(False), True)
 
-print(f"{total - len(echecs)}/{total} vérifications passent")
+print(f"{total - len(echecs)}/{total} vérifications passent", flush=True)
 os._exit(1 if echecs else 0)

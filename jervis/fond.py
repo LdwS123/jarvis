@@ -29,9 +29,9 @@ from claude_agent_sdk import (AgentDefinition, AssistantMessage, ClaudeAgentOpti
                               ToolUseBlock, tool)
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-from . import apis, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, leger, lot, naturel, outils, permissions, processus, progres, savoir_faire
-from .brain import (A_LA_DEMANDE, EXPERT, OUTILS_INTEGRES, _maintenant, avec_extras, env_claude, navigateur_fond,
-                    preparer_connecteurs)
+from . import apis, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, leger, lot, naturel, navigateur_visible, outils, pages, permissions, processus, progres, savoir_faire
+from .brain import (A_LA_DEMANDE, EXPERT, OUTILS_INTEGRES, _maintenant, avec_extras, captcha_fond, env_claude,
+                    navigateur_fond, preparer_connecteurs)
 from .permissions import Gardien, est_lecture, noter_outil
 
 
@@ -122,6 +122,10 @@ class Tache:
     boucle: bool = False             # une passe de boucle (boucle.py) : personne n'est là pour dire oui
     # La copie du profil de son navigateur qu'il ouvre (outils.copier_profil) : tes sessions, jetées à la fin.
     profil: Path | None = field(default=None, repr=False)
+    # De quoi lui ouvrir une fenêtre le temps d'un CAPTCHA (navigateur_visible.py) : sa session, et le réglage de son
+    # navigateur (None : pas de fenêtre possible, sa ronde ou une boucle).
+    client: Any = field(default=None, repr=False)
+    reglage_nav: Path | None = field(default=None, repr=False)
     recette: str = ""                # le titre de la recette (savoir-faire) glissée dans son brief, s'il y en a une
     simple: bool = False             # une petite tâche : Sonnet suffit (sinon l'expert, Opus)
     session: str = ""                # sa session Claude : de quoi la reprendre après un redémarrage de Steve
@@ -776,8 +780,11 @@ class Taches:
 
     def _options(self, tache: Tache) -> ClaudeAgentOptions:
         profil = tache.profil
-        serveurs: dict[str, Any] = {outils.NOM_SERVEUR: leger.serveur()}
-        if navigateur := outils.serveur_navigateur(isole=True, profil=profil):
+        navigateur = outils.serveur_navigateur(isole=True, profil=profil, reglage=tache.reglage_nav)
+        montrable = navigateur is not None and tache.reglage_nav is not None
+        serveurs: dict[str, Any] = {
+            outils.NOM_SERVEUR: leger.serveur(navigateur_visible.outils_de(tache) if montrable else ())}
+        if navigateur:
             serveurs[outils.NOM_NAVIGATEUR] = navigateur
         if mac := outils.serveur_mac():
             serveurs[outils.NOM_MAC] = mac
@@ -816,6 +823,7 @@ class Taches:
                 can_use_tool=lecture_seule, max_turns=30, hooks=crochets, env=env_claude(),
             )
         expert = EXPERT.replace("{navigateur_fond}", navigateur_fond(profil is not None))
+        expert = expert.replace("{captcha_fond}", captcha_fond(montrable))
         consignes = (f"{expert.replace('{prenom}', config.PRENOM).replace('{code}', tache.code)}\n"
                      f"Nous sommes le {_maintenant()}.\n"
                      f"Tu travailles en arrière-plan : l'utilisateur fait autre chose pendant ce temps.\n"
@@ -981,7 +989,7 @@ class Taches:
 
     async def _une_fois(self, tache: Tache, brief: str) -> str:
         """Un essai, dans sa propre session Claude : son compte rendu, ou une exception (Coupure si Claude s'est arrêté)."""
-        client = ClaudeSDKClient(options=self._options(tache))
+        client = tache.client = ClaudeSDKClient(options=self._options(tache))
         textes: list[str] = []
         resultat = None
         try:
@@ -1023,6 +1031,8 @@ class Taches:
                     compteur.noter_limite(message.rate_limit_info, en_fond=True)   # Steve te le dira
             return (resultat or (textes[-1] if textes else "")).strip() or "(pas de compte rendu)"
         finally:
+            tache.client = None
+            navigateur_visible.rendre(tache)   # sa fenêtre ouverte pour un CAPTCHA : la place est libre
             with contextlib.suppress(Exception):
                 await client.disconnect()
 
@@ -1030,6 +1040,8 @@ class Taches:
         # Une copie du profil de son navigateur : l'agent y retrouve les sites où tu t'es connecté (jetée à la fin).
         if config.FOND_COMPTES and not tache.lecture_seule and (config.BOUCLE_COMPTES or not tache.boucle):
             tache.profil = await asyncio.to_thread(outils.copier_profil, outils._TEMP / f"profil-fond-{tache.numero}")
+        if not tache.lecture_seule and not tache.boucle:   # une boucle tourne sans toi : pas de fenêtre à te montrer
+            tache.reglage_nav = navigateur_visible.preparer(tache.numero)
         if not tache.lecture_seule:
             await attente.tenir()   # l'écran reste allumé pendant qu'il agit (JERVIS_RESTER_EVEILLE)
         try:
@@ -1062,6 +1074,7 @@ class Taches:
         finally:
             self._clore(tache, "échec")  # sans effet si elle est déjà close ; filet si une exception rare a filé
             outils.jeter_profil(tache.profil)
+            navigateur_visible.jeter(tache)
             if not tache.lecture_seule:
                 await attente.lacher()
 
@@ -1094,7 +1107,7 @@ TACHES_VIVANTES = config.ESPACE / "taches_vivantes.json"   # les agents en cours
 # Ses outils d'infos lisent, mais sur Internet : un mail piégé lu pendant la ronde pourrait glisser tes données dans
 # la recherche envoyée. Comme le web, ils restent hors de sa ronde (Steve s'en sert quand tu lui parles).
 _INFOS = {f"mcp__{outils.NOM_SERVEUR}__{t.name}" for t in [*infos.OUTILS_INFOS, *infos2.OUTILS_INFOS2,
-                                                             *apis.OUTILS_APIS]}
+                                                             *apis.OUTILS_APIS, *pages.OUTILS_PAGES]}
 # Ce que seul Steve écrit pour les fois suivantes (voir _options) : ses agents de fond n'y touchent pas.
 ECRIT_PAR_STEVE = ("noter_lecon", "noter_mot", "noter_savoir_faire", "bilan_savoir_faire", "noter_alternative", "noter_objectif",
                    "autoriser_desormais", "retirer_autorisation",

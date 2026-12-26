@@ -1,7 +1,7 @@
 """Des serveurs MCP gratuits en plus : la doc de tes outils de dev, Wikipédia, arXiv, les sous-titres YouTube.
 
-Aucun compte, aucune clé. Les serveurs distants (DeepWiki, Context7, Microsoft Learn, AWS, Cloudflare, Hugging Face)
-reçoivent ta question écrite (« comment marche le cache de Next 16 ? »), jamais ta voix ni tes fichiers. Les autres
+Aucun compte, aucune clé. Les serveurs distants (DeepWiki, Context7, Microsoft Learn, AWS, Cloudflare, Hugging Face,
+grep.app, Svelte) reçoivent ta question écrite (« comment marche le cache de Next 16 ? »), jamais ta voix ni tes fichiers. Les autres
 tournent sur ton Mac par npx (Node.js) ou uvx (uv : `brew install uv`), à une version épinglée.
 
 Réglages :
@@ -63,6 +63,14 @@ CATALOGUE: dict[str, Extra] = {
         url="https://huggingface.co/mcp",
         lectures=frozenset({"hf_whoami", "hub_repo_search", "hub_repo_details", "hf_fs", "model_search",
                             "dataset_search", "paper_search", "space_search", "hf_doc_search", "hf_doc_fetch"})),
+    "grep": Extra(
+        "de vrais exemples de code, cherchés mot pour mot dans plus d'un million de dépôts GitHub publics (grep.app)",
+        url="https://mcp.grep.app",
+        lectures=frozenset({"searchGitHub"})),
+    "svelte": Extra(
+        "la doc officielle de Svelte et SvelteKit, et la relecture d'un composant Svelte",
+        url="https://mcp.svelte.dev/mcp",
+        lectures=frozenset({"list-sections", "get-documentation", "svelte-autofixer"})),
     "apple": Extra(
         "la doc d'Apple (SwiftUI, UIKit, AppKit…), les API compatibles par version et les vidéos de la WWDC",
         paquet=("npx", "@kimsungwhee/apple-docs-mcp@1.0.26"),

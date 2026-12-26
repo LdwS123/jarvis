@@ -29,7 +29,7 @@ from . import comptes, config, lecons, outils, recherche, savoir_faire
 SOUS_LA_MAIN = frozenset({
     "chercher_savoir_faire", "chercher_souvenirs", "chercher_partout", "lister_publications", "demander_accord",
     "attendre_validation", "signaler_captcha", "appeler_api", "chercher_api", "chercher_alternative_gratuite",
-    "lire_document", "regarder_ecran", "lister_rappels", "chercher_code_recu"})
+    "lire_document", "lire_page", "regarder_ecran", "lister_rappels", "chercher_code_recu"})
 _MARQUE = "_jervis_a_la_demande"
 
 # Ces rubriques de sa mémoire se trient ; les autres (toi, tes proches, tes habitudes, tes lieux) restent entières.
@@ -59,11 +59,11 @@ def _brancher() -> bool:
     return True
 
 
-def serveur() -> Any:
-    """Ses outils maison pour un agent : ceux de SOUS_LA_MAIN chargés, les autres par leur nom."""
+def serveur(en_plus: Iterable[Any] = ()) -> Any:
+    """Ses outils maison pour un agent : ceux de SOUS_LA_MAIN et `en_plus` (les siens) chargés, les autres par leur nom."""
     if not config.AGENTS_LEGERS or not _brancher():
-        return outils.serveur_jervis()
-    liste = []
+        return outils.serveur_jervis(list(en_plus))
+    liste = list(en_plus)
     for o in outils.OUTILS:
         if o.name not in SOUS_LA_MAIN:
             o = copy.copy(o)   # une copie : ceux de Steve restent tous sous la main

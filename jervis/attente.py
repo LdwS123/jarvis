@@ -379,6 +379,8 @@ _DEBUTS: dict[str, float] = {}
 _ACTIFS: dict[str, tuple[str, str, float]] = {}
 SUITE_S = 60
 CALME_S = 3   # tu tapes ou tu cliques : il ne change pas l'onglet sous tes doigts
+# Ce qui t'attend ailleurs que dans ton navigateur (la fenêtre d'un agent, navigateur_visible.py) : comment la montrer.
+DEVANT: dict[str, Callable[[], Awaitable[bool]]] = {}
 _MONTRE = {"cle": ""}   # le dernier montré : « montre-moi le CAPTCHA » encore une fois passe au suivant
 _A_DIRE = {"captcha": "un CAPTCHA sur {site}", "connexion": "ton mot de passe sur {site}",
            "telephone": "une approbation sur ton téléphone pour {site}", "page": "un geste de toi sur {site}"}
@@ -479,6 +481,11 @@ async def montrer(geste: str = "") -> str | None:
     rang = next((n + 1 for n, (c, _s) in enumerate(attendus) if c == _MONTRE["cle"]), 0)
     vus = await onglets() or {}
     for c, site in attendus[rang:] + attendus[:rang]:
+        if c in DEVANT:
+            if await DEVANT[c]():
+                _MONTRE["cle"] = c
+                return ""
+            continue
         du_site = sorted((not v[0], i) for i, v in vus.items() if _du_site(v[1], site))   # celui de devant d'abord
         if du_site and await _aller(du_site[0][1]):
             _MONTRE["cle"] = c
