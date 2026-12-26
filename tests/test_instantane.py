@@ -305,5 +305,16 @@ if e:
     cg.CGEventSetFlags(e, CMD)
     cf.CFRelease(e)
 
+# --- Ce qui attend un geste de toi (attente.py) ---
+for dit, attendu in (("montre-moi le captcha", "captcha"), ("Va sur le CAPTCHA", "captcha"), ("captcha suivant", "captcha"),
+                     ("montre la page qui m'attend", ""), ("ouvre la page du mot de passe", "connexion"),
+                     ("qu'est-ce qui m'attend ?", None), ("qu'est-ce qui te bloque ?", None),
+                     ("est-ce qu'il y a un captcha en attente", None)):
+    a = reconnaitre(dit)
+    verifier(f"attente : « {dit} »", a and (a.genre, a.valeur), ("attente", attendu))
+for dit in ("qu'est-ce qui m'attend demain", "résous le captcha", "passe le captcha", "c'est quoi un captcha"):
+    a = reconnaitre(dit)
+    verifier(f"pas une attente : « {dit} »", bool(a and a.genre == "attente"), False)
+
 print(f"\n{'✅' if not echecs else '❌'} instantané : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

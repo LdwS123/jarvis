@@ -279,7 +279,7 @@ def faire_geste(ordre: str) -> dict[str, Any]:
     """Un ordre simple, par le même chemin (et les mêmes refus) que « Steve, descends » : instantane.py."""
     from . import instantane
     action = instantane.demande(ordre)
-    if action is None or action.genre in {"heure", "date"}:
+    if action is None or action.genre in {"heure", "date"} or action == instantane.Action("attente"):
         return {"fait": False, "pourquoi": "pas un geste simple : cliquer_point pour une chose sans texte, "
                                             "confier_a_steve pour le reste"}
     dit = instantane.executer(action)

@@ -27,6 +27,11 @@ def app() -> str:
     return next((a for a in CONNUS if installee(a)), CONNUS[0])
 
 
+def nom() -> str:
+    """Comme on le dit à voix haute : « Chrome », « Cra », « Brave Browser »…"""
+    return app().removeprefix("Google ")
+
+
 def script(texte: str) -> str:
     """Un AppleScript (ou une consigne) écrit pour Google Chrome, adressé à son navigateur."""
     return texte.replace("Google Chrome", app())

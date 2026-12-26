@@ -492,6 +492,8 @@ Ce qu'il faut savoir :
     n'est jamais ouverte, et un autre site va chez Claude.
   - **Cra** (si c'est ton navigateur) : « split », « sépare les onglets », « espace suivant », « va sur l'onglet Gmail »
     (la liste est dans « Cra : tes onglets, tes espaces, le split »).
+  - **Ce qui t'attend** : « montre-moi le CAPTCHA », « captcha suivant », « la page qui m'attend », « qu'est-ce qui
+    m'attend ? » (si rien n'attend, la phrase va chez Claude).
   - **Comme tu parles** : « est-ce que tu peux m'ouvrir Chrome ? », « alors descends », « ok monte un peu » marchent
     pareil que « ouvre Chrome », « descends », « monte un peu ».
   - **Enchaînements** : « ouvre Safari, puis descends, puis nouvel onglet » (séparés par « puis », « ensuite »,
@@ -2045,10 +2047,15 @@ reprend tout seul, sans que tu aies à dire « c'est bon » :
 - **Approbation sur ton téléphone** (« c'est bien vous ? ») : il te prévient avec le nom du site (vérifié, en lettres
   simples) et guette la page dans ton Chrome (ci-dessous) ; sans Chrome, il attend `JERVIS_ATTENTE_TELEPHONE_S`
   secondes, regarde de nouveau et continue de guetter s'il le faut.
-- **Un CAPTCHA, ton mot de passe sur un site, un autre geste sur une page de ton Chrome** (gestes `captcha`,
-  `connexion`, `page`) : tu le fais, **il guette et reprend tout seul**. Le code du Mac regarde ton Chrome sans rien
-  y toucher ni le passer devant : l'adresse et le titre des onglets du site (AppleScript), et la page devant, lue
-  comme VoiceOver la lit (Accessibilité). Il reprend dès que l'onglet change d'adresse ou de titre (une ancre ou un
+- **Un CAPTCHA, ton mot de passe sur un site, un autre geste sur une page de ton navigateur** (Chrome ou Cra ; gestes
+  `captcha`, `connexion`, `page`) : tu le fais, **il guette et reprend tout seul**. Au début, l'onglet du site passe
+  devant, une seule fois, et seulement si tu es là, que tu ne touches à rien depuis 3 secondes et qu'il n'y a qu'un
+  onglet de ce site (reconnu à son adresse, jamais à son titre). Ensuite le code du Mac regarde sans toucher à la
+  page : l'adresse et le titre des onglets du site (AppleScript ; avec Cra, dans tous tes espaces), et la page
+  devant, lue comme VoiceOver la lit (Accessibilité). **À la voix** : « montre-moi le CAPTCHA » (redis-le : le
+  suivant), « montre la page qui m'attend », « qu'est-ce qui m'attend ? » (il te dit les sites, tous agents
+  confondus). Un CAPTCHA dans le navigateur invisible d'un agent ne peut pas t'être passé : il te le dit dans son
+  rapport. Il reprend dès que l'onglet change d'adresse ou de titre (une ancre ou un
   compteur « (3) » ne comptent pas), qu'il se ferme, que la case « Je ne suis pas un robot » est cochée ou que le
   CAPTCHA a disparu, ou que le champ du mot de passe s'en va. Il ne résout jamais un CAPTCHA et ne tape jamais ton
   mot de passe ; rien de la page ne remonte à Claude, que la raison (« Le CAPTCHA est passé »). Au bout de

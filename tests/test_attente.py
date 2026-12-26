@@ -62,6 +62,8 @@ async def faux_lancer(*cmd, delai=5):
             return 1, b""
         return 0, "".join(f"{i}\t{'D' if d else '-'}\t{u}\t{t}\n"
                           for i, (d, u, t) in chrome["onglets"].items()).encode()
+    if cmd[:3] == ("osascript", "-e", attente.chrome.script(attente._ALLER)):
+        return 0, b"ok\n"
     return 0, b""
 
 
@@ -84,6 +86,7 @@ attente.LIRE_PAGE = lambda: list(chrome["page"])
 outils.autorisations_manquantes = lambda: set(mac["manquantes"])
 config.ATTENTE_MAX_S, config.ATTENTE_PAS_S, config.ATTENTE_RAPPEL_S, config.PRESENT_S = 30, 3, 180, 120
 config.ATTENTE_GESTE_TOTAL_S = 1800
+config.CHROME_APP = "Google Chrome"   # le même résultat, que Cra soit installé ici ou non
 
 
 def geste(**args) -> dict:
@@ -94,8 +97,16 @@ def remise() -> None:
     lances.clear(), iphone.clear(), attentes.clear(), attentes_actions.clear()
     attente._DERNIER.clear()
     attente._DEBUTS.clear()
+    attente._ACTIFS.clear()
+    attente._MONTRE["cle"] = ""
     attente._DEMANDE.update(origine="", quand=-1e9)
     chrome.update(onglets=None, page=[])
+
+
+
+def montres() -> list[str]:
+    """Les onglets de Chrome qu'il a fait passer devant."""
+    return [c[3] for c in lances if c[:3] == ("osascript", "-e", attente.chrome.script(attente._ALLER))]
 
 
 # --- Ce que le Mac dit de lui ------------------------------------------------------------------------------
@@ -569,6 +580,84 @@ verifier("éveil : le vrai caffeinate meurt avec Steve et a une limite",
           '"-t", str(int(config.RESTER_EVEILLE_MAX_S))' in __import__("inspect").getsource(attente._eveiller_vrai)),
          (True, True))
 config.RESTER_EVEILLE = False
+
+# --- L'onglet qui t'attend passe devant ; « montre-moi le CAPTCHA », « qu'est-ce qui m'attend » --------------------
+from jervis import cra, instantane  # noqa: E402
+
+DEUX = {"7": (False, "https://www.reddit.com/register", "Reddit"), "8": (True, "https://www.notion.so/", "Notion")}
+
+
+def attendre_reddit(onglets=DEUX, inactif=5.0, **demande) -> list[str]:
+    remise()
+    attente._DEMANDE.update(demande)
+    mac.update(verrouille=False, inactif_s=inactif)
+    chrome["onglets"] = dict(onglets)
+    geste(geste="captcha", site="reddit.com")
+    return montres()
+
+
+verifier("devant : l'onglet du site, une seule fois", attendre_reddit(), ["7"])
+geste(geste="captcha", site="reddit.com")
+verifier("devant : pas de nouveau au rappel", montres(), ["7"])
+verifier("devant : pas pendant que tu tapes", attendre_reddit(inactif=0.5), [])
+verifier("devant : pas si tu es sur ton iPhone", attendre_reddit(origine="iMessage", quand=time.monotonic()), [])
+verifier("devant : déjà là, rien à faire", attendre_reddit({"7": (True, *DEUX["7"][1:])}), [])
+verifier("devant : deux onglets du site, il ne devine pas", attendre_reddit({**DEUX, "9": DEUX["7"]}), [])
+verifier("devant : un titre ne suffit pas, c'est l'adresse", attendre_reddit(
+    {"7": (False, "https://reddit.com.piege.example/", "reddit.com"), "8": DEUX["8"]}), [])
+verifier("devant : jamais pour une approbation sur ton téléphone",
+         (attendre_reddit({}), chrome.update(onglets=dict(DEUX)), geste(geste="telephone", site="reddit.com"), montres())[-1], [])
+
+remise()
+verifier("rien n'attend : Claude répond", (attente.dire_attentes(), asyncio.run(attente.montrer("captcha"))), (None, None))
+chrome["onglets"] = {**DEUX, "9": (False, "https://github.com/login", "GitHub")}
+vues: list = []
+attentes_actions.append(lambda: vues.append(attente.dire_attentes()))
+geste(geste="captcha", site="reddit.com")
+verifier("pendant l'attente : il sait le dire", vues, ["Un CAPTCHA sur reddit.com."])
+geste(geste="connexion", site="github.com")
+geste(geste="telephone", site="ma-banque.fr")
+verifier("entre deux rappels : tout ce qui t'attend", attente.dire_attentes(), "Un CAPTCHA sur reddit.com, ton mot de passe "
+         "sur github.com et une approbation sur ton téléphone pour ma-banque.fr.")
+lances.clear()
+verifier("montre : puis le suivant, puis le premier", ([asyncio.run(attente.montrer()) for _ in range(3)], montres()),
+         (["", "", ""], ["7", "9", "7"]))
+lances.clear()
+verifier("montre le CAPTCHA : jamais le mot de passe",
+         ([asyncio.run(attente.montrer("captcha")) for _ in range(2)], montres()), (["", ""], ["7", "7"]))
+lances.clear()
+verifier("instantané : « montre-moi le CAPTCHA »",
+         (instantane.executer(instantane.reconnaitre("Montre-moi le CAPTCHA, s'il te plaît")), montres()), ("", ["7"]))
+verifier("instantané : « qu'est-ce qui m'attend ? »",
+         instantane.executer(instantane.reconnaitre("Qu'est-ce qui m'attend ?")), attente.dire_attentes())
+chrome["onglets"].pop("7")
+geste(geste="captcha", site="reddit.com")
+chrome["onglets"]["7"] = DEUX["7"]
+attentes_actions.append(lambda: chrome["onglets"].pop("7"))
+geste(geste="captcha", site="reddit.com")
+verifier("fini : il quitte la liste", "reddit" in (attente.dire_attentes() or ""), False)
+attente._ACTIFS["captcha-vieux.fr"] = ("captcha", "vieux.fr", time.monotonic() - 1)
+verifier("abandonné : il quitte la liste aussi", "vieux.fr" in (attente.dire_attentes() or ""), False)
+
+# Avec Cra : tous ses espaces, et son nom dans la phrase.
+remise()
+config.CHROME_APP = "Cra"
+actes: list = []
+cra.onglets = lambda: [cra.Onglet("a1", True, "Perso", "unpinned", "https://www.notion.so/", "Notion"),
+                       cra.Onglet("b2", False, "Boulot", "unpinned", "https://www.reddit.com/register", "Reddit")]
+cra._osascript = lambda script, *args: actes.append((script == cra._ALLER, *args)) or "ok"
+geste(geste="captcha", site="reddit.com")
+verifier("Cra : l'onglet d'un autre espace passe devant", actes, [(True, "b2")])
+verifier("Cra : la phrase dit Cra", any("dans Cra : fais-le" in str(c) for c in lances), True)
+
+
+def cra_muet():
+    raise cra.Rate("Cra ne répond pas.")
+
+
+cra.onglets = cra_muet
+verifier("Cra muet : on ne sait pas, sans planter", asyncio.run(attente.onglets()), None)
+
 
 print(f"\n{'✅' if not echecs else '❌'} attente : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

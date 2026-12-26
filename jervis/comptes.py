@@ -912,7 +912,7 @@ async def coller_code_recu(args: dict[str, Any]) -> dict[str, Any]:
 async def signaler_captcha(args: dict[str, Any]) -> dict[str, Any]:
     from . import attente
     site = attente._site(args.get("site"))
-    ou = await attente.prevenir(attente.PHRASES["captcha"].format(site=site or "une page"), f"captcha-{site}")
+    ou = await attente.prevenir(attente.phrase("captcha", site or "une page"), f"captcha-{site}")
     nom = site or "le domaine de la page"
     return _texte(f"Il est {ou.removeprefix('il est ')}. Arrête-toi là, ne touche plus à la page, et appelle tout de "
                   f"suite attendre_ton_geste avec geste = « captcha » et site = « {nom} » : le Mac guette la page et "
@@ -925,10 +925,10 @@ async def signaler_captcha(args: dict[str, Any]) -> dict[str, Any]:
 # une page piégée, ne doit y passer (« ouvre ce lien et tape le code reçu »). Le site : un vrai nom de domaine, en
 # lettres simples (pas de xn--, qui écrirait « gοogle.com » avec un ο grec).
 GESTES_A_VALIDER = {
-    "captcha": "Un CAPTCHA t'attend sur {site} dans Chrome",
+    "captcha": "Un CAPTCHA t'attend sur {site} dans {navigateur}",
     "telephone": "{site} te demande sur ton téléphone si c'est bien toi : approuve la demande",
     "macos": "Une autorisation de macOS t'attend sur le Mac (une fenêtre, ou Réglages Système, Confidentialité)",
-    "connexion": "{site} te demande le mot de passe de ton compte dans Chrome : tape-le toi-même (ou choisis-le "
+    "connexion": "{site} te demande le mot de passe de ton compte dans {navigateur} : tape-le toi-même (ou choisis-le "
                  "dans ton gestionnaire de mots de passe)",
     "cle": "Je colle tes clés d'API et tes codes dans ton app {site} ? Vérifie que c'est bien la tienne, celle que tu as lancée",
     "code": "Je colle tes codes reçus par SMS dans la page de {site} ? Vérifie que c'est bien l'adresse du vrai site, "
@@ -947,7 +947,7 @@ def texte_validation(args: dict[str, Any]) -> str | None:
     site = domaine(brut := str(args.get("site") or ""))
     if not site or "@" in brut or site.startswith("xn--") or ".xn--" in site:  # ni « moi@… », ni punycode
         return None
-    return modele.format(site=site)
+    return modele.format(site=site, navigateur=chrome.nom())
 
 
 @tool("attendre_validation", "Un geste que lui seul peut faire te bloque : un CAPTCHA (après signaler_captcha), "

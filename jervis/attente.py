@@ -1,5 +1,5 @@
 """Ce qui n'est qu'à toi : l'écran verrouillé, ton mot de passe ou Touch ID, une demande à approuver sur ton
-téléphone, une autorisation de macOS à allumer, un CAPTCHA ou ton mot de passe sur une page de ton Chrome.
+téléphone, une autorisation de macOS à allumer, un CAPTCHA ou ton mot de passe sur une page de ton navigateur.
 
 Steve ne fait jamais ces gestes à ta place (il ne contourne ni le verrouillage, ni Touch ID, ni une approbation),
 mais il ne reste plus bloqué en silence : attendre_ton_geste te prévient (une notification sur le Mac, et ton
@@ -23,7 +23,7 @@ from typing import Any, Awaitable, Callable
 
 from claude_agent_sdk import tool
 
-from . import chrome, config
+from . import chrome, config, cra
 
 # Remplaçables dans les tests : lancer une commande (rend le code et la sortie brute), attendre un moment.
 async def _lancer_vrai(*cmd: str, delai: float = 5) -> tuple[int, bytes]:
@@ -58,12 +58,17 @@ PHRASES = {
     "autorisation": "Il me manque l'autorisation « {volet} » de macOS : je t'ai ouvert Réglages Système, allume "
                     "l'interrupteur « Jervis ». Je reprends tout seul.",
     "telephone": "{site} te demande sur ton téléphone si c'est bien toi : approuve la demande, je reprends ensuite.",
-    "captcha": "Un CAPTCHA t'attend sur {site} dans Chrome : fais-le, je reprends tout seul dès qu'il est passé.",
-    "connexion": "{site} te demande ton mot de passe dans Chrome : tape-le toi-même (ou ton gestionnaire de mots de "
+    "captcha": "Un CAPTCHA t'attend sur {site} dans {navigateur} : fais-le, je reprends tout seul dès qu'il est passé.",
+    "connexion": "{site} te demande ton mot de passe dans {navigateur} : tape-le toi-même (ou ton gestionnaire de mots de "
                  "passe), je reprends dès que tu es connecté.",
-    "page": "{site} attend un geste de toi dans Chrome : fais-le, je reprends tout seul dès que la page change.",
+    "page": "{site} attend un geste de toi dans {navigateur} : fais-le, je reprends tout seul dès que la page change.",
 }
-SUR_LA_PAGE = ("telephone", "captcha", "connexion", "page")   # ceux qu'il guette dans ton Chrome
+SUR_LA_PAGE = ("telephone", "captcha", "connexion", "page")   # ceux qu'il guette dans ton navigateur
+
+
+def phrase(geste: str, site: str) -> str:
+    """La phrase d'un geste sur une page, avec le vrai nom de ton navigateur (Chrome, Cra…)."""
+    return PHRASES[geste].format(site=site, navigateur=chrome.nom())
 
 
 def _texte(t: str) -> dict[str, Any]:
@@ -312,11 +317,12 @@ async def _autorisation(volet: str) -> dict[str, Any]:
                   "et dis-lui en une phrase ce qui attend cet interrupteur.")
 
 
-# --- Une page de son Chrome : un CAPTCHA, son mot de passe sur un site, une approbation, un geste à lui -------
-# Le code du Mac regarde son Chrome sans rien y toucher : l'adresse et le titre de chaque onglet (AppleScript, sans
-# le passer devant), et ce que montre la page devant, lue comme VoiceOver la lit (ax.page_devant). Dès que l'onglet du
-# site change d'adresse ou de titre, que le CAPTCHA est coché ou parti, que le champ du mot de passe disparaît,
-# Steve reprend : tu n'as plus à dire « c'est bon ». Rien de la page ne remonte à Claude, que la raison.
+# --- Une page de son navigateur : un CAPTCHA, son mot de passe sur un site, une approbation, un geste à lui -------
+# Le code du Mac regarde son navigateur : l'adresse et le titre de chaque onglet (AppleScript), et ce que montre la
+# page devant, lue comme VoiceOver la lit (ax.page_devant). Au début, il met l'onglet du site devant, seulement si tu
+# es là et ne touches à rien (_mettre_devant) ; dans la page elle-même, il ne touche à rien. Dès que l'onglet du site
+# change d'adresse ou de titre, que le CAPTCHA est coché ou parti, que le champ du mot de passe disparaît, Steve
+# reprend : tu n'as plus à dire « c'est bon ». Rien de la page ne remonte à Claude, que la raison.
 
 _ONGLETS = """
 if application "Google Chrome" is not running then return ""
@@ -335,6 +341,25 @@ tell application "Google Chrome"
   return sortie
 end tell
 """
+_ALLER = """
+on run argv
+tell application "Google Chrome"
+  repeat with w in windows
+    set n to 0
+    repeat with t in tabs of w
+      set n to n + 1
+      if ((id of t) as text) = (item 1 of argv) then
+        set active tab index of w to n
+        set index of w to 1
+        activate
+        return "ok"
+      end if
+    end repeat
+  end repeat
+end tell
+return "absent"
+end run
+"""
 # Un CAPTCHA à l'écran : reCAPTCHA, hCaptcha, Cloudflare (Turnstile ou la page « vérifiez que vous êtes humain »),
 # Arkose. Puis passé : la case cochée, ou le mot du site qui le dit.
 _CAPTCHA = re.compile(r"captcha|pas un robot|not a robot|v[ée]rifi\w* que vous [êe]tes (?:un )?humain|"
@@ -349,6 +374,14 @@ _COMPTEUR = re.compile(r"^\(\d+\+?\)\s*")   # « (3) LinkedIn » : une notificat
 # prendre plus d'ATTENTE_MAX_S : Claude rappelle l'outil sans rien te demander, et il continue de guetter sans te
 # prévenir une deuxième fois, jusqu'à ATTENTE_GESTE_TOTAL_S en tout. Ensuite seulement, il te dit ce qui attend.
 _DEBUTS: dict[str, float] = {}
+# Ce qui t'attend en ce moment, tous agents confondus : {"captcha-reddit.com": (geste, site, jusqu'à quand le dire)}.
+# Entre deux rappels de l'outil, l'attente reste dans la liste SUITE_S, le temps que Claude rappelle.
+_ACTIFS: dict[str, tuple[str, str, float]] = {}
+SUITE_S = 60
+CALME_S = 3   # tu tapes ou tu cliques : il ne change pas l'onglet sous tes doigts
+_MONTRE = {"cle": ""}   # le dernier montré : « montre-moi le CAPTCHA » encore une fois passe au suivant
+_A_DIRE = {"captcha": "un CAPTCHA sur {site}", "connexion": "ton mot de passe sur {site}",
+           "telephone": "une approbation sur ton téléphone pour {site}", "page": "un geste de toi sur {site}"}
 
 
 def _lire_page_vraie() -> list[tuple[str, str, str, int | None]] | None:
@@ -362,7 +395,12 @@ LIRE_PAGE: Callable[[], list[tuple[str, str, str, int | None]] | None] = _lire_p
 
 
 async def onglets() -> dict[str, tuple[bool, str, str]] | None:
-    """{id: (devant ?, adresse, titre)} des onglets de son Chrome ; None s'il ne répond pas."""
+    """{id: (devant ?, adresse, titre)} des onglets de son navigateur ; None s'il ne répond pas."""
+    if cra.est_le_sien():   # tous ses espaces, pas seulement celui qu'il regarde
+        try:
+            return {o.id: (o.devant, o.url, o.titre) for o in await asyncio.to_thread(cra.onglets)}
+        except cra.Rate:
+            return None
     code, sortie = await LANCER("osascript", "-e", chrome.script(_ONGLETS), delai=6)
     if code:
         return None
@@ -397,16 +435,80 @@ def _meme(url: str, titre: str, url2: str, titre2: str) -> bool:
     return url.split("#", 1)[0] == url2.split("#", 1)[0] and _COMPTEUR.sub("", titre) == _COMPTEUR.sub("", titre2)
 
 
+async def _aller(onglet: str) -> bool:
+    if cra.est_le_sien():
+        try:
+            return await asyncio.to_thread(cra._osascript, cra._ALLER, onglet) == "ok"
+        except cra.Rate:
+            return False
+    code, sortie = await LANCER("osascript", "-e", chrome.script(_ALLER), onglet, delai=6)
+    return not code and sortie.strip() == b"ok"
+
+
+async def _mettre_devant(site: str, vus: dict[str, tuple[bool, str, str]]) -> bool:
+    """L'onglet du site passe devant, pour que tu n'aies que le geste à faire. Rien si tu n'es pas là, si tu es en train
+    de taper ou de cliquer, si un onglet du site est déjà devant, ou s'il y en a plusieurs (lequel ?)."""
+    du_site = [(i, v[0]) for i, v in vus.items() if _du_site(v[1], site)]
+    if len(du_site) != 1 or du_site[0][1] or await absent():
+        return False
+    inactif = await inactif_depuis()
+    return inactif is not None and inactif >= CALME_S and await _aller(du_site[0][0])
+
+
+def en_attente() -> list[tuple[str, str, str]]:
+    """[(clé, geste, site)] de ce qui attend un geste de toi sur une page, du plus ancien au plus récent."""
+    maintenant = time.monotonic()
+    return [(c, geste, site) for c, (geste, site, fin) in list(_ACTIFS.items()) if maintenant < fin]
+
+
+def dire_attentes() -> str | None:
+    """« Qu'est-ce qui m'attend ? » : la réponse, ou None si rien n'attend sur une page (Claude répond alors)."""
+    dits = [_A_DIRE[geste].format(site=site) for _c, geste, site in en_attente()]
+    if not dits:
+        return None
+    liste = dits[0] if len(dits) == 1 else f"{', '.join(dits[:-1])} et {dits[-1]}"
+    return f"{liste[0].upper()}{liste[1:]}."
+
+
+async def montrer(geste: str = "") -> str | None:
+    """« Montre-moi le CAPTCHA » : l'onglet qui t'attend passe devant ; redit, le suivant. "" : c'est fait, ça se voit.
+    None : rien n'attend, ou l'onglet est introuvable."""
+    attendus = [(c, site) for c, g, site in en_attente() if g != "telephone" and geste in ("", g)]
+    if not attendus:
+        return None
+    rang = next((n + 1 for n, (c, _s) in enumerate(attendus) if c == _MONTRE["cle"]), 0)
+    vus = await onglets() or {}
+    for c, site in attendus[rang:] + attendus[:rang]:
+        du_site = sorted((not v[0], i) for i, v in vus.items() if _du_site(v[1], site))   # celui de devant d'abord
+        if du_site and await _aller(du_site[0][1]):
+            _MONTRE["cle"] = c
+            return ""
+    return None
+
+
 async def _sur_la_page(geste: str, brut: Any) -> dict[str, Any]:
     site = _site(brut)
     if site is None:
         return _erreur("`site` = le domaine de la page qui attend son geste (« reddit.com »).")
+    cle = f"{geste}-{site}"
+    _ACTIFS[cle] = (geste, site, float("inf"))
+    try:
+        return await _guetter(geste, site)
+    finally:   # finie (plus dans _DEBUTS) ou coupée : elle quitte la liste ; à rappeler : elle y reste un moment
+        if cle in _DEBUTS:
+            _ACTIFS[cle] = (geste, site, time.monotonic() + SUITE_S)
+        else:
+            _ACTIFS.pop(cle, None)
+
+
+async def _guetter(geste: str, site: str) -> dict[str, Any]:
     cle, maintenant = f"{geste}-{site}", time.monotonic()
-    if maintenant - _DEBUTS.get(cle, -1e9) < config.ATTENTE_GESTE_TOTAL_S:
+    premiere = maintenant - _DEBUTS.get(cle, -1e9) >= config.ATTENTE_GESTE_TOTAL_S
+    if not premiere:
         ou = "il est déjà prévenu"   # la suite de la même attente : pas une deuxième notification
     else:
         _DEBUTS[cle] = maintenant
-        ou = await prevenir(PHRASES[geste].format(site=site), cle)
+        ou = await prevenir(phrase(geste, site), cle)
 
     def encore(vu: str) -> str:
         """Rien n'a bougé : il rappelle l'outil en silence, ou (au bout d'ATTENTE_GESTE_TOTAL_S) il le lui dit."""
@@ -422,9 +524,11 @@ async def _sur_la_page(geste: str, brut: Any) -> dict[str, Any]:
 
     depart = await onglets() or {}
     suivis = {i: v for i, v in depart.items() if _du_site(v[1], site)} or {i: v for i, v in depart.items() if v[0]}
-    if not suivis:   # pas de Chrome à regarder : il laisse le temps du geste, puis Claude regarde
+    if premiere and geste != "telephone":
+        await _mettre_devant(site, depart)
+    if not suivis:   # pas de navigateur à regarder : il laisse le temps du geste, puis Claude regarde
         await ATTENDRE(config.ATTENTE_TELEPHONE_S)
-        return _texte(encore(f"Je ne vois pas son Chrome : j'ai attendu {config.ATTENTE_TELEPHONE_S:.0f} s. "
+        return _texte(encore(f"Je ne vois pas son navigateur : j'ai attendu {config.ATTENTE_TELEPHONE_S:.0f} s. "
                              "Regarde la page : si c'est passé, reprends ; sinon"))
     vu, raison = {"bloque": False}, [""]
 
@@ -467,8 +571,8 @@ async def _sur_la_page(geste: str, brut: Any) -> dict[str, Any]:
       "fenêtre du Mac demande son mot de passe ou Touch ID), « autorisation » (il manque une autorisation macOS ; "
       "`volet` = « disque », « accessibilite », « ecran » ou « clavier » : Réglages s'ouvre à la bonne page), "
       "« telephone » (un site attend qu'il approuve la connexion sur son téléphone), « captcha » (un CAPTCHA dans "
-      "son Chrome, après signaler_captcha), « connexion » (un site de son Chrome lui demande SON mot de passe, que "
-      "le remplissage automatique ne propose pas), « page » (un autre geste à lui sur une page de son Chrome) ; "
+      "son navigateur, après signaler_captcha), « connexion » (un site y demande SON mot de passe, que "
+      "le remplissage automatique ne propose pas), « page » (un autre geste à lui sur une page de son navigateur) ; "
       "pour ces quatre, `site` = le domaine de la page. Il est prévenu (notification, et son iPhone s'il n'est pas "
       "devant le Mac) par une phrase écrite pour toi, et tu reprends tout seul dès que c'est fait (la page change, "
       "le CAPTCHA est coché, le champ du mot de passe disparaît) : n'attends pas qu'il dise « c'est bon ». Jamais "
@@ -501,12 +605,13 @@ Ce qui n'est qu'à lui (tu ne le fais jamais à sa place, mais tu ne restes pas 
   demander ; s'il te faut vraiment l'écran, attendre_ton_geste « deverrouiller ».
 - Son mot de passe du Mac, Touch ID, Face ID : jamais toi. Une fenêtre les demande → attendre_ton_geste
   « mot_de_passe ». Une connexion à approuver sur son téléphone → attendre_ton_geste « telephone » avec le site.
-- Dans son Chrome, un geste à lui te bloque : un CAPTCHA (signaler_captcha, puis attendre_ton_geste « captcha »),
+- Dans son navigateur, un geste à lui te bloque : un CAPTCHA (signaler_captcha, puis attendre_ton_geste « captcha »),
   son mot de passe que le navigateur ne propose pas (« connexion »), un autre geste sur la page (« page ») ; avec le
   site. Le Mac guette la page et tu reprends tout seul dès que c'est fait : ne lui demande pas de te dire « c'est
   bon », et ne t'arrête pas là. Il le fait pendant que tu attends ; dès que l'outil rend la main, enchaîne. Rien
   n'a bougé ? Rappelle attendre_ton_geste en silence (il n'est pas reprévenu) : jamais attendre_validation pour
-  ces gestes, il ne doit pas avoir à te confirmer qu'il a fini.
+  ces gestes, il ne doit pas avoir à te confirmer qu'il a fini. Le Mac met lui-même l'onglet devant, et il peut dire
+  « montre-moi le CAPTCHA » ou « qu'est-ce qui m'attend ».
 - Une autorisation macOS qui manque (disque, accessibilité, écran, clavier) → attendre_ton_geste « autorisation »
   avec le volet : Réglages s'ouvre à la bonne page et tu reprends quand l'interrupteur est allumé.
 - Un fait récent (actualité, prix, version d'un logiciel, qui dirige quoi, résultats, lois, horaires) : ce que tu

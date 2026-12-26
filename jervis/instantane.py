@@ -23,6 +23,7 @@ Test : PYTHONPATH=. .venv/bin/python tests/test_instantane.py
 
 from __future__ import annotations
 
+import asyncio
 import ctypes
 import re
 import subprocess
@@ -46,7 +47,7 @@ MAX_MOTS = 9          # au-delà, ce n'est plus un ordre sec : c'est une phrase 
 
 @dataclass(frozen=True)
 class Action:
-    genre: str                      # defiler | raccourci | ouvrir | site | clic | clic_ici | cra | volume | heure | date | suite
+    genre: str                      # defiler | raccourci | ouvrir | site | clic | clic_ici | attente | cra | volume | heure | date | suite
     valeur: object = None           # pixels (+ haut / − bas), (touche, modificateurs), nom d'app, ± ou niveau
     dire: str = ""                  # ce qu'il répond à voix haute (vide : le geste se voit, il ne dit rien)
     repetable: bool = False         # « encore » le refait
@@ -294,6 +295,15 @@ def _corriger_defilement(t: str, maintenant: float | None) -> Action | None:
     return Action("defiler", pixels * n, repetable=True)
 
 
+# Ce qui attend un geste de toi sur une page. Rien n'attend : Claude prend la phrase (« qu'est-ce qui m'attend » peut
+# aussi parler de l'agenda).
+MONTRE_ATTENTE = re.compile(r"(?:(?:montre|affiche|ouvre|amene|emmene)(?: moi)? |(?:aller )?(?:sur|a|au) )?"
+                            r"(?:(?:le |la |au )?(?:prochain )?captcha(?: suivant)?|la page qui (?:m'attend|attend|bloque)|"
+                            r"la page du mot de passe)")
+DIT_ATTENTE = re.compile(r"(?:qu'est ce qui|c'est quoi qui|dis moi ce qui|ce qui) (?:m'attend|bloque|te bloque|vous bloque)|"
+                         r"(?:est ce qu'il y a |il y a |y a t il |y a )?(?:des |un )?captchas? (?:en attente|qui (?:m'attend|m'attendent|attend|attendent))")
+
+
 def reconnaitre(texte: str, maintenant: float | None = None) -> Action | None:
     """L'ordre simple que dit `texte`, ou None si ça doit passer par Claude. Pur : ne fait rien, ne lit rien."""
     t = normaliser(texte)
@@ -315,6 +325,10 @@ def reconnaitre(texte: str, maintenant: float | None = None) -> Action | None:
     if t in RACCOURCIS:
         touche, mods = RACCOURCIS[t]
         return Action("raccourci", (touche, mods))
+    if m := MONTRE_ATTENTE.fullmatch(t):   # un CAPTCHA, son mot de passe : la page passe devant (attente.py)
+        return Action("attente", "captcha" if "captcha" in t else "connexion" if "mot de passe" in t else "")
+    if DIT_ATTENTE.fullmatch(t):
+        return Action("attente", None)
     if ordre := cra.reconnaitre(t):   # son navigateur : split, espaces, « va sur l'onglet Gmail »
         return Action("cra", ordre)
     return _defilement(t) or _volume(t) or _site(t) or _ouvrir(t) or _clic(t) or _suite(t, maintenant)
@@ -480,6 +494,9 @@ def executer(action: Action, depuis: float | None = None) -> str | None:
             fait = _cliquer(str(action.valeur), depuis, PATIENCE_CLIC_SUITE_S if depuis else PATIENCE_CLIC_S)
         elif action.genre == "clic_ici":
             fait = _cliquer_ici()
+        elif action.genre == "attente":
+            from . import attente
+            return attente.dire_attentes() if action.valeur is None else asyncio.run(attente.montrer(str(action.valeur)))
         elif action.genre == "cra":
             fait = cra.executer(action.valeur) is not None
         elif action.genre == "volume":

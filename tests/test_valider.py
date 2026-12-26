@@ -19,6 +19,8 @@ from jervis import __main__ as m  # noqa: E402
 from jervis import brain, comptes, config, fond, gratuit, lecons, objectifs, outils, permissions, savoir_faire  # noqa: E402
 from jervis.permissions import Decision, Gardien, cible_de, decrire, politique  # noqa: E402
 
+config.CHROME_APP = "Google Chrome"   # le même résultat, que Cra soit installé ici ou non
+
 echecs: list[str] = []
 total = 0
 
