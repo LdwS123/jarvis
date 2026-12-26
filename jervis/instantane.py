@@ -31,6 +31,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from . import cra
+
 # Modificateurs CoreGraphics (CGEventFlags) et touches (kVK_*, clavier ANSI : les codes ne changent pas selon la langue).
 CMD, MAJ, ALT, CTRL = 0x100000, 0x20000, 0x80000, 0x40000
 TOUCHES = {"a": 0, "s": 1, "f": 3, "z": 6, "c": 8, "v": 9, "w": 13, "t": 17, "n": 45, "r": 15, "l": 37,
@@ -44,7 +46,7 @@ MAX_MOTS = 9          # au-delà, ce n'est plus un ordre sec : c'est une phrase 
 
 @dataclass(frozen=True)
 class Action:
-    genre: str                      # defiler | raccourci | ouvrir | site | clic | clic_ici | volume | heure | date | suite
+    genre: str                      # defiler | raccourci | ouvrir | site | clic | clic_ici | cra | volume | heure | date | suite
     valeur: object = None           # pixels (+ haut / − bas), (touche, modificateurs), nom d'app, ± ou niveau
     dire: str = ""                  # ce qu'il répond à voix haute (vide : le geste se voit, il ne dit rien)
     repetable: bool = False         # « encore » le refait
@@ -313,6 +315,8 @@ def reconnaitre(texte: str, maintenant: float | None = None) -> Action | None:
     if t in RACCOURCIS:
         touche, mods = RACCOURCIS[t]
         return Action("raccourci", (touche, mods))
+    if ordre := cra.reconnaitre(t):   # son navigateur : split, espaces, « va sur l'onglet Gmail »
+        return Action("cra", ordre)
     return _defilement(t) or _volume(t) or _site(t) or _ouvrir(t) or _clic(t) or _suite(t, maintenant)
 
 
@@ -476,6 +480,8 @@ def executer(action: Action, depuis: float | None = None) -> str | None:
             fait = _cliquer(str(action.valeur), depuis, PATIENCE_CLIC_SUITE_S if depuis else PATIENCE_CLIC_S)
         elif action.genre == "clic_ici":
             fait = _cliquer_ici()
+        elif action.genre == "cra":
+            fait = cra.executer(action.valeur) is not None
         elif action.genre == "volume":
             dit = _volume_regler(action.valeur)
             if dit is None:

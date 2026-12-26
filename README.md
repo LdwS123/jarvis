@@ -490,6 +490,8 @@ Ce qu'il faut savoir :
     dans ton navigateur (YouTube, Google, Gmail, GitHub, LinkedIn, Instagram, X, ChatGPT, Claude, Netflix, Amazon,
     Wikipédia, Maps, Drive, Agenda, Reddit, Hacker News). Seulement cette liste : une adresse dite à voix haute
     n'est jamais ouverte, et un autre site va chez Claude.
+  - **Cra** (si c'est ton navigateur) : « split », « sépare les onglets », « espace suivant », « va sur l'onglet Gmail »
+    (la liste est dans « Cra : tes onglets, tes espaces, le split »).
   - **Comme tu parles** : « est-ce que tu peux m'ouvrir Chrome ? », « alors descends », « ok monte un peu » marchent
     pareil que « ouvre Chrome », « descends », « monte un peu ».
   - **Enchaînements** : « ouvre Safari, puis descends, puis nouvel onglet » (séparés par « puis », « ensuite »,
@@ -2213,6 +2215,23 @@ Claude Code) : « Steve, va sur Doctolib et trouve-moi un créneau », « ouvre-
 - Tu n'as pas (ou plus) Google Chrome ? Il prend le premier installé parmi Cra, Brave et Edge pour tes onglets
   (`JERVIS_CHROME_APP` pour choisir), et pour son navigateur à lui le Chromium de Playwright, s'il est déjà sur ton Mac
   (sinon : `npx playwright install chromium`).
+
+### Cra : tes onglets, tes espaces, le split
+
+Si ton navigateur est Cra, il en a les commandes ([jervis/cra.py](jervis/cra.py)), sans extension ni capture d'écran :
+
+- **Tout de suite, sans Claude**, quand Cra est devant toi : « split », « split à gauche / à droite / en haut / en bas »,
+  « volet suivant », « tourne le split », « sépare les onglets », « enlève le split », « espace suivant / précédent »,
+  « cache la barre latérale », « rouvre l'onglet », « duplique l'onglet », « épingle l'onglet », « onglet d'avant »,
+  « copie l'adresse », « mode lecture ». Et d'où que tu sois : « va sur l'onglet Gmail », « va dans l'espace Travail ».
+- **Avec Claude**, comme ça te vient : « quels onglets j'ai ? », « retrouve l'onglet du devis », « mets Gmail et YouTube
+  côte à côte », « ferme l'onglet YouTube », « mets les vidéos en pause », « range mes onglets », « ouvre cette page en
+  petite fenêtre », « capture toute la page », « traduis la page », « montre mes téléchargements »…
+- Si deux onglets correspondent, il n'en choisit pas un au hasard. Un onglet fermé se rouvre (« rouvre l'onglet »).
+- « Côte à côte » charge l'adresse du second onglet dans un volet neuf : l'original reste à sa place.
+- Les fenêtres privées ne sont jamais lues, et les adresses sont coupées avant le « ? ».
+- Il faut deux autorisations de macOS pour Jervis : Automatisation (Cra) pour les onglets et les espaces, Accessibilité
+  pour le split et le reste du menu. S'il en manque une, il te dit laquelle.
 
 Pour la maison : crée dans l'app Raccourcis un raccourci par action (« Lumières salon off », « Scène film »…) avec les actions Maison.
 Il les retrouve par leur nom.

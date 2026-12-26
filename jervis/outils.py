@@ -23,7 +23,7 @@ from urllib.parse import quote
 
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
-from . import (apis, appels, attente, bureau, chrome, coffre, comptes, compteur, config, dev, distance, graphe, gratuit, habitudes, infos, infos2, lecons,
+from . import (apis, appels, attente, bureau, chrome, coffre, comptes, compteur, config, cra, dev, distance, graphe, gratuit, habitudes, infos, infos2, lecons,
                lecture, lexique, limites, noms, objectifs, obsidian, permissions, proactif, processus, recherche, reponses, reunion,
                savoir_faire, videos, vocal)
 
@@ -1284,7 +1284,7 @@ async def cliquer_texte(args: dict[str, Any]) -> dict[str, Any]:
 NOM_SERVEUR = "jervis"
 OUTILS = [cliquer_texte, retenir, oublier, chercher_souvenirs, chercher_partout, regarder_ecran, regarder_en_direct, chercher_contact, envoyer_imessage,
           creer_rappel, lister_rappels, creer_note, lister_raccourcis, lancer_raccourci,
-          onglet_chrome, demander_accord, ecrire_dans_cursor]
+          onglet_chrome, demander_accord, ecrire_dans_cursor, *cra.OUTILS_CRA]
 
 
 @tool("depenses", "Ce que tu coûtes : aujourd'hui, 7 jours, 30 jours (équivalent prix API, par source), et le "
