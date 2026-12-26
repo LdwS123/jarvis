@@ -2231,7 +2231,7 @@ Si ton navigateur est Cra, il en a les commandes ([jervis/cra.py](jervis/cra.py)
 - Une page ne peut pas se faire passer pour une commande ou pour un autre site : il n'appuie pas sur un titre de page de
   l'Historique ou des favoris, préfère le vrai youtube.com à une page nommée « YouTube », et dit le site où il va. Tes
   titres d'onglets ne vont pas au journal. Avec `JERVIS_MEFIANCE=oui`, il demande avant de fermer ou ranger des onglets
-  si une page ou un mail vient d'être lu.
+  si une page ou un mail vient d'être lu : la question donne le site et le titre, et ton oui ne vaut que pour cet onglet.
 - « Côte à côte » charge l'adresse du second onglet dans un volet neuf : l'original reste à sa place.
 - Les fenêtres privées ne sont jamais lues, et les adresses sont coupées avant le « ? ».
 - Il faut deux autorisations de macOS pour Jervis : Automatisation (Cra) pour les onglets et les espaces, Accessibilité

@@ -21,6 +21,7 @@ import time
 import unicodedata
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from claude_agent_sdk import tool
 
@@ -303,10 +304,21 @@ class Onglet:
         """Ce que Claude en lit : sans ce qui suit « ? » ou « # » (jetons, recherches)."""
         return re.sub(r"^https?://(?:www\.)?", "", re.split(r"[?#]", self.url)[0]).rstrip("/")[:90]
 
-
     @property
     def site(self) -> str:
-        return self.adresse.split("/")[0]
+        """Le vrai serveur (« https://youtube.com@evil.example » est evil.example)."""
+        try:
+            return (urlsplit(self.url).hostname or "").removeprefix("www.")[:90]
+        except ValueError:
+            return ""
+
+    @property
+    def marque(self) -> str:
+        """« youtube » pour m.youtube.com ou youtube.co.uk ; « evil » pour youtube.evil.example, jamais « youtube »."""
+        mots = self.site.split(".")
+        if len(mots) > 2 and len(mots[-1]) == 2 and mots[-2] in {"co", "com", "org", "net", "gov", "gouv", "ac", "edu"}:
+            mots.pop()
+        return mots[-2] if len(mots) > 1 else ""
 
 
 def onglets() -> list[Onglet]:
@@ -326,9 +338,11 @@ def onglets() -> list[Onglet]:
 
 def trouver(cible: str, liste: list[Onglet]) -> list[Onglet]:
     """Les onglets que `cible` désigne : son numéro, sinon tous ceux qui ont tous ses mots dans le titre ou l'adresse. Un
-    titre identique ne gagne pas : c'est la page qui le choisit."""
-    if exact := [o for o in liste if o.id == cible.strip()]:
+    titre identique ne gagne pas : c'est la page qui le choisit. « #12 » : ce numéro-là ou rien (ton oui portait sur lui)."""
+    if exact := [o for o in liste if o.id == cible.strip().removeprefix("#")]:
         return exact
+    if cible.strip().startswith("#"):
+        return []
     c = cle(cible)
     return [] if not c else [o for o in liste if all(m in f"{cle(o.titre)} {cle(o.adresse)}" for m in c.split())]
 
@@ -336,7 +350,7 @@ def trouver(cible: str, liste: list[Onglet]) -> list[Onglet]:
 def _un_seul(cible: str, liste: list[Onglet]) -> Onglet:
     trouves = trouver(cible, liste)
     # « YouTube » : youtube.com passe avant une page qui ne fait que porter ce nom.
-    trouves = [o for o in trouves if all(m in o.site for m in cle(cible).split())] or trouves
+    trouves = [o for o in trouves if cle(cible) in (o.marque, o.site)] or trouves
     if not trouves:
         raise Rate(f"Aucun onglet ne correspond à « {cible} ». mes_onglets les donne tous.")
     if len(trouves) > 1:
@@ -388,6 +402,21 @@ def aller_espace(nom: str) -> str:
     raise Rate(f"Pas d'espace « {nom} ». Ses espaces : {', '.join(noms) or 'aucun'}.")
 
 
+def a_confirmer(nom: str, cible: str = "") -> tuple[str, str]:
+    """Avant une question du Gardien : la cible exacte (« #numéro ») et la question, avec le site devant (le titre, c'est la
+    page qui le choisit). Lève Rate si l'onglet n'est pas sûr : pas de question sur un onglet deviné."""
+    if nom in {"nettoyer_onglets", "ranger_onglets"}:
+        return "", f"Je vais {FERMENT[nom]} dans Cra. Je peux ?"
+    if not est_le_sien():
+        raise Rate(f"Ces commandes sont celles de Cra ; son navigateur est {chrome.app()}.")
+    liste = onglets()
+    o = _un_seul(cible, liste) if cible.strip() else next((o for o in liste if o.devant), None)
+    if o is None:
+        raise Rate("Je ne vois pas l'onglet devant.")
+    titre = " ".join(re.sub(r"[«»]", " ", o.titre).split())[:60]
+    return f"#{o.id}", f"Je vais {FERMENT[nom]} dans Cra, sur {o.site or 'une page sans site'} : « {titre} ». Je peux ?"
+
+
 def commander(nom: str, cible: str = "", avec: str = "") -> str:
     """Une commande, par l'un ou l'autre chemin. Rend ce que Steve dit, ou lève Rate."""
     if nom in {"aller", "espace", "cote_a_cote"} and not cible.strip():
@@ -416,6 +445,8 @@ def commander(nom: str, cible: str = "", avec: str = "") -> str:
         if cible.strip():   # « épingle l'onglet Gmail » : d'abord dessus
             aller(cible)
             time.sleep(0.3)
+            if cible.startswith("#") and _osascript(_ACTIF) != cible[1:]:   # ton oui valait pour cet onglet-là
+                raise Rate("L'onglet devant n'est plus celui que tu as accepté : je n'ai rien fait.")
         return actionner(nom)
     raise Rate(f"Commande inconnue : « {nom} ».")
 

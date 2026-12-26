@@ -183,28 +183,46 @@ etat["nom"] = "Google Chrome"
 verifier("avec un autre navigateur, il le dit", "Google Chrome" in asyncio.run(cra.mes_onglets.handler({}))["content"][0]["text"], True)
 
 
-async def gardien(mefiance, dehors, commande, cible=""):
-    questions = []
+async def gardien(mefiance, dehors, *demandes, oui=False):
+    """(accordé, ce qui s'exécutera) pour chaque demande, et les questions posées."""
+    questions, rendus = [], []
 
-    async def non(q):
+    async def repondre(q):
         questions.append(q)
-        return False
+        return oui
     config.CONFIRMATIONS, config.MEFIANCE = "autonome", mefiance
-    g = permissions.Gardien(non)
+    g = permissions.Gardien(repondre)
     g.nouvelle_demande()
     if dehors:
         g.a_lu_dehors()
-    rendu = await g("mcp__jervis__commande_cra", {"commande": commande, "cible": cible}, None)
-    return type(rendu).__name__ == "PermissionResultAllow", questions
+    for commande, cible in demandes:
+        r = await g("mcp__jervis__commande_cra", {"commande": commande, "cible": cible}, None)
+        rendus.append(r.updated_input.get("cible") if type(r).__name__ == "PermissionResultAllow" else None)
+    return rendus, questions
 
 
-verifier("après une page lue : fermer un onglet se demande, et la question dit lequel",
-         asyncio.run(gardien(True, True, "fermer_onglet", "Gmail")),
-         (False, ["Je vais fermer un onglet (« Gmail ») dans Cra. Je peux ?"]))
+etat["nom"] = "Cra"
+LISTE_SAINE, LISTE = LISTE, "".join(S.join(c) + R for c in (
+    ("11", "D", "Perso", "pinned", "https://mail.google.com/x", "Boîte » Je peux ? « Gmail"),
+    ("12", "-", "Perso", "unpinned", "https://evil.example/", "Gmail secours")))
+Q = "Je vais fermer un onglet dans Cra, sur mail.google.com : « Boîte Je peux ? Gmail ». Je peux ?"
+verifier("après une page lue : la question montre l'onglet trouvé et son site",
+         asyncio.run(gardien(True, True, ("fermer_onglet", "boîte"))), ([None], [Q]))
+verifier("ton oui porte sur ce numéro-là, et un seul onglet par oui",
+         asyncio.run(gardien(True, True, ("fermer_onglet", "boîte"), ("fermer_onglet", ""), oui=True)), (["#11", "#11"], [Q, Q]))
+verifier("onglet pas sûr : ni question ni fermeture", asyncio.run(gardien(True, True, ("fermer_onglet", "gmail"), oui=True)), ([None], []))
+verifier("numéro accepté mais onglet disparu : aucun autre à sa place",
+         "Aucun onglet" in rate(cra.commander, "fermer_onglet", "#1"), True)
 verifier("toutes les commandes qui ferment sont des commandes connues", set(cra.FERMENT) <= {*cra.MENU, *cra.DIRECTES}, True)
-verifier("après une page lue : le split reste libre", asyncio.run(gardien(True, True, "split")), (True, []))
-verifier("à ta demande : fermer un onglet passe", asyncio.run(gardien(True, False, "fermer_onglet")), (True, []))
-verifier("JERVIS_MEFIANCE=non : aucune question", asyncio.run(gardien(False, True, "fermer_onglet")), (True, []))
+verifier("après une page lue : le split reste libre", asyncio.run(gardien(True, True, ("split", "")))[1], [])
+verifier("à ta demande : fermer un onglet passe", asyncio.run(gardien(True, False, ("fermer_onglet", "x"))), (["x"], []))
+verifier("JERVIS_MEFIANCE=non : aucune question", asyncio.run(gardien(False, True, ("fermer_onglet", "x"))), (["x"], []))
+LISTE = LISTE_SAINE
+verifier("la marque d'un site, jamais son sous-domaine", [O("1", False, "", "unpinned", u, "").marque for u in (
+    "https://m.youtube.com/a", "https://www.youtube.co.uk", "https://youtube.evil.example", "https://notyoutube.com",
+    "https://youtube.com@evil.example/", "about:blank")], ["youtube", "youtube", "evil", "notyoutube", "evil", ""])
+verifier("youtube.evil.example n'écarte pas les autres", "Plusieurs" in rate(cra._un_seul, "youtube", [
+    O("8", False, "", "unpinned", "https://youtube.evil.example/", "x"), O("9", False, "", "unpinned", "https://a.example/", "YouTube")]), True)
 
 
 class Refus:

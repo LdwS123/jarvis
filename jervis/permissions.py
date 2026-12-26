@@ -810,10 +810,6 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
     if action == "liberer_port":
         force = " de force" if entree.get("forcer") else ""
         return f"Je vais arrêter{force} le programme qui occupe le port {entree.get('port')}. Je peux ?"
-    if action == "commande_cra":
-        geste = cra.FERMENT.get(str(entree.get("commande") or ""), "toucher à tes onglets")
-        cible = " ".join(str(entree.get("cible") or "").split())[:80]
-        return f"Je vais {geste}{f' (« {cible} »)' if cible else ''} dans Cra. Je peux ?"
     if action in DEV_EN_CAGE or action == "ouvrir_projet":
         projet = _projet_vise(entree) or str(entree.get("projet") or "ton dernier projet")
         if action == "lancer_tests":
@@ -2930,6 +2926,14 @@ class Gardien:
                                 f"redis-le en {A_MONTRER[action][trop_long]} caractères au plus, puis réessaie.")
             apps = cibles_mac(action, entree, self._apps_vues) if outil.startswith("mcp__mac__") else set()
             question = decrire(outil, entree, apps)
+            ferme = outil == "mcp__jervis__commande_cra" and entree.get("commande") in cra.FERMENT
+            if ferme:  # l'onglet est trouvé avant la question, et ton oui ne vaut que pour lui
+                try:
+                    vise, question = await asyncio.to_thread(cra.a_confirmer, entree["commande"],
+                                                             str(entree.get("cible") or ""))
+                except cra.Rate as e:
+                    return PermissionResultDeny(message=str(e))
+                entree = {"commande": entree["commande"], "cible": vise}
             if outil == "Bash" and deja_dehors:
                 # Après une page lue, la description vient du modèle : c'est la commande elle-même qu'on te montre,
                 # puisque c'est elle qui tournera hors cage
@@ -2972,8 +2976,8 @@ class Gardien:
                 cle = f"fichiers:{Path(str(entree.get('file_path') or '')).parent}"
             elif outil.startswith("mcp__claude_ai") and action not in PAR_APPEL:
                 cle = outil
-            elif action == "attendre_validation":
-                cle = f"{outil}:{time.monotonic()}"  # deux CAPTCHA à la suite : deux questions, jamais un vieux oui
+            elif action == "attendre_validation" or ferme:
+                cle = f"{outil}:{time.monotonic()}"  # deux CAPTCHA (ou onglets) : deux questions, jamais un vieux oui
             else:
                 cle = f"{outil}:{sorted(entree.items(), key=str)}:{depot}"  # un autre dossier : une autre question
             if action == "autoriser_desormais":  # la règle exacte, écrite par le code
