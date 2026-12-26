@@ -215,6 +215,9 @@ def _ouvrir(t: str) -> Action | None:
     if not m:
         return None
     nom = m.group(1).strip()
+    if nom in {"chrome", "google chrome"}:   # ou celui qui l'a remplacé (Cra…)
+        from . import chrome
+        return Action("ouvrir", chrome.app(), f"{chrome.app()}.")
     if nom in APPS:
         return Action("ouvrir", APPS[nom], f"{APPS[nom]}.")
     mots = nom.split()

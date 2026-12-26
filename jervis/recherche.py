@@ -150,6 +150,12 @@ def _mots(texte: str) -> list[str]:
     return [_racine(m) for m in _MOT.findall(_CJK.sub(r" \1 ", _plat(texte)))]
 
 
+def mots_utiles(texte: str) -> set[str]:
+    """Les mots qui comptent d'un texte, ramenés à leur racine (leger.py trie sa mémoire avec)."""
+    return {_racine(m) for m in _MOT.findall(_CJK.sub(r" \1 ", _plat(texte)))
+            if m not in _VIDES and (len(m) > 1 or _CJK.match(m))}
+
+
 def _mots_de_la_question(question: str) -> list[str]:
     """Les mots qui comptent, une fois chacun. Rien d'autre que des lettres et des chiffres n'en sort : les
     guillemets, * ou NEAR( d'une question ne peuvent pas devenir de la syntaxe FTS."""

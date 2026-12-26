@@ -23,7 +23,7 @@ from urllib.parse import quote
 
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
-from . import (apis, appels, attente, bureau, coffre, comptes, compteur, config, dev, distance, graphe, gratuit, habitudes, infos, infos2, lecons,
+from . import (apis, appels, attente, bureau, chrome, coffre, comptes, compteur, config, dev, distance, graphe, gratuit, habitudes, infos, infos2, lecons,
                lecture, lexique, limites, noms, objectifs, obsidian, permissions, proactif, processus, recherche, reponses, reunion,
                savoir_faire, videos, vocal)
 
@@ -773,12 +773,12 @@ end tell
 @tool("onglet_chrome", "Donne le titre et l'adresse de l'onglet que l'utilisateur regarde dans SON Chrome "
       "(pour reprendre cette page dans ton navigateur, ou la lire avec WebFetch).", {})
 async def onglet_chrome(_args: dict[str, Any]) -> dict[str, Any]:
-    code, sortie = await _applescript(_ONGLET)
+    code, sortie = await _applescript(chrome.script(_ONGLET))
     return _erreur(f"Chrome inaccessible : {sortie}") if code else _texte(sortie)
 
 
 async def _onglet_regarde() -> str:   # (« retiens cette vidéo », sans lien : videos.py)
-    code, sortie = await _applescript(_ONGLET)
+    code, sortie = await _applescript(chrome.script(_ONGLET))
     return "" if code else sortie
 
 
@@ -1382,7 +1382,7 @@ def serveur_navigateur(isole: bool = False, profil: Path | None = None) -> dict[
     fond = isole or profil is not None
     dossier = (["--user-data-dir", str(profil)] if profil is not None else
                ["--isolated"] if isole else ["--user-data-dir", str(config.PROFIL_NAVIGATEUR)])
-    args = [config.PLAYWRIGHT_MCP, "--browser", "chrome", *dossier,
+    args = [config.PLAYWRIGHT_MCP, *chrome.pour_playwright(), *dossier,
             "--output-dir", str(_TEMP / ("navigateur-fond" if fond else "navigateur"))]
     if config.NAVIGATEUR_INVISIBLE or fond:
         args.append("--headless")

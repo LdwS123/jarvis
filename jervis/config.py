@@ -129,6 +129,10 @@ DEBUT_TOT_CARACTERES = int(_env("DEBUT_TOT_CARACTERES", "35"))
 # ce temps, et te prévient quand c'est fini. Mêmes outils, mêmes confirmations.
 MODELE_EXPERT = _env("MODELE_EXPERT", "opus")
 EFFORT_EXPERT = _env("EFFORT_EXPERT", "medium")
+# Ses agents partent léger (leger.py) : les outils rares chargés seulement au besoin, et sa mémoire triée pour leur tâche
+# (AGENTS_MEMOIRE caractères au plus de faits et de leçons, en plus de tes règles et de tes habitudes ; 0 : tout).
+AGENTS_LEGERS = _env("AGENTS_LEGERS", "oui").lower() not in {"non", "off", "0"}
+AGENTS_MEMOIRE = int(_env("AGENTS_MEMOIRE", "12000"))
 # Une tâche de fond simple (un prix, une liste courte, un fichier à ranger) : Steve la signale en la lançant, et elle
 # part chez ce modèle-là, plus léger pour ton forfait. Une vidéo reste toujours chez l'expert.
 MODELE_AGENT_SIMPLE = _env("MODELE_AGENT_SIMPLE", "sonnet")
@@ -646,6 +650,8 @@ ESPACE = DOSSIER / "espace"
 NAVIGATEUR = _env("NAVIGATEUR", "oui").lower() not in {"non", "off", "0"}
 NAVIGATEUR_INVISIBLE = _env("NAVIGATEUR_INVISIBLE", "non").lower() in {"oui", "on", "1"}
 PROFIL_NAVIGATEUR = DOSSIER / "navigateur"
+# Ton navigateur à toi, s'il est bâti sur Chrome (Cra, Brave Browser…). Vide : le premier installé (chrome.py).
+CHROME_APP = _env("CHROME_APP", "").strip()
 PLAYWRIGHT_MCP = _env("PLAYWRIGHT_MCP", "@playwright/mcp@0.0.86")
 
 # --- Serveurs MCP gratuits en plus (jervis/extras.py) ---------------------------------
@@ -820,6 +826,7 @@ MODE_REUNION = _env("MODE_REUNION", "oui").lower() not in {"non", "off", "0"}
 # Les apps d'appel (le début de leur identifiant macOS). Les navigateurs y sont : un onglet Meet qui prend le micro.
 APPS_APPEL = [a.strip() for a in _env(
     "APPS_APPEL", "us.zoom.xos,com.microsoft.teams,com.apple.FaceTime,com.apple.avconferenced,com.google.Chrome,"
+                  "dk.kildahl.cra,"
                   "com.apple.Safari,com.apple.WebKit,org.mozilla.firefox,company.thebrowser,com.brave.Browser,"
                   "com.microsoft.edgemac,net.whatsapp.WhatsApp,com.hnc.Discord,com.tinyspeck.slackmacgap,"
                   "com.skype,com.cisco.webex,ru.keepcoder.Telegram,org.whispersystems.signal-desktop").split(",")

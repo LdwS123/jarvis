@@ -23,7 +23,7 @@ from typing import Any, Awaitable, Callable
 
 from claude_agent_sdk import tool
 
-from . import config
+from . import chrome, config
 
 # Remplaçables dans les tests : lancer une commande (rend le code et la sortie brute), attendre un moment.
 async def _lancer_vrai(*cmd: str, delai: float = 5) -> tuple[int, bytes]:
@@ -354,7 +354,7 @@ _DEBUTS: dict[str, float] = {}
 def _lire_page_vraie() -> list[tuple[str, str, str, int | None]] | None:
     from . import ax
     try:
-        return ax.page_devant()
+        return ax.page_devant(chrome.app())
     except Exception:
         return None
 
@@ -363,7 +363,7 @@ LIRE_PAGE: Callable[[], list[tuple[str, str, str, int | None]] | None] = _lire_p
 
 async def onglets() -> dict[str, tuple[bool, str, str]] | None:
     """{id: (devant ?, adresse, titre)} des onglets de son Chrome ; None s'il ne répond pas."""
-    code, sortie = await LANCER("osascript", "-e", _ONGLETS, delai=6)
+    code, sortie = await LANCER("osascript", "-e", chrome.script(_ONGLETS), delai=6)
     if code:
         return None
     vus = {}

@@ -29,8 +29,8 @@ from claude_agent_sdk import (AgentDefinition, AssistantMessage, ClaudeAgentOpti
                               ToolUseBlock, tool)
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-from . import apis, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, lot, naturel, outils, permissions, processus, progres, savoir_faire
-from .brain import (EXPERT, OUTILS_INTEGRES, _maintenant, avec_extras, carnet, documents, env_claude, navigateur_fond,
+from . import apis, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, leger, lot, naturel, outils, permissions, processus, progres, savoir_faire
+from .brain import (A_LA_DEMANDE, EXPERT, OUTILS_INTEGRES, _maintenant, avec_extras, env_claude, navigateur_fond,
                     preparer_connecteurs)
 from .permissions import Gardien, est_lecture, noter_outil
 
@@ -776,14 +776,14 @@ class Taches:
 
     def _options(self, tache: Tache) -> ClaudeAgentOptions:
         profil = tache.profil
-        serveurs: dict[str, Any] = {outils.NOM_SERVEUR: outils.serveur_jervis()}
+        serveurs: dict[str, Any] = {outils.NOM_SERVEUR: leger.serveur()}
         if navigateur := outils.serveur_navigateur(isole=True, profil=profil):
             serveurs[outils.NOM_NAVIGATEUR] = navigateur
         if mac := outils.serveur_mac():
             serveurs[outils.NOM_MAC] = mac
         if ecran := outils.serveur_screenpipe():
             serveurs[outils.NOM_ECRAN] = ecran
-        serveurs = avec_extras(serveurs)  # la doc de tes outils de dev, Wikipédia… (extras.py)
+        serveurs = avec_extras(serveurs, A_LA_DEMANDE | leger.a_la_demande())  # la doc de tes outils de dev, Wikipédia… (extras.py)
 
         async def confirmer(question: str) -> bool:
             tache.attend = question  # le tableau de bord montre qu'il attend ta réponse
@@ -792,8 +792,8 @@ class Taches:
             finally:
                 tache.attend = ""
 
-        memoire = coffre.masquer(f"Ce que {config.PRENOM} sait de lui :\n{outils.lire_memoire() or '(rien)'}\n"
-                                 f"{documents()}{carnet()}")
+        # Sa ronde regarde un peu de tout, sans sujet : elle garde la mémoire entière.
+        memoire = coffre.masquer(leger.pour_agent("" if tache.lecture_seule else f"{tache.titre}\n{tache.brief}"))
         # Ce que ses outils leur rendent (un mail, une page) passe aussi par le coffre avant que Claude le lise, et
         # ce que tu lui as dit entre-temps lui est glissé à la fin de l'outil (pas dans ses sous-agents).
         async def apres_outil(entree: dict, _id: str | None, contexte) -> dict:
@@ -819,7 +819,7 @@ class Taches:
         consignes = (f"{expert.replace('{prenom}', config.PRENOM).replace('{code}', tache.code)}\n"
                      f"Nous sommes le {_maintenant()}.\n"
                      f"Tu travailles en arrière-plan : l'utilisateur fait autre chose pendant ce temps.\n"
-                     f"{extras.consigne()}{memoire}")
+                     f"{leger.consigne()}{extras.consigne()}{memoire}")
         return ClaudeAgentOptions(
             system_prompt=consignes,
             model=tache.modele,

@@ -531,10 +531,11 @@ def adresse_web(demande: str) -> str | None:
 
 def ouvrir_page(demande: str) -> dict[str, Any]:
     """Ouvre la page dans TON Chrome (un nouvel onglet), sinon dans ton navigateur par défaut."""
-    from . import ax
+    from . import ax, chrome
     if (adresse := adresse_web(demande)) is None:
         return {"fait": False, "pourquoi": "seulement une page web (http ou https)"}
-    commande = ["open", "-a", "Google Chrome", adresse] if ax.pid_de("Google Chrome") else ["open", adresse]
+    sien = chrome.app()
+    commande = ["open", "-a", sien, adresse] if ax.pid_de(sien) else ["open", adresse]
     try:
         ok = subprocess.run(commande, capture_output=True, timeout=5).returncode == 0
     except (OSError, subprocess.SubprocessError):
@@ -546,12 +547,12 @@ def etat_ecran(change: bool) -> dict[str, Any]:
     """Ce qui est vrai à l'écran juste après son action, lu par le Mac (pas deviné) : l'app, la fenêtre, les onglets
     de Chrome et l'adresse, les repères de la nouvelle image, et si l'écran a changé. Il juge sur ça, pas sur
     « fait »."""
-    from . import reperes, vision
+    from . import chrome, reperes, vision
     v = vision.vue()
     etat: dict[str, Any] = {"ecran_change": change}
     if v is not None:
         etat["app"], etat["fenetre"] = v.app, vision._propre(v.titre)[:80]
-        if "chrome" in v.app.lower():
+        if "chrome" in v.app.lower() or v.app == chrome.app():
             etat.update(reperes.onglets_chrome())
     if _vu["reperes"]:
         etat["reperes"] = reperes.liste(_vu["reperes"])

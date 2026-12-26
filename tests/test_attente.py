@@ -57,7 +57,7 @@ async def faux_lancer(*cmd, delai=5):
         return 0, f'  | "HIDIdleTime" = {int(mac["inactif_s"] * 1e9)}\n'.encode()
     if cmd[0] == "/usr/bin/pgrep":
         return (0 if cmd[-1] in mac["fenetres"] else 1), b""
-    if cmd[:3] == ("osascript", "-e", attente._ONGLETS):
+    if cmd[:3] == ("osascript", "-e", attente.chrome.script(attente._ONGLETS)):
         if chrome["onglets"] is None:
             return 1, b""
         return 0, "".join(f"{i}\t{'D' if d else '-'}\t{u}\t{t}\n"

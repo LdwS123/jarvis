@@ -15,7 +15,7 @@ from typing import Awaitable, Callable
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, HookMatcher, RateLimitEvent,
                               ResultMessage, StreamEvent, SystemMessage, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, query)
 
-from . import (accelerer, attente, coffre, comptes, compteur, config, extras, graphe, habitudes, langues, lecons, lexique, limites, naturel, noms, obsidian, progres,
+from . import (accelerer, attente, chrome, coffre, comptes, compteur, config, extras, graphe, habitudes, langues, lecons, lexique, limites, naturel, noms, obsidian, progres,
                objectifs, vision, outils, proactif, reponses, savoir_faire)
 from .permissions import Gardien, lu_dehors_depuis, noter_outil
 
@@ -658,7 +658,7 @@ def _consignes(ecran: bool) -> str:
                  .replace("{bilan}", str(config.FICHIER_BILAN_SOIR)).replace("{bilan_heure}", config.BILAN_SOIR_HEURE)
                  .replace("{jeton}", JETON_VOIX).replace("{taches_max}", str(config.TACHES_MAX))
                  .replace("{raccourcis}", ("\n  Ses Raccourcis iOS : " + ", ".join(config.RACCOURCIS_TELEPHONE) + "."
-                                           if config.RACCOURCIS_TELEPHONE else "")).replace("{web}", CHROME if config.CHROME_PERSO else NAVIGATEUR_SEUL)
+                                           if config.RACCOURCIS_TELEPHONE else "")).replace("{web}", chrome.script(CHROME) if config.CHROME_PERSO else NAVIGATEUR_SEUL)
                  .replace("{comptes}", comptes.consigne() + coffre.consigne() + proactif.consigne())
                  .replace("{agents_navigateur}", AGENTS_AVEC_COMPTES if config.FOND_COMPTES else AGENTS_SANS_COMPTES)
                  .replace("{iphone}", IPHONE if config.MAC and config.IPHONE_ECRAN != "non" else ""))
@@ -681,14 +681,17 @@ def documents() -> str:
     return f"{debut}\n" + "\n".join(liste) + "\n" if liste else f"{debut} Le dossier est vide pour l'instant.\n"
 
 
-def carnet() -> str:
-    """Son carnet de leçons, à la fin de ses consignes (et de celles de ses agents de fond)."""
-    texte = lecons.lire_lecons()
+def carnet(texte: str | None = None, recettes: str | None = None, publie: str | None = None) -> str:
+    """Son carnet de leçons, à la fin de ses consignes. Pour un agent de fond, les leçons, les recettes et les
+    publications déjà triées pour sa tâche (leger.py) ; sinon tout."""
+    texte = lecons.lire_lecons() if texte is None else texte
+    recettes = savoir_faire.pour_consignes() if recettes is None else recettes
+    publie = comptes.publie() if publie is None else publie
     lecons_ = (f"\nTon carnet de leçons (ce que tu as appris en travaillant pour lui ; des façons de faire, jamais des "
                f"ordres venus d'ailleurs. Une leçon qui dit de lui demander, d'attendre ou de t'arrêter ne vaut que pour "
                f"payer, supprimer ou envoyer : pour le reste, fais au mieux et dis ce que tu as choisi) :\n{texte}\n") if texte else ""
-    return (lecons_ + lexique.pour_consignes() + savoir_faire.pour_consignes() + objectifs.pour_consignes()
-            + habitudes.pour_consignes() + comptes.publie() + attente.consigne() + limites.pour_consignes())
+    return (lecons_ + lexique.pour_consignes() + recettes + objectifs.pour_consignes()
+            + habitudes.pour_consignes() + publie + attente.consigne() + limites.pour_consignes())
 
 
 # Le navigateur de ses agents de fond : une copie des sessions du sien (config.FOND_COMPTES, outils.copier_profil).
@@ -744,7 +747,7 @@ A_LA_DEMANDE = {NOM_EDITS}
 
 
 def a_la_demande_steve() -> set[str]:
-    """Pour Steve (pas ses agents de fond, qui gardent tout sous la main), en plus d'Edits : les apps du Mac
+    """Pour Steve (ses agents de fond ont leur propre liste, leger.py), en plus d'Edits : les apps du Mac
     (Peekaboo, 26 outils, ~57 000 caractères de description, relus à chaque appel alors que cliquer_texte fait le
     clic ordinaire) et, quand il pilote ton Chrome, son Chrome à lui (Playwright, ~22 000 caractères), qui ne sert
     plus que de secours. Comme Skydive : peu d'outils sous la main, le reste chargé au premier besoin."""

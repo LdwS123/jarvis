@@ -43,7 +43,7 @@ from urllib.parse import quote, urlsplit
 
 from claude_agent_sdk import tool
 
-from . import config
+from . import chrome, config
 from .lecons import _SUSPECT
 
 REGISTRE: Path = config.ESPACE / "comptes.jsonl"   # site, identifiant, date : jamais le mot de passe
@@ -658,7 +658,7 @@ def code_du_mail(textes: list[str], site: str) -> tuple[str | None, str]:
 
 async def onglet_devant() -> str | None:
     """L'adresse de l'onglet devant dans son Chrome, Chrome passé au premier plan ; None s'il n'y en a pas."""
-    code, sortie = await _lancer("osascript", "-", entree=_ONGLET_DEVANT, delai=8)
+    code, sortie = await _lancer("osascript", "-", entree=chrome.script(_ONGLET_DEVANT), delai=8)
     if code or not sortie:
         return None
     await asyncio.sleep(0.4)   # le temps que Chrome passe devant
@@ -670,7 +670,7 @@ async def coller(secret: str, url: str, masquer: bool = True) -> str | None:
     presse-papiers. None si c'est collé, sinon ce qui a coincé."""
     if probleme := await copier(secret, masquer):
         return f"le presse-papiers ne répond pas ({probleme})"
-    code, sortie = await _lancer("osascript", "-", url, entree=_COLLER_DANS_CHROME, delai=8)
+    code, sortie = await _lancer("osascript", "-", url, entree=chrome.script(_COLLER_DANS_CHROME), delai=8)
     if _en_attente:
         _vider_dans(VIDER_APRES_S)
     if code:

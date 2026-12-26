@@ -22,7 +22,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
-from . import config
+from . import chrome, config
 
 # Ce qu'on peut viser. Rang 0 : les commandes (boutons, onglets, champs) passent avant les liens (rang 1), puis les
 # textes lus à l'écran (rang 2) quand il reste de la place.
@@ -256,11 +256,16 @@ if application "Google Chrome" is not running then return ""
 tell application "Google Chrome"
   if (count of windows) = 0 then return ""
   set w to front window
-  set sortie to (active tab index of w as text) & linefeed & (URL of active tab of w)
+  set actif to id of active tab of w
+  set rang to 0
+  set n to 0
+  set titres to ""
   repeat with t in tabs of w
-    set sortie to sortie & linefeed & (title of t)
+    set n to n + 1
+    if (id of t) = actif then set rang to n
+    set titres to titres & linefeed & (title of t)
   end repeat
-  return sortie
+  return (rang as text) & linefeed & (URL of active tab of w) & titres
 end tell
 """
 
@@ -280,7 +285,7 @@ def onglets_chrome() -> dict[str, Any]:
     de jeton ni d'identifiant de session). {} si Chrome n'est pas ouvert ou ne répond pas."""
     import subprocess
     try:
-        sortie = subprocess.run(["osascript", "-e", _ONGLETS], capture_output=True, text=True, timeout=2).stdout
+        sortie = subprocess.run(["osascript", "-e", chrome.script(_ONGLETS)], capture_output=True, text=True, timeout=2).stdout
     except (OSError, subprocess.SubprocessError):
         return {}
     return lire_onglets(sortie)

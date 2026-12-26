@@ -41,7 +41,7 @@ from . import appareils, config, telephone, vocal
 
 # Le nom que tu reconnais, pour le début de chaque identifiant d'app.
 NOMS = {"us.zoom": "Zoom", "com.microsoft.teams": "Teams", "com.apple.FaceTime": "FaceTime",
-        "com.apple.avconferenced": "FaceTime", "com.google.Chrome": "Chrome", "com.apple.Safari": "Safari",
+        "com.apple.avconferenced": "FaceTime", "com.google.Chrome": "Chrome", "dk.kildahl.cra": "Cra", "com.apple.Safari": "Safari",
         "com.apple.WebKit": "Safari", "org.mozilla.firefox": "Firefox", "company.thebrowser": "Arc",
         "com.brave.Browser": "Brave", "com.microsoft.edgemac": "Edge", "net.whatsapp": "WhatsApp",
         "com.hnc.Discord": "Discord", "com.tinyspeck.slackmacgap": "Slack", "com.skype": "Skype",

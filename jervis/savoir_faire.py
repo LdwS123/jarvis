@@ -202,15 +202,26 @@ def pour_tache(titre: str, brief: str = "") -> str:
     return _sans_preuve(texte_meilleur)
 
 
-def pour_consignes() -> str:
-    """La liste de ses recettes (titre et quand), à la fin de ses consignes : il sait qu'elles existent."""
+RECETTES_AGENT = 1500   # caractères : la place des titres de recettes dans les consignes d'un agent
+
+
+def pour_consignes(sujet: str = "") -> str:
+    """La liste de ses recettes (titre et quand), à la fin de ses consignes : il sait qu'elles existent. Avec un
+    `sujet` (un agent de fond), seulement celles qui en parlent."""
     fiches = _fiches()
     if not fiches:
         return ""
+    from . import leger   # leger.py nous importe : on ne le charge qu'ici
     lignes = []
     for f in fiches[:config.SAVOIR_FAIRE_MAX]:
         titre, quand = _titre_et_quand(f)
         lignes.append(f"- {titre}" + (f" (quand : {quand})" if quand and quand != titre else "") + _etat(f))
+    if sujet:
+        choisies = leger.trier(lignes, sujet, RECETTES_AGENT)
+        reste = len(lignes) - len(choisies)
+        lignes = [l for i, l in enumerate(lignes) if i in choisies]
+        if reste:
+            lignes.append(f"- (et {reste} autres : chercher_savoir_faire les trouve)")
     return ("\nTes savoir-faire (des recettes que tu as écrites après avoir réussi ; avant une tâche qui ressemble à "
             "l'une d'elles, relis-la avec chercher_savoir_faire et suis-la) :\n" + "\n".join(lignes) + "\n")
 

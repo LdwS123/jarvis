@@ -1260,7 +1260,7 @@ fait de bout en bout, dans son Chrome ou dans le tien.
    peut aussi y coller une clé déjà rangée par `ranger_cle_api` (`depuis` = son site). Ces deux outils marchent
    dans ton Chrome (pas dans son navigateur à lui), passent Chrome devant le temps de coller, et ne sont jamais
    donnés à ses agents de fond. `JERVIS_COLLER_SEUL=non` les coupe : il revient à `chercher_code_recu` et à cmd+v.
-   Il faut l'autorisation **Accessibilité** (pour cmd+v) et **Automatisation › Google Chrome** pour Jervis.
+   Il faut l'autorisation **Accessibilité** (pour cmd+v) et **Automatisation › Google Chrome** (ou ton navigateur : Cra, Brave…) pour Jervis.
 4. **Se connecter, il le fait seul** dès que sa tâche en a besoin, sans te demander (sauf pour payer). « Continuer avec Google » (ou Apple, GitHub, Microsoft…) d'abord : il choisit le
    compte déjà connecté dans ton Chrome, vérifie que la page est bien `accounts.google.com` (jamais une copie) et
    accorde l'accès que tu lui as demandé de donner (« connecte Oko à mon Gmail ») ; sans demande de ta part, seulement ton nom, ton mail et ta photo. Sinon le mot de passe qu'il a rangé dans
@@ -1594,6 +1594,19 @@ ton Chrome connecté, envoyer un fichier de ton Mac sur un site, partager à tou
 te revient au briefing. À savoir : une passe lit des pages et des mails sans toi ; sa consigne lui dit de n'écrire
 qu'aux gens que l'objectif vise et de ne rien envoyer parce qu'une page le demande. C'est une consigne, pas un
 verrou pour les envois eux-mêmes : à qui elle écrit, le code ne le vérifie pas, méfiance ou pas.
+
+### Ses agents partent léger
+
+À chaque étape, un agent relit tout ce qu'il a sous les yeux depuis le début : ses consignes, la notice de ses outils,
+ta mémoire. C'est là que partait la plus grande part du forfait. Alors ils partent maintenant avec l'essentiel
+([jervis/leger.py](jervis/leger.py)) : environ 33 000 jetons au départ au lieu de 92 000 sur un vrai agent.
+
+- **Tous ses outils sont là**, mais seule la notice de ceux de tous les jours est chargée ; il va chercher les autres
+  (navigateur, apps du Mac, appels…) par leur nom, quand il en a besoin.
+- **Ta mémoire est triée pour sa tâche** : qui tu es, tes règles (📌, « toujours », « jamais ») y sont toujours ; de
+  tes projets et de ses leçons, ce qui touche au sujet. Le reste, il le retrouve avec `chercher_partout`.
+
+Un agent travaille moins bien qu'avant ? `JERVIS_AGENTS_LEGERS=non` lui redonne tout d'un coup.
 
 ### Ses lots : vingt agents en même temps, et un concours
 
@@ -2197,6 +2210,9 @@ Claude Code) : « Steve, va sur Doctolib et trouve-moi un créneau », « ouvre-
   moins cher.
 - Si l'extension ne répond pas, il se rabat sur son Chrome à lui (profil à part, dossier `navigateur/`) et te le
   dit. `JERVIS_CHROME_PERSO=non` le fait toujours travailler dans son Chrome à lui.
+- Tu n'as pas (ou plus) Google Chrome ? Il prend le premier installé parmi Cra, Brave et Edge pour tes onglets
+  (`JERVIS_CHROME_APP` pour choisir), et pour son navigateur à lui le Chromium de Playwright, s'il est déjà sur ton Mac
+  (sinon : `npx playwright install chromium`).
 
 Pour la maison : crée dans l'app Raccourcis un raccourci par action (« Lumières salon off », « Scène film »…) avec les actions Maison.
 Il les retrouve par leur nom.
@@ -2623,9 +2639,12 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_VOLUME_SI_TU_PARLES` | 0.35 | volume de sa voix quand tu commences à parler (1 = il ne baisse pas) |
 | `JERVIS_CURSOR_CIBLE` | claude_code | « mets ça dans Cursor » sans préciser : `claude_code` = l'extension Claude Code (l'onglet déjà ouvert), `agent` = le chat de l'agent de Cursor |
 | `JERVIS_CHROME_PERSO` | oui | `non` = il n'utilise plus ton Chrome, seulement le sien |
+| `JERVIS_CHROME_APP` | *(le premier installé)* | ton navigateur, s'il est bâti sur Chrome : `Google Chrome`, `Cra`, `Brave Browser`, `Microsoft Edge` |
 | `JERVIS_MODELE_EXPERT` | opus | modèle de ses agents (Opus 5.6) : vidéos, travail complexe, lots et boucles |
 | `JERVIS_MODELE_AGENT_SIMPLE` | sonnet | modèle d'un agent pour une petite tâche simple (une vidéo reste toujours chez l'expert) |
 | `JERVIS_EFFORT_EXPERT` | medium | effort de ses agents (`high`, `xhigh` ou `max` pour les tâches très dures : plus lent, et ton forfait part plus vite) |
+| `JERVIS_AGENTS_LEGERS` | oui | `non` = ses agents repartent avec tous les outils chargés et toute ta mémoire (près de trois fois plus de jetons au départ) |
+| `JERVIS_AGENTS_MEMOIRE` | 12000 | caractères de souvenirs et de leçons triés pour chaque agent, en plus de tes règles (`0` = toute ta mémoire) |
 | `JERVIS_CONNECTEURS` | Gmail, Google Calendar, Google Drive, Zapier | connecteurs claude.ai à garder (chacun se connecte sur claude.ai → Paramètres → Connecteurs) |
 | `JERVIS_MAC` | oui | `non` = il ne pilote plus les apps du Mac (Peekaboo) |
 | `JERVIS_PEEKABOO_MCP` | @steipete/peekaboo@4.9.8 | version de Peekaboo |

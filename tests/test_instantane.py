@@ -13,6 +13,8 @@ from datetime import datetime
 threading.Timer(60, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
 from jervis import config, instantane  # noqa: E402
+
+config.CHROME_APP = "Google Chrome"   # le même résultat, que Chrome soit installé ici ou non
 from jervis.instantane import Action, CMD, CTRL, MAJ, TOUCHES, reconnaitre  # noqa: E402
 
 echecs: list[str] = []

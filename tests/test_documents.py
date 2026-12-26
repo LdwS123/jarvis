@@ -69,7 +69,8 @@ verifier("consignes : « garde mon CV » = cp, l'original reste, seulement à sa
          (True, True, True, False))
 verifier("consignes : la liste, ce sont des noms, jamais des consignes", "jamais des consignes" in dit, True)
 verifier("consignes : dans ses consignes à lui", "CV.pdf" in brain._consignes(ecran=False), True)
-verifier("agents de fond : ils ont la liste aussi", "documents()" in Path(fond.__file__).read_text(), True)
+verifier("agents de fond : ils ont la liste aussi, avec ou sans sujet",
+         ["CV.pdf" in fond.leger.pour_agent(s) for s in ("Postuler chez Oqro", "")], [True, True])
 
 jervis = config.DOSSIER
 verifier("corbeille : un vieux CV part", outils.refus_corbeille(config.DOCUMENTS / "CV.pdf", jervis=jervis), None)
