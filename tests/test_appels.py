@@ -392,6 +392,10 @@ if nue:
     r = en_cage(f"touch {temoin} && rm {temoin} && echo ok")
     verifier("cage réelle : créer un fichier dans ~/Jervis reste permis (seul le dossier ne se renomme pas)",
              r.stdout.strip(), "ok")
+    nav = temoin.parent / "espace/navigateurs/temoin-de-cage.json"
+    nav.parent.mkdir(parents=True, exist_ok=True)
+    en_cage(f"echo x > {nav}")
+    verifier("cage réelle : les réglages de lancement du navigateur d'un agent, fermés", nav.exists(), False)
     import tempfile  # noqa: E402
     with tempfile.TemporaryDirectory() as t:
         parent = Path(t).resolve() / "parent"

@@ -12,7 +12,9 @@ Rien ici ne résout un CAPTCHA ni ne le contourne : c'est toi qui le fais, dans 
 passe tapé là serait lisible par l'agent, l'outil ne sert donc jamais à te faire te connecter.
 
 Ce qui rend la bascule possible : le navigateur lit un petit fichier de réglages à son démarrage (invisible ou non),
-et la session de l'agent sait redémarrer un seul de ses serveurs sans perdre le fil. Ce qui se perd : ce qui était
+et la session de l'agent sait redémarrer un seul de ses serveurs sans perdre le fil. Ce fichier pourrait aussi nommer
+le programme à lancer : il vit donc dans espace/navigateurs/, fermé en écriture aux commandes de l'agent (la cage,
+permissions.py), et le code le réécrit avant chaque bascule. Ce qui se perd : ce qui était
 tapé dans la page, et les cookies qui meurent avec la fenêtre ; l'outil dit à l'agent de rouvrir la page.
 """
 
@@ -21,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -28,20 +31,29 @@ from typing import Any, Callable
 from claude_agent_sdk import tool
 
 from . import attente, config, outils
+from .comptes import hote
 
 NOM = "montrer_mon_navigateur"
+DOSSIER = config.DOSSIER / "espace" / "navigateurs"   # le même que dans permissions._STEVE_DOSSIERS
+REGARD_S = 4       # avant de te prévenir : le temps de lire l'adresse de la page
 CALME_MAX_S = 60   # tu tapes sans arrêt : au bout d'une minute, la fenêtre s'ouvre quand même
 _OUVERTE: dict[str, Any] = {"tache": None}   # l'agent dont la fenêtre est ouverte, un seul à la fois
 
 
 # --- Le fichier de réglages de son navigateur -------------------------------------------------------------------
 def _ecrire(fichier: Path, invisible: bool) -> None:
-    fichier.write_text(json.dumps({"browser": {"launchOptions": {"headless": invisible}}}), encoding="utf-8")
+    """D'un bloc : jamais un fichier à moitié écrit, ni à travers un lien posé à sa place."""
+    fichier.parent.mkdir(parents=True, exist_ok=True)
+    neuf = fichier.with_suffix(".tmp")
+    neuf.unlink(missing_ok=True)
+    with os.fdopen(os.open(neuf, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+        json.dump({"browser": {"launchOptions": {"headless": invisible}}}, f)
+    os.replace(neuf, fichier)
 
 
 def preparer(numero: int) -> Path | None:
     """Le fichier de réglages du navigateur d'un agent, invisible au départ. None : pas de bascule, tout le reste marche."""
-    fichier = outils._TEMP / f"navigateur-{numero}.json"
+    fichier = DOSSIER / f"{os.getpid()}-{numero}.json"
     try:
         _ecrire(fichier, True)
     except OSError:
@@ -56,14 +68,17 @@ def rendre(tache: Any) -> None:
         _OUVERTE["tache"] = None
     _oublier(tache)
     if tache.reglage_nav is not None:
-        with contextlib.suppress(OSError):
+        try:
             _ecrire(tache.reglage_nav, True)
+        except OSError:   # pas sûr de ce qu'il dit : s'il repart, ce sera sans lui, invisible comme avant
+            jeter(tache)
 
 
 def jeter(tache: Any) -> None:
     """La tâche est finie pour de bon : son fichier de réglages s'en va."""
     if tache.reglage_nav is not None:
-        tache.reglage_nav.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            tache.reglage_nav.unlink(missing_ok=True)
         tache.reglage_nav = None
 
 
@@ -97,10 +112,13 @@ async def _pid(tache: Any) -> int | None:
     return None if code else pid_dans(sortie.decode("utf-8", "replace"), tache.profil)
 
 
-def _lire_vraie(pid: int) -> list[tuple[str, str, str, int | None]] | None:
+Lue = tuple[str | None, list[tuple[str, str, str, int | None]]]   # l'adresse de la page, et ce qu'elle montre
+
+
+def _lire_vraie(pid: int) -> Lue | None:
     from . import ax
     try:
-        return ax.page_de(pid, sinon_premiere=True)
+        return ax.page_et_adresse(pid)
     except Exception:
         return None
 
@@ -113,13 +131,27 @@ def _devant_vrai(pid: int) -> bool:
     except Exception:
         return False
 
-LIRE: Callable[[int], list[tuple[str, str, str, int | None]] | None] = _lire_vraie   # remplaçables dans les tests
+LIRE: Callable[[int], Lue | None] = _lire_vraie   # remplaçables dans les tests
 DEVANT: Callable[[int], bool] = _devant_vrai
 
 
-async def _passer_devant(tache: Any) -> bool:
+async def _lire(tache: Any) -> Lue | None:
     pid = await _pid(tache)
-    return pid is not None and await asyncio.to_thread(DEVANT, pid)
+    lue = await asyncio.to_thread(LIRE, pid) if pid is not None else None
+    return lue if lue and lue[1] else None
+
+
+def _ailleurs(lue: Lue | None, site: str) -> str:
+    """La page n'est pas sur le site que l'agent annonce : ce qu'elle montre vraiment. "" : c'est bien lui, ou illisible."""
+    if lue is None or lue[0] is None or attente._du_site(lue[0], site):
+        return ""
+    return hote(lue[0]) or "une page vide"
+
+
+async def _passer_devant(tache: Any, site: str) -> bool:
+    """Sa fenêtre devant, seulement si elle montre bien le site annoncé, ou si macOS ne laisse pas lire laquelle."""
+    pid = await _pid(tache)
+    return pid is not None and not _ailleurs(await _lire(tache), site) and await asyncio.to_thread(DEVANT, pid)
 
 
 async def _calme() -> bool:
@@ -175,7 +207,7 @@ async def _attendre(tache: Any, site: str) -> dict[str, Any]:
     if premiere:
         attente._DEBUTS[cle] = maintenant
     attente._ACTIFS[cle] = ("captcha", site, float("inf"))
-    attente.DEVANT[cle] = lambda: _passer_devant(tache)
+    attente.DEVANT[cle] = lambda: _passer_devant(tache, site)
     try:
         return await _guetter(tache, site, cle, premiere)
     finally:   # finie ou coupée : plus rien ne t'attend ; à rappeler : elle reste dans la liste un moment
@@ -186,15 +218,44 @@ async def _attendre(tache: Any, site: str) -> dict[str, Any]:
             attente.DEVANT.pop(cle, None)
 
 
+def _titre(elements: list[tuple[str, str, str, int | None]]) -> str:
+    return next((t for role, _s, t, _v in elements if role == "AXWebArea"), "")
+
+
+def _pas_la(ailleurs: str, site: str) -> dict[str, Any]:
+    return attente._erreur(f"Ta fenêtre montre {ailleurs}, pas {site} : l'utilisateur n'y fera rien. Si le CAPTCHA est "
+                           "passé, continue. Sinon retourne sur la bonne page avec browser_navigate, ou rappelle avec "
+                           "le vrai domaine dans `site`.")
+
+
 async def _guetter(tache: Any, site: str, cle: str, premiere: bool) -> dict[str, Any]:
+    vu: dict[str, Any] = {"pid": False, "page": False, "captcha": False, "titre": "", "raison": "",
+                          "ailleurs": ""}
     if premiere:
-        if await _calme() and not await attente.absent():
-            await _passer_devant(tache)
-        ou = await attente.prevenir(f"Un CAPTCHA t'attend sur {site}, dans la fenêtre de navigateur d'un de mes agents. "
-                                    "Fais-le, il reprend tout seul. Rien d'autre à y taper.", cle)
+        # C'est l'agent qui dit où il est, et une page peut l'avoir trompé : l'adresse se lit dans la fenêtre elle-même,
+        # avant de te la mettre sous les yeux.
+        lue: Lue | None = None
+
+        async def lisible() -> bool:
+            nonlocal lue
+            lue = await _lire(tache)
+            return lue is not None and not _ailleurs(lue, site)
+        await attente._jusqu_a(lisible, REGARD_S)
+        if ailleurs := _ailleurs(lue, site):
+            attente._DEBUTS.pop(cle, None)
+            return _pas_la(ailleurs, site)
+        sure = lue is not None and lue[0] is not None
+        if sure:   # ce regard compte : un CAPTCHA fait aussitôt se voit à sa disparition
+            vu.update(pid=True, page=True, captcha=attente.etat_page(lue[1])["captcha"], titre=_titre(lue[1]))
+        if vu["captcha"] and await _calme() and not await attente.absent():
+            await _passer_devant(tache, site)
+        ou = await attente.prevenir(
+            f"Un CAPTCHA t'attend sur {site}, dans la fenêtre de navigateur d'un de mes agents. Fais-le, il reprend tout "
+            "seul. Rien d'autre à y taper." if sure else
+            f"Un de mes agents dit qu'un CAPTCHA t'attend sur {site}, dans sa fenêtre de navigateur. Je n'ai pas pu lire "
+            "l'adresse : regarde-la avant de le faire, et ne tape rien d'autre.", cle)
     else:
         ou = "il est déjà prévenu"
-    vu: dict[str, Any] = {"pid": False, "page": False, "captcha": False, "titre": "", "raison": ""}
 
     async def fait() -> bool:
         pid = await _pid(tache)
@@ -202,11 +263,15 @@ async def _guetter(tache: Any, site: str, cle: str, premiere: bool) -> dict[str,
             vu["raison"] = "La fenêtre s'est fermée" if vu["pid"] else ""
             return bool(vu["pid"])
         vu["pid"] = True
-        elements = await asyncio.to_thread(LIRE, pid)
-        if not elements:   # la page charge, ou macOS ne la laisse pas lire
+        lue = await asyncio.to_thread(LIRE, pid)
+        if not lue or not lue[1]:   # la page charge, ou macOS ne la laisse pas lire
             return False
+        if not vu["page"] and (ailleurs := _ailleurs(lue, site)):   # jamais vu sur ce site : ce n'est pas « la suite »
+            vu["ailleurs"] = ailleurs
+            return True
+        elements = lue[1]
         vu["page"] = True
-        titre = next((t for role, _s, t, _v in elements if role == "AXWebArea"), "")
+        titre = _titre(elements)
         etat = attente.etat_page(elements)
         if etat["passe"]:
             vu["raison"] = "Le CAPTCHA est passé"
@@ -225,6 +290,9 @@ async def _guetter(tache: Any, site: str, cle: str, premiere: bool) -> dict[str,
     verrouille = not fini and not vu["page"] and await attente.ecran_verrouille()
     if not fini and (vu["page"] or verrouille):
         fini = await attente._jusqu_a(fait, max(config.ATTENTE_MAX_S - config.ATTENTE_TELEPHONE_S, 0))
+    if vu["ailleurs"]:
+        attente._DEBUTS.pop(cle, None)
+        return _pas_la(vu["ailleurs"], site)
     if fini:
         attente._DEBUTS.pop(cle, None)
         return attente._texte(f"({ou}) {vu['raison']} : c'est fait de son côté. Vérifie avec browser_snapshot, finis ce "

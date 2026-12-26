@@ -70,7 +70,8 @@ CATALOGUE: dict[str, Extra] = {
     "svelte": Extra(
         "la doc officielle de Svelte et SvelteKit, et la relecture d'un composant Svelte",
         url="https://mcp.svelte.dev/mcp",
-        lectures=frozenset({"list-sections", "get-documentation", "svelte-autofixer"})),
+        # svelte-autofixer lit aussi, mais il envoie TON code chez eux : il te demande d'abord
+        lectures=frozenset({"list-sections", "get-documentation"})),
     "apple": Extra(
         "la doc d'Apple (SwiftUI, UIKit, AppKit…), les API compatibles par version et les vidéos de la WWDC",
         paquet=("npx", "@kimsungwhee/apple-docs-mcp@1.0.26"),

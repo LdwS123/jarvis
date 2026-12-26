@@ -46,6 +46,9 @@ def _bibliotheques():
         ax.AXValueGetType.restype = ctypes.c_uint32
         ax.AXValueGetValue.argtypes = [p, ctypes.c_uint32, p]
         ax.AXValueGetValue.restype = ctypes.c_bool
+        cf.CFURLGetTypeID.restype = ctypes.c_ulong
+        cf.CFURLGetString.argtypes = [p]
+        cf.CFURLGetString.restype = p
         cf.CFArrayCreate.argtypes = [p, p, ctypes.c_long, p]
         cf.CFArrayCreate.restype = p
         cf.CFStringCreateWithCString.argtypes = [p, ctypes.c_char_p, ctypes.c_uint32]
@@ -79,11 +82,11 @@ def _cle(texte: str):
     return cf.CFStringCreateWithCString(None, texte.encode("utf-8"), _UTF8)
 
 
-def _en_texte(ref) -> str | None:
+def _en_texte(ref, octets: int = 2048) -> str | None:
     _, cf = _bibliotheques()
     if not ref or cf.CFGetTypeID(ref) != _TYPES["CFStringGetTypeID"]:
         return None
-    tampon = ctypes.create_string_buffer(2048)
+    tampon = ctypes.create_string_buffer(octets)
     return tampon.value.decode("utf-8", "replace") if cf.CFStringGetCString(ref, tampon, len(tampon), _UTF8) else None
 
 
@@ -123,6 +126,18 @@ class Element:
         finally:
             if ref:
                 _cf.CFRelease(ref)
+
+    def adresse(self, attribut: str = "AXURL") -> str | None:
+        """L'adresse d'une page web ou d'un lien (macOS la range à part des textes)."""
+        ref = self._copier(attribut)
+        if not ref:
+            return None
+        try:
+            if _cf.CFGetTypeID(ref) != _cf.CFURLGetTypeID():
+                return None
+            return _en_texte(_cf.CFURLGetString(ref), 16384)   # à lui : rien à libérer
+        finally:
+            _cf.CFRelease(ref)
 
     def booleen(self, attribut: str) -> bool | None:
         ref = self._copier(attribut)
@@ -481,8 +496,15 @@ def page_devant(processus: str = "Google Chrome", maxi: int = 9000) -> list[tupl
     return page_de(pid, maxi) if pid else None
 
 
-def page_de(pid: int, maxi: int = 9000, sinon_premiere: bool = False) -> list[tuple[str, str, str, int | None]] | None:
-    """page_devant, pour un programme précis (le navigateur d'un agent). `sinon_premiere` : aucune fenêtre n'est la
+def page_de(pid: int, maxi: int = 9000) -> list[tuple[str, str, str, int | None]] | None:
+    """page_devant, pour un programme précis."""
+    lue = page_et_adresse(pid, maxi, sinon_premiere=False)
+    return lue[1] if lue else None
+
+
+def page_et_adresse(pid: int, maxi: int = 9000, sinon_premiere: bool = True,
+                    ) -> tuple[str | None, list[tuple[str, str, str, int | None]]] | None:
+    """(l'adresse de la page, ce qu'elle montre), lus dans la même page. `sinon_premiere` : aucune fenêtre n'est la
     principale (l'app est derrière) ? La première fait l'affaire."""
     if not autorise() or (app := application(pid)) is None:
         return None
@@ -499,4 +521,4 @@ def page_de(pid: int, maxi: int = 9000, sinon_premiere: bool = False) -> list[tu
         sous_role = e.texte("AXSubrole") or ""
         if texte or sous_role == "AXSecureTextField" or role == "AXCheckBox":
             elements.append((role, sous_role, texte, e.nombre("AXValue") if role == "AXCheckBox" else None))
-    return elements
+    return page.adresse(), elements

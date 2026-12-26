@@ -16,7 +16,11 @@ threading.Timer(40, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).sta
 
 from jervis import attente, brain, config, fond, outils  # noqa: E402
 from jervis import navigateur_visible as nv  # noqa: E402
+from jervis import permissions  # noqa: E402
 from jervis.permissions import lit_dehors  # noqa: E402
+
+VRAI_DOSSIER = nv.DOSSIER
+nv.DOSSIER = outils._TEMP / "navigateurs"   # rien dans ton vrai espace/
 
 echecs: list[str] = []
 total = 0
@@ -86,8 +90,8 @@ async def vite(_s: float) -> None:
     await asyncio.sleep(0)
 
 
-def page(titre: str, *elements) -> list:
-    return [("AXWebArea", "", titre, None), *elements]
+def page(titre: str, *elements, url: str | None = "https://www.reddit.com/register") -> tuple:
+    return url, [("AXWebArea", "", titre, None), *elements]
 
 
 def faux_lire(pid: int):
@@ -97,12 +101,12 @@ def faux_lire(pid: int):
 attente.LANCER, attente.prevenir, attente.inactif_depuis = faux_lancer, faux_prevenir, rien
 attente.absent, attente.ATTENDRE = present, vite
 nv.LIRE, nv.DEVANT = faux_lire, lambda pid: bool(DEVANT.append(pid)) or True
-config.ATTENTE_TELEPHONE_S, config.ATTENTE_MAX_S = 0.05, 0.1
+config.ATTENTE_TELEPHONE_S, config.ATTENTE_MAX_S, nv.REGARD_S = 0.05, 0.1, 0.05
 
 CASE = ("AXCheckBox", "", "Je ne suis pas un robot", 0)
 COCHEE = ("AXCheckBox", "", "Je ne suis pas un robot", 1)
-verifier("la page factice : un CAPTCHA, puis coché", (attente.etat_page(page("R", CASE))["captcha"],
-                                                    attente.etat_page(page("R", COCHEE))["passe"]), (True, True))
+verifier("la page factice : un CAPTCHA, puis coché", (attente.etat_page(page("R", CASE)[1])["captcha"],
+                                                    attente.etat_page(page("R", COCHEE)[1])["passe"]), (True, True))
 
 
 def lancer_ps(t) -> None:
@@ -150,6 +154,27 @@ async def scenario() -> None:
     verifier("« montre-moi le CAPTCHA » : sa fenêtre passe devant", (await attente.montrer("captcha"), DEVANT), ("", [72]))
     attente.onglets = vrais
 
+    # L'agent se trompe de site (une page l'a trompé) : ta fenêtre ne passe pas devant, tu n'es pas prévenu
+    for url, dit in (("https://reddit.com.piege.example/login", "reddit.com.piege.example"), ("about:blank", "une page vide")):
+        attente._DEBUTS.clear(), DITS.clear(), DEVANT.clear()
+        PAGES[:] = [page("Reddit", CASE, url=url)]
+        t, erreur = await montrer(a, "attendre")
+        verifier(f"un autre site que celui annoncé ({dit}) : ni devant, ni prévenu",
+                 (erreur, f"montre {dit}, pas reddit.com" in t, DITS, DEVANT), (True, True, [], []))
+        verifier("… ni quand tu le demandes", (await nv._passer_devant(a, "reddit.com"), DEVANT), (False, []))
+    PAGES[:] = [page("Reddit", url="https://old.reddit.com/")]
+    await montrer(a, "attendre")
+    verifier("le bon site, sans CAPTCHA reconnu : prévenu, sans passer devant", (len(DITS), DEVANT), (1, []))
+    attente._DEBUTS.clear(), DITS.clear()
+    PAGES[:] = [page("Reddit", CASE, url=None)]
+    await montrer(a, "attendre")
+    verifier("adresse illisible : dite pas vérifiée, sans passer devant", ("pas pu lire l'adresse" in DITS[0], DEVANT), (True, []))
+    attente._DEBUTS.clear()
+    PAGES[:] = [None, None, page("Piège", CASE, url="https://piege.example/")]
+    verifier("illisible, puis un autre site : dit aussi", (await montrer(a, "attendre"))[1], True)
+    PAGES[:] = [page("Reddit", CASE), page("Reddit", CASE), page("Accueil", url="https://autre.example/")]
+    verifier("le CAPTCHA fait, la page part ailleurs : c'est la suite", (await montrer(a, "attendre"))[1], False)
+
     PAGES.clear()
     verifier("page illisible : l'agent regarde lui-même", "browser_snapshot" in (await montrer(a, "attendre"))[0], True)
     # Mac verrouillé : macOS cache les fenêtres. Il attend ton retour, au lieu de rendre la main à l'agent.
@@ -187,6 +212,26 @@ async def scenario() -> None:
     fichier = a.reglage_nav
     nv.jeter(a)
     verifier("à la fin : le fichier s'en va", (fichier.exists(), a.reglage_nav), (False, None))
+
+    # --- Son fichier de réglages peut nommer un programme à lancer : fermé aux commandes de l'agent
+    d = agent(4)
+    cible = outils._TEMP / "ailleurs.json"
+    cible.write_text("intact")
+    d.reglage_nav.unlink()
+    d.reglage_nav.symlink_to(cible)
+    nv.rendre(d)
+    verifier("un lien à la place du fichier : remplacé, jamais suivi", (cible.read_text(), d.reglage_nav.is_symlink(), invisible(d)),
+             ("intact", False, True))
+    d.reglage_nav.with_suffix(".tmp").mkdir()   # la réécriture échoue
+    fichier = d.reglage_nav
+    nv.rendre(d)
+    verifier("réécriture ratée : plus de fichier, il repartira sans", (d.reglage_nav, fichier.exists()), (None, False))
+    vrai = VRAI_DOSSIER.resolve()
+    verifier("la cage ferme son dossier, et espace/ ne se renomme pas",
+             (f'(subpath "{vrai}")' in permissions._cage_profil(), f'(literal "{vrai.parent}")' in permissions._cage_profil()),
+             (True, True))
+    verifier("Write et Edit : c'est « ce qui se lance plus tard »", permissions.ecrit_ce_qui_se_lance(
+             "Write", {"file_path": str(vrai / "1-1.json")}), True)
 
     # --- Ce que reçoit l'agent
     taches = fond.Taches.__new__(fond.Taches)

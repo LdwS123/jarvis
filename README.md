@@ -1933,7 +1933,7 @@ Sans compte ni clé, il a en plus :
 | `cloudflare` | la doc de Cloudflare (Workers, Pages, R2, D1…) | distant (Cloudflare) |
 | `huggingface` | les modèles, jeux de données et Spaces publics | distant (Hugging Face) |
 | `grep` | de vrais exemples de code, dans plus d'un million de dépôts GitHub publics | distant (grep.app) |
-| `svelte` | la doc de Svelte et SvelteKit, la relecture d'un composant | distant (Svelte) |
+| `svelte` | la doc de Svelte et SvelteKit ; relire un de tes composants (ton code part chez eux) te demande d'abord | distant (Svelte) |
 | `apple` | la doc d'Apple (SwiftUI, AppKit…), la compatibilité par version, les vidéos de la WWDC | npx, version épinglée |
 | `youtube` | les sous-titres d'une vidéo (« résume-moi cette vidéo ») | npx, version épinglée |
 | `nextjs` | la doc de Next.js ; ses autres actions (mettre à jour, piloter le navigateur) te demandent d'abord | npx, version épinglée |

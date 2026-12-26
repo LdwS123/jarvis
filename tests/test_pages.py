@@ -6,6 +6,7 @@
 import asyncio
 import os
 import threading
+import time
 
 threading.Timer(40, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
@@ -97,6 +98,10 @@ verifier("outil : du texte brut tel quel", lire("https://blog.exemple/texte")[0]
 verifier("outil : une image n'est que décrite", "image/png" in lire("https://blog.exemple/image")[0], True)
 t, erreur = lire("https://blog.exemple/ferme")
 verifier("outil : un site qui refuse → un navigateur", ("403" in t, "navigateur" in t, erreur), (True, True, True))
+debut = time.monotonic()
+md = pages.en_markdown(b"<body><pre>x" + b" " * 300_000 + b"y  \nfin</pre></body>", "text/html")
+verifier("300 000 espaces à la suite : lu tout de suite", (time.monotonic() - debut < 5, "y\nfin" in md), (True, True))
+
 for url in ("http://127.0.0.1:8765/", "http://chez.moi/", "https://blog.exemple/dedans", "file:///etc/passwd", ""):
     t, erreur = lire(url)
     verifier(f"jamais sur le Mac ni ton réseau : {url or 'vide'}", (t.startswith("Refusé"), erreur), (True, True))

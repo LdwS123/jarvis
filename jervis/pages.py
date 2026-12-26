@@ -66,7 +66,8 @@ def en_markdown(corps: bytes, type_: str, url: str = "", liens: bool = False) ->
             a["href"] = urljoin(url, str(a["href"]))
     texte = markdownify(str(coeur), heading_style="ATX", bullets="-", strip=["img"] if liens else ["img", "a"],
                         escape_asterisks=False, escape_underscores=False, escape_misc=False)
-    texte = re.sub(r"[ \t]+\n", "\n", texte)
+    # (pas de re.sub(r"[ \t]+\n") : sur une longue suite d'espaces, son temps va au carré)
+    texte = "\n".join(ligne.rstrip(" \t") for ligne in texte.split("\n"))
     texte = re.sub(r"\n{3,}", "\n\n", texte).strip()
     return f"# {titre}\n\n{texte}" if titre and titre not in texte[:300] else texte
 

@@ -1514,7 +1514,10 @@ _SE_LANCE_FICHIERS = (".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", "
                       ".bash_login", ".profile", ".gitconfig")
 _STEVE_DOSSIERS = ("jervis", ".venv", "Jervis.app", ".git",  # .git : hooks, config (core.hooksPath), info, commondir…
                    "espace/dev",  # ses serveurs (les pid qu'il arrête), les journaux de tests qu'il relit, touches.json
-                   "espace/processus")  # les journaux de ses processus de fond, qu'il relit
+                   "espace/processus",  # les journaux de ses processus de fond, qu'il relit
+                   # les réglages de démarrage du navigateur de chaque agent : ils peuvent nommer le programme à
+                   # lancer, hors cage (navigateur_visible.py)
+                   "espace/navigateurs")
 _STEVE_FICHIERS: tuple[str, ...] = ("autorisations.json", "autorisations.tmp",  # tes règles 📌 : que par toi
                                     "mcp.json",  # tes serveurs MCP : chacun lance son programme au démarrage
                                     # ses processus de fond : une entrée glissée là (« relancer », une commande à
@@ -1696,7 +1699,7 @@ def _cage_profil(permis: Path | None = None, projets: bool = False) -> str:
     motifs = " ".join(f'(regex #"{_sans_casse(m)}")' for m in _SE_LANCE_MOTIFS)  + " " + _son_code_regles()
     # Leurs dossiers parents ne se renomment pas (sinon : renommer ~/Jervis et en reposer un faux à la place) ;
     # y créer un fichier reste permis, c'est le chemin de l'enfant qui compte.
-    parents = [maison, maison / "Library", maison / "Library/Application Support", _RACINE]
+    parents = [maison, maison / "Library", maison / "Library/Application Support", _RACINE, _RACINE / "espace"]
     # Le refus de process-exec ne vise que ces chemins (une copie du binaire y échappe, et Python appelle les mêmes
     # services sans binaire) : ce qui ferme vraiment la porte, ce sont les services eux-mêmes — Apple Events,
     # l'écran, LaunchServices (lancer une app, ouvrir un fichier), les éléments de connexion, Raccourcis et les

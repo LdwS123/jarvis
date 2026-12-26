@@ -105,6 +105,8 @@ for outil, attendu in [("mcp__deepwiki__ask_wiki_question", True), ("mcp__aws__a
                        ("mcp__nextjs__nextjs_docs", True), ("mcp__nextjs__upgrade_nextjs_16", False),
                        ("mcp__nextjs__browser_eval", False), ("mcp__nextjs__init", False),
                        ("mcp__huggingface__hub_repo_search", True), ("mcp__youtube__get_transcript", True),
+                       ("mcp__svelte__get-documentation", True),
+                       ("mcp__svelte__svelte-autofixer", False),   # il envoie ton code chez eux
                        ("mcp__arxiv__download_paper", True), ("mcp__arxiv__add_watch", False),
                        ("mcp__apple__search_apple_docs", True), ("mcp__deepwiki__delete_everything", False),
                        # le context7 de ton mcp.json n'est plus celui du catalogue : seules ses "lectures" à lui
