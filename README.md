@@ -322,6 +322,11 @@ Son nom se change avec `JERVIS_PRENOM` (voir les réglages) ; `JERVIS_PRENOM=Jar
   - **Une vidéo en anglais à côté ne le détourne plus** : pendant qu'il travaille sur une demande en français,
     une phrase en anglais (4 mots ou plus) est ignorée, sauf avec son nom ou un « stop ». Et si tu continues ta phrase
     alors qu'il agit déjà, il l'ajoute à son travail au lieu de tout recommencer.
+  - **Le bruit ne lui coûte plus un tour** : une transcription qui tourne en boucle (« non, non, non, non, rendez-vous »)
+    redevient une phrase, ou rien si ce n'était que du bruit ; quelques mots creux (« je crois ») ou d'anglais attrapés
+    pendant qu'il répond sont laissés de côté, sauf s'il venait de te poser une question. Après trois phrases de suite
+    qui n'étaient pas pour lui (la télé), il repasse en veille : redis son nom. Tes vraies phrases courtes (« en bleu »,
+    « sur Cra ») passent toujours ; ce qui est laissé de côté s'écrit en gris dans `jervis.log`.
   - Parler juste après un « Voyons… » ou un « Je regarde. » ne le coupe plus : avant, le temps que ta phrase
     soit transcrite, son « Je regarde. » était fini, et il recommençait sa réponse (« Je regarde. » deux fois).
     Il ne dit d'ailleurs plus deux fois de suite la même phrase d'attente.

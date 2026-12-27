@@ -7,12 +7,15 @@ Deux filets de sécurité, en plus de ses consignes (le modèle les oublie parfo
   écorche à coup sûr (« load code » = Claude Code). Les cas ambigus (« Watt » = WhatsApp ?) sont dans
   ses consignes : lui sait deviner avec le contexte, une regex non. Les lettres épelées (« T A double L »)
   sont recollées en un mot (decoder_epellation) ;
+- sans_begaiement() : un bruit transcrit en boucle (« non, non, non, non, non, rendez-vous ») redevient une phrase ;
 - hors_alphabet() : le bruit d'une vidéo en russe, en arabe… n'est jamais pour lui.
 """
 
 import re
 import unicodedata
 from datetime import datetime, timedelta
+
+from . import config
 
 _I = re.IGNORECASE
 
@@ -216,12 +219,43 @@ _CORRECTIONS = [
 ]
 
 
+# La transcription part parfois en boucle sur un bruit ou une chanson : « C'est ça, c'est ça, c'est ça… » des dizaines
+# de fois. Un groupe de un à quatre mots dit au moins quatre fois de suite.
+_BOUCLE = re.compile(r"(?<![\w'’-])([\w'’-]+(?:[\s,.!?;:…]+[\w'’-]+){0,3}?)(?:[\s,.!?;:…]+\1(?![\w'’-])){3,}", _I)
+# Un numéro, un code, des lettres épelées : là, répéter veut dire quelque chose (« zéro zéro zéro zéro »).
+_CHIFFRES = frozenset("zéro zero un une deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze "
+                      "seize vingt trente quarante cinquante soixante cent cents mille double triple".split())
+# Ce qu'on répète vraiment, exprès, à quelqu'un : on garde le mot, une fois.
+_INSISTE = frozenset("oui ouais non nan stop stoppe arrête arrêtes attends allez allô allo vas-y vas y tais-toi "
+                     "chut silence continue merci pause wait".split())
+# Ce que donnent une chanson ou un bruit : seuls et en boucle, il n'y a rien à comprendre.
+_REFRAIN = frozenset("la na no oh ah eh hé hey yeah you ha da ta mm hm hmm uh ooh ouh lala baby".split())
+_TROP_DE_FOIS = 7  # au-delà, même un vrai mot n'est plus une phrase de toi
+
+
+def sans_begaiement(texte: str) -> str:
+    """« Non, non, non, non, rendez-vous. » → « Non, rendez-vous. ». Rien d'autre qu'une boucle (« No no no no »,
+    « c'est ça » vingt fois) : « », c'était du bruit. Sauf un mot qu'on répète exprès (« stop stop stop stop »)."""
+    def une_fois(m: re.Match) -> str:
+        mots = re.findall(r"[\w'’-]+", m.group(1).casefold())
+        if any(len(mot) == 1 and mot not in "yàa" or mot in _CHIFFRES or re.search(r"\d", mot) for mot in mots):
+            return m.group(0)
+        seul = not re.search(r"\w", texte[:m.start()] + texte[m.end():])
+        if seul and not (set(mots) <= _INSISTE or re.search(config.NOM, m.group(1), _I)):
+            fois = len(re.findall(r"[\w'’-]+", m.group(0))) // len(mots)
+            if fois >= _TROP_DE_FOIS or set(mots) <= _REFRAIN:
+                return ""
+        return m.group(1)
+    propre = _BOUCLE.sub(une_fois, texte)
+    return propre if re.search(r"\w", propre) else ""
+
+
 def corriger_transcription(texte: str) -> str:
     """« ouvre load code » → « ouvre Claude Code ». Ne touche qu'aux erreurs sûres. Les lettres épelées
-    (« T A double L ») sont recollées en un seul mot (« TALL »)."""
+    (« T A double L ») sont recollées en un seul mot (« TALL »), les boucles dites une seule fois."""
     for motif, remplacement in _CORRECTIONS:
         texte = motif.sub(remplacement, texte)
-    return decoder_epellation(texte)
+    return decoder_epellation(sans_begaiement(texte))
 
 
 # --- Les épellations : « T, A, double L » → « TALL » ----------------------------------------------------------

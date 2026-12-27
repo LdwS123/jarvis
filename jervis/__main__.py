@@ -19,7 +19,7 @@ import unicodedata
 
 from . import (bureau, chat, compteur, config, dev, langues, oral, poche, reunion, telephone, touche, tts, videos, vocal,
                voix_locale, vitesse, instantane, vision, endirect)
-from .brain import Cerveau
+from .brain import MARQUE_PAS_LU, Cerveau
 from .naturel import (corriger_transcription, decoder_epellation, epellation_en_cours, hesite, hors_alphabet,
                       phrase_coupee, recoller)
 from .fond import (BILAN_SOIR_LOIN, BILAN_SOIR_TELEPHONE, Evenement, Programmateur, Standard, Taches, notifier,
@@ -329,6 +329,63 @@ def bout_en_l_air(ajout: str) -> bool:
     """Trois mots au plus et qui ne finissent pas (« et le », « et aussi à ») : un bout de phrase attrapé au vol
     pendant qu'il parlait. Y répondre donnerait « et le quoi ? » : il le laisse passer et t'écoute ensuite."""
     return len(re.findall(r"[\w'’-]+", ajout)) <= 3 and phrase_coupee(ajout) and not fin_de_conversation(ajout)
+
+
+# Des mots qui ne disent rien tout seuls, attrapés au vol pendant qu'il répond.
+CREUX = re.compile(
+    r"^\W*(?:(?:oui|et|mais|ben|bah|bon|euh|enfin|donc)\W+)?(?:je crois|je pense|en gros|du coup|tu vois|en fait"
+    r"|voilà quoi|(?:les |le |des )?trucs?|genre|bref|c['’]est (?:parfait|super|cool|top|génial|marrant))\W*$",
+    re.IGNORECASE)
+# Un ordre en anglais n'est pas une bribe, même au milieu d'une conversation en français (« skip this one »).
+ORDRE_ANGLAIS = re.compile(r"\W*(?:please\W+)?(?:open|close|play|stop|pause|skip|next|put|turn|show|send|search|find|make|"
+                           r"start|write|read|tell|call|go|look|click|scroll|delete|remove|add|remind)\b", re.IGNORECASE)
+
+
+def bribe_anglaise(texte: str, demande: str) -> bool:
+    """« What's up, but », « I'm cool on that. » alors que tu lui parles français : deux à quatre mots de la vidéo d'à
+    côté, ou du français mal entendu. Son nom, un oui, un non, un stop ou un nom propre (« Just Eat ») passent."""
+    from . import stt
+
+    demandes = set(re.findall(r"[\w']+", demande.casefold().replace("’", "'")))
+    if not demandes & FRANCAIS or en_anglais(demande, meme_si_tu_le_parles=True):
+        return False
+    texte = texte.replace("’", "'")
+    mots = re.findall(r"[\w']+", texte)
+    if not 2 <= len(mots) <= 4 or all(m[0].isupper() for m in mots) or _sans_accents(texte) != texte:
+        return False
+    if (NOM.search(texte) or RETIENS_TOI.match(texte) or ORDRE_ANGLAIS.match(texte) or est_interruption(texte, "")
+            or _oui_et_non(texte) != (False, False) or fin_de_conversation(texte)):
+        return False
+    petits = [m.casefold() for m in mots]
+    anglais = sum(m in ANGLAIS or m in stt._ANGLAIS for m in petits)
+    return anglais > sum(m in MOTS_COURANTS or m in FRANCAIS for m in petits)
+
+
+def miette(ajout: str, demande: str, question: bool = False) -> bool:
+    """Ce que le micro a pris pendant qu'il répondait ne lui demande rien : quelques mots creux (« je crois », « mais
+    en gros ») ou d'anglais d'à côté. Y répondre coûtait un tour entier, pour rien. `question` : il venait de t'en
+    poser une, alors tout compte. Dans le doute (« en bleu », « sur Cra », « Donc à quatorze »), il écoute."""
+    ajout = ajout.replace(MARQUE_PAS_LU, " ").strip()
+    if question or fin_de_conversation(ajout):
+        return False
+    return bool(CREUX.match(ajout) or bribe_anglaise(ajout, demande))
+
+
+class PasPourLui:
+    """Trois phrases de suite qu'il a jugées ne pas être pour lui : c'est la télé ou quelqu'un d'autre qui tient la
+    conversation. Il repasse en veille au lieu de tout relire à chaque phrase."""
+    MAX = 3
+
+    def __init__(self) -> None:
+        self.suite = 0
+
+    def noter(self, reponse: str | None, avant: str, apres: str) -> None:
+        """`avant`, `apres` : sa dernière réponse. Intacte alors qu'il n'a rien dit : il s'est tu exprès. (Une action
+        faite sans un mot, elle, la vide : c'était bien pour lui.)"""
+        self.suite = self.suite + 1 if not reponse and avant and avant == apres else 0
+
+    def trop(self) -> bool:
+        return self.suite >= self.MAX
 
 
 def _sans_nom(texte: str) -> str:
@@ -840,6 +897,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
     # dernière fois. "vrai" : il a déjà vraiment répondu (pas juste « Voyons… »). "depart" : début de la demande.
     # "fusion" : ce que tu dis avant sa réponse peut être la suite de ta demande (pas pour une tâche de fond).
     # "recents" : ses dernières phrases [fin, texte] (fin = inf tant qu'il la dit), pour reconnaître son écho.
+    pas_pour_lui = PasPourLui()
     guet: dict = {"tache": None, "arret": None, "dit": "", "ajout": [], "parle": None, "recents": [],
                   "retiens": 0.0, "fin_voix": 0.0, "vrai": False, "depart": 0.0, "fusion": False, "demande": ""}
 
@@ -875,6 +933,9 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         guet["ajout"] = []
         if ajout and bout_en_l_air(ajout):
             print(f"   \033[2m(bout de phrase laissé de côté : {ajout})\033[0m", flush=True)
+            return ""
+        if ajout and miette(ajout, guet.get("demande", ""), cerveau.derniere_reponse.rstrip().endswith("?")):
+            print(f"   \033[2m(rien à en faire, laissé de côté : {ajout})\033[0m", flush=True)
             return ""
         if ajout:
             print(f"🧑 Toi (pendant sa réponse) : {ajout}")
@@ -920,7 +981,10 @@ async def mode_vocal(etat: Etat | None = None) -> None:
         lancer_guet()
         try:
             # Au téléphone (telephone.py), sa voix n'est pas vérifiée : il ne fait que lire sans ton oui écrit.
-            await cerveau.demander(texte, en_appel=oreilles.au_telephone)
+            avant = cerveau.derniere_reponse
+            reponse = await cerveau.demander(texte, en_appel=oreilles.au_telephone)
+            if fusion:  # ta voix (pas le compte rendu d'une tâche)
+                pas_pour_lui.noter(reponse, avant, cerveau.derniere_reponse)
         finally:
             await suspendre_guet()
         if pas_lu := cerveau.pas_lus():  # dit par-dessus sa fin de réponse : sa prochaine demande
@@ -1191,6 +1255,12 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             if suite and charabia(suite) and not NOM.search(suite):
                 print(f"   \033[2m(du bruit pris pour une phrase : ignoré : {suite})\033[0m", flush=True)
                 continue
+            # Quelques mots d'anglais au milieu d'une conversation en français, sans ta voix reconnue dessus.
+            sure = chrono.get("voix") is not None and not autre_voix
+            if (suite and not sure and not oreilles.au_telephone and bribe_anglaise(suite, guet.get("demande", ""))
+                    and not cerveau.derniere_reponse.rstrip().endswith("?")):
+                print(f"   \033[2m(quelques mots d'anglais, sûrement une vidéo : ignoré : {suite})\033[0m", flush=True)
+                continue
             if suite:
                 print(f"🧑 Toi : {suite}")
                 return avec_annonce(await completer(suite), annonce)
@@ -1279,6 +1349,7 @@ async def mode_vocal(etat: Etat | None = None) -> None:
 
     async def converser(commande: str | None) -> None:
         """Après chaque réponse, tu peux enchaîner sans redire son nom."""
+        pas_pour_lui.suite = 0
         while commande:
             # il ouvre grand les yeux pendant que tu lui parles, puis repasse au calme (vision.py) ; à la demande,
             # seulement si ta phrase parle de l'écran
@@ -1355,6 +1426,12 @@ async def mode_vocal(etat: Etat | None = None) -> None:
                 await en_direct()
                 commande = await ecouter_suite()
                 continue
+            if pas_pour_lui.trop() and not ajout:
+                print("   \033[2m(trois phrases de suite qui n'étaient pas pour lui : il repasse en veille ; "
+                      "dis son nom)\033[0m", flush=True)
+                discussion["active"] = False
+                tts.bip_fin()
+                return
             commande = comme_ajout(ajout) or await ecouter_suite()
 
     async def traiter_evenements() -> None:
