@@ -1004,6 +1004,8 @@ async def mode_vocal(etat: Etat | None = None) -> None:
             etapes += [f"Claude {s(phrase - depart)}", f"voix {s(son - phrase)}"]
         else:  # le « Voyons… » est parti avant sa vraie réponse
             etapes += [f"« Voyons… » à {s(son - depart)}", f"vraie réponse à {s(phrase - depart) if phrase else '?'}"]
+        if getattr(cerveau, "agit_en_silence", False):  # un outil est parti avant sa première phrase : tu as attendu dans le vide
+            etapes.append("agit en silence")
         print(f"   \033[2m⏱ {s(total)} s  ({' · '.join(etapes)})\033[0m", flush=True)
 
     async def parler(texte: str, interruptible: bool = True) -> None:

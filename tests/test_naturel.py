@@ -233,7 +233,7 @@ a = brain.Annonce()
 verifier("il parle d'abord : rien tant que le titre n'est pas fini", [a.lire(e.event) for e in REEL],
          ["", "", "", "Je lance : Reel cybersécurité.", ""])
 a = brain.Annonce()
-verifier("il parle d'abord : les autres outils restent muets", [a.lire(e.event) for e in appel("Bash", '{"titre": "x"}')], ["", ""])
+verifier("il parle d'abord : une commande sans description reste muette", [a.lire(e.event) for e in appel("Bash", '{"titre": "x"}')], ["", ""])
 a = brain.Annonce()
 verifier("il parle d'abord : un lot dit son objectif",
          [a.lire(e.event) for e in appel("mcp__jervis__lancer_lot", '{"objectif": "Trouver 30 mails. Puis trier"}')][-1],

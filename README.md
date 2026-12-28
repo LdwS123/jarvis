@@ -386,6 +386,9 @@ temps est passé ; la plus grosse part est presque toujours Claude (sa première
   les grosses tâches partent chez l'expert, qui garde son effort ;
 - il parle avant d'écrire la consigne d'un agent (10 à 20 s de texte, avant). S'il n'a rien dit, le Mac annonce le
   titre dès qu'il arrive (« Je lance : Reel cybersécurité. »), et la consigne elle-même tient en 2 à 5 lignes ;
+- pareil pour une commande : s'il la lance sans rien dire, le Mac dit sa description (« Je vais lire le journal. »)
+  avant qu'elle tourne. Jamais un chemin, du code, de l'anglais, un long numéro ni un secret, et rien quand il travaille
+  de lui-même (ronde, compte rendu d'agent). « agit en silence » sur la ligne ⏱ : un outil est parti sans un mot ;
 - une longue première phrase part à la voix dès sa première virgule (`JERVIS_DEBUT_TOT_CARACTERES`), le reste
   suit pendant qu'il parle ;
 - le ménage se fait entre deux demandes, en fond : couper les connecteurs arrivés en retard, et après une longue

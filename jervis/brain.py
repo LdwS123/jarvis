@@ -16,7 +16,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               ResultMessage, StreamEvent, SystemMessage, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, query)
 
 from . import (accelerer, attente, chrome, coffre, comptes, compteur, config, extras, graphe, habitudes, langues, lecons, lexique, limites, naturel, noms, obsidian, progres,
-               objectifs, vision, outils, proactif, reponses, savoir_faire)
+               objectifs, vision, outils, proactif, reponses, savoir_faire, stt)
 from .permissions import Gardien, lu_dehors_depuis, noter_outil
 
 # Ce que tu lui dis à voix haute pendant qu'il travaille : il le lit à la fin de l'outil en cours, sans s'arrêter.
@@ -84,10 +84,12 @@ Exemples. « mets du jazz » → « C'est parti. » (pas « Bien sûr ! Je lance
 « est-ce que tu peux » → « Je t'écoute. ».
 Un geste rapide (ouvrir, cliquer, régler, répondre) : agis sans l'annoncer, puis dis le résultat en une phrase.
 Quand ça va prendre plus de quelques secondes (lancer ou briefer un agent, une recherche web, plusieurs étapes, une longue
-commande) : dis d'abord UNE phrase courte qui nomme la chose (« Je lance le reel cybersécurité. »), et appelle l'outil
-dans le même message. Il ne doit jamais attendre dans le silence. Une seule fois par demande, et jamais de phrase vide
-(« voyons », « je regarde », « une seconde »). Si tu appelles un agent sans rien dire, le Mac annonce son titre à ta
-place (« Je lance : … ») : ne le redis pas après. Un brief d'agent fait 2 à 5 lignes : le but, les contraintes, le résultat attendu.
+commande), ou que tu dois d'abord aller voir (son écran, ses onglets, où en sont tes agents) : dis d'abord
+UNE phrase courte qui nomme la chose, avec tes mots (« Je lance le reel cybersécurité. », « Je vais voir où en est ton
+carrousel. », « Je lis ce que t'as à l'écran. »), et appelle l'outil dans le même message. Il ne doit jamais attendre dans le silence.
+Une seule fois par demande, et jamais de phrase vide (« voyons », « je regarde », « une seconde »). Si tu appelles un agent
+ou une commande sans rien dire, le Mac le dit à ta place (« Je lance : … », « Je vais lire le journal. » : la description
+de ta commande) : ne le redis pas après, donne le résultat. Un brief d'agent fait 2 à 5 lignes : le but, les contraintes, le résultat attendu.
 Une réponse vocale fait une à deux phrases, trois au maximum.
 Pendant une longue tâche répétitive (inviter des gens, trier des mails, remplir des pages), ne commente pas
 chaque étape (pas de « Page 4. », « Page 5. ») : au plus un point d'étape court à mi-chemin, puis le résultat.
@@ -103,7 +105,8 @@ mail, envoie-le directement, sans relire ni redemander. Ne lui demande jamais to
 « tu confirmes ? ». Les rares vérifications (argent, suppression définitive, mots de passe) sont automatiques.
 
 Pour agir sur le Mac, utilise l'outil Bash, une commande à la fois, avec une description en français à
-l'infinitif (elle est lue à voix haute s'il faut confirmer) :
+l'infinitif, douze mots au plus, qui lui parle à lui (« Compter tes vidéos d'hier »), sans chemin ni nom de fichier
+(elle est lue à voix haute : « Je vais compter tes vidéos d'hier. ») :
 - ouvrir une app : open -a "Nom de l'app" ; un site : open "https://…"
 - volume : osascript -e 'set volume output volume 40'
 - musique : osascript -e 'tell application "Spotify" to play' (ou "Music"), next track, pause
@@ -1068,14 +1071,17 @@ def lire_mots(texte: str) -> list[dict]:
 
 class Annonce:
     """« Je lance : Reel cybersécurité. » Claude écrit parfois tout le brief d'un agent (10 à 20 s) avant de dire un mot.
-    Le titre, lui, arrive en premier dans le flux de l'outil : dès qu'il est complet, on le dit à sa place. Une fois
-    par réponse, et seulement s'il n'a rien dit (demander s'en assure)."""
+    Le titre, lui, arrive en premier dans le flux de l'outil : dès qu'il est complet, on le dit à sa place. Pareil pour
+    une commande : sa description (« Lire le journal ») devient « Je vais lire le journal. », avant même qu'elle tourne.
+    Une fois par réponse, et seulement s'il n'a rien dit (demander s'en assure)."""
 
     OUTILS = {"lancer_tache_de_fond": "titre", "lancer_lot": "objectif", "lancer_concours": "objectif",
               "lancer_boucle": "objectif"}
 
-    def __init__(self) -> None:
-        self._champ, self._recu, self._faite = "", "", False
+    def __init__(self, commandes: bool = True) -> None:
+        """`commandes` : dire aussi ce que fait une commande (faux quand la demande ne vient pas de toi à voix haute)."""
+        self._champ, self._recu, self._faite, self._commande = "", "", False, False
+        self._outils = {**self.OUTILS, "Bash": "description"} if commandes else self.OUTILS
 
     def lire(self, evenement: dict) -> str:
         """La phrase à dire maintenant, ou "" (le plus souvent)."""
@@ -1085,15 +1091,21 @@ class Annonce:
         if genre == "content_block_start":
             bloc = evenement.get("content_block") or {}
             outil = str(bloc.get("name", "")).split("__")[-1] if bloc.get("type") == "tool_use" else ""
-            self._champ, self._recu = self.OUTILS.get(outil, ""), ""
+            self._champ, self._recu = self._outils.get(outil, ""), ""
+            self._commande = outil == "Bash"
             if outil == "dire_a_un_agent":
                 self._faite = True
                 return "Je le dis à l'agent."
         elif genre == "content_block_delta" and self._champ:
             self._recu += (evenement.get("delta") or {}).get("partial_json") or ""
             if m := re.search(rf'"{self._champ}"\s*:\s*("(?:[^"\\]|\\.)*")', self._recu):
-                self._faite = True
+                self._champ = ""   # lu : la suite de cet outil ne nous apprend plus rien
                 with contextlib.suppress(ValueError):
+                    if self._commande:   # pas bonne à dire : on se tait, la commande suivante le sera peut-être
+                        phrase = _je_vais(json.loads(m[1]))
+                        self._faite = bool(phrase)
+                        return phrase
+                    self._faite = True
                     if quoi := _abreger(json.loads(m[1])):
                         return f"Je lance : {quoi}."
         return ""
@@ -1105,6 +1117,40 @@ def _abreger(texte: str, mots: int = 12) -> str:
     texte = re.split(r"(?<=[.!?])\s|[\n:;(]", texte.strip())[0].strip(" .!?…,-–—«»\"'")
     morceaux = texte.split()
     return " ".join(morceaux[:mots]).rstrip(" ,")
+
+
+# Les verbes qu'on annonce : regarder, chercher, fabriquer. Une liste, pas une devinette : « Titre de la page » ou « Docker
+# compose » ressemblent à des infinitifs. Rien de ce qui se confirme ou se refuse (supprimer, envoyer, publier, installer,
+# quitter…) : la question le dit déjà. Ni arrêter, ni couper : ton « arrête » passerait pour sa propre voix.
+_VERBES = frozenset("""adapter additionner afficher ajuster aligner analyser assembler cadrer calculer capturer chercher classer
+    comparer compter consulter convertir copier corriger créer décompresser découper détailler détecter détourer écouter écrire
+    encoder examiner explorer extraire fabriquer faire filtrer finaliser générer identifier importer inspecter lancer lire lister
+    localiser mesurer mettre monter montrer noter ouvrir parcourir préparer ramener ranger recadrer rechercher récupérer
+    redimensionner refaire regarder relancer relever relire remettre repérer résumer retoucher retrouver revérifier revoir rogner
+    rouvrir savoir suivre surveiller télécharger tester totaliser traduire transcrire trier trouver vérifier visionner voir
+    connecter assurer""".split())
+_ANNONCABLE = re.compile(r"(?:(se )|(s'))?([^\W\d_]+)(?= |$)", re.IGNORECASE)
+# Ce qui touche à un secret ou à un numéro ne se dit pas, même quand le coffre ne le connaît pas ; les mots d'arrêt non plus.
+_PAS_A_VOIX_HAUTE = re.compile(
+    r"mots? de passe|\b(?:mdp|codes?|clés?|clefs?|pins?|jetons?|secrets?|cartes?|iban|identifiants?)\b|passwor|token|passphrase"
+    r"|arr[êe]t|stop|chut|tais|\b(?:attends|silence)\b"
+    r"|[/\\`_$=|<>{}\[\]*#~@;:]|\w\.\w|(?:^|\s)(?:\.\w|--?\w)|\S{26}|\d{5}", re.IGNORECASE)
+
+
+def _je_vais(description: str) -> str:
+    """« Lire le journal » → « Je vais lire le journal. » Ou "" si ce n'est pas bon à dire : pas un verbe de la liste,
+    trop long, de l'anglais, un chemin, du code, un numéro, un secret."""
+    texte = " ".join(str(description).replace("’", "'").split()).strip(" !…").rstrip(".")
+    verbe = _ANNONCABLE.match(texte)
+    mots = re.findall(r"[\w'-]+", texte.casefold())
+    if not verbe or verbe[3].casefold() not in _VERBES or len(mots) > 16:
+        return ""
+    if _PAS_A_VOIX_HAUTE.search(texte) or sum(c.isdigit() for c in texte) > 6:
+        return ""
+    if any(m in stt._ANGLAIS and m != "go" for m in mots) or coffre.masquer(texte, phrases=True) != texte:
+        return ""   # (« 10 Go » n'est pas de l'anglais)
+    soi = "me " if verbe[1] else "m'" if verbe[2] else ""
+    return f"Je vais {soi}{verbe[3][0].lower()}{verbe[3][1:]}{texte[verbe.end():]}."
 
 
 class Cerveau:
@@ -1155,6 +1201,7 @@ class Cerveau:
         self._parole: asyncio.Queue[str | None] | None = None  # les phrases qui attendent leur tour de voix
         self.derniere_reponse = ""
         self.premiere_phrase: float | None = None  # quand la 1re phrase de la réponse est arrivée (chrono)
+        self.agit_en_silence = False  # un outil est parti avant sa première phrase (chrono)
         self._echanges: list[tuple[str, ...]] = []   # (toi, lui, outils) : la conversation en cours, pour la mémoire
         self._nouveautes: list[str] = []             # ce que la mémoire automatique vient d'apprendre
         self._memorisations: set[asyncio.Task] = set()
@@ -1326,9 +1373,10 @@ class Cerveau:
             nouveau += f"[Nouveau dans ta mémoire : {' ; '.join(self._nouveautes)}] "
             self._nouveautes = []
         dit: list[str] = []
+        du_mac: list[str] = []  # l'annonce dite à sa place : sa vraie première phrase reste à nettoyer
         ecarte: list[str] = []  # phrases creuses qu'il n'a pas dites (« Bien sûr ! »)
         if not par_ecrit:  # le chrono de la voix ne compte que les réponses dites
-            self.premiere_phrase = None
+            self.premiere_phrase, self.agit_en_silence = None, False
         morceaux: list[str] = []   # par écrit : le texte tel qu'il s'affiche
         a_la_ligne = False         # par écrit : un nouveau paragraphe commence (après un outil, un autre bloc)
         utilises: dict[str, str] = {}   # id → nom des outils de cette réponse, pour sa relecture (leçons)
@@ -1371,7 +1419,7 @@ class Cerveau:
                 phrase, brut = ("" if limite_dite else avis), True
                 limite_dite = True
             if phrase and not brut:
-                propre = naturel.nettoyer(phrase, premiere=not dit, apres_coupure=apres_coupure)
+                propre = naturel.nettoyer(phrase, premiere=len(dit) == len(du_mac), apres_coupure=apres_coupure)
                 if propre != phrase:
                     self._journal(f"   \033[2m(dit autrement : « {phrase} » → « {propre} »)\033[0m")
                     if not propre:
@@ -1423,7 +1471,9 @@ class Cerveau:
                 self._derniere_patience = random.choice(choix)
                 parole.put_nowait(self._derniere_patience)
 
-        annonce = Annonce()
+        # Une ronde, un compte rendu d'agent : il y travaille sans rien annoncer. Et « Je vais… » n'existe qu'en français.
+        de_lui = not texte.startswith("(") or texte.startswith("(reprends)") or bool(_DE_LUI.match(texte)) and not _RAPPORT.match(texte)
+        annonce = Annonce(commandes=de_lui and langues.detecter(re.sub(r"^\([^)]*\)", "", texte)) in (None, "fr"))
 
         lecteur = asyncio.create_task(voix())
         attente = asyncio.create_task(patienter()) if self._patience and config.PATIENCE and not par_ecrit else None
@@ -1481,6 +1531,7 @@ class Cerveau:
                         continue
                     if not par_ecrit and (phrase := annonce.lire(evenement)) and not dit and not tampon.strip():
                         dire(phrase, brut=True)   # il écrit un long brief sans avoir rien dit : on nomme ce qu'il lance
+                        du_mac += dit
                     if evenement.get("type") != "content_block_delta":
                         continue
                     delta = evenement.get("delta", {})
@@ -1527,6 +1578,8 @@ class Cerveau:
                         elif isinstance(bloc, ToolUseBlock):
                             self._journal(f"   ⚙️  {bloc.name} {bloc.input}")
                             self._au_travail = not par_ecrit
+                            if not par_ecrit and self.premiere_phrase is None:
+                                self.agit_en_silence = True
                             utilises[bloc.id] = bloc.name.split("__")[-1]
                             self._gardien.a_lu(bloc.name, bloc.input)  # (l'écran de WhatsApp seul : à part)
                             noter_outil(bloc.input)
@@ -1558,7 +1611,7 @@ class Cerveau:
                      "mémoire. Redis-moi ce qui manque.", brut=True)
                 self._neuf = await self._repartir_a_neuf("dans la conversation d'avant")
                 self._neuf_fait = True
-            elif not dit and ecarte and not par_ecrit:  # sa seule phrase était creuse (« Bien sûr ! ») : il confirme
+            elif len(dit) == len(du_mac) and ecarte and not par_ecrit:  # sa seule phrase était creuse (« Bien sûr ! ») : il confirme
                 dire("OK.", brut=True)
         except asyncio.CancelledError:
             raise
