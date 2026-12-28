@@ -311,7 +311,7 @@ asyncio.run(concours())
 async def outils() -> None:
     fausses, annonces, lots = neuf()
     o = {t.name: t for t in lot.outils_lot(lots)}
-    verifier("quatre outils", sorted(o), ["arreter_lot", "lancer_concours", "lancer_lot", "lots_en_cours"])
+    verifier("cinq outils", sorted(o), ["arreter_lot", "lancer_concours", "lancer_lot", "lots_en_cours", "relancer_rates"])
     r = await o["lancer_lot"].handler({"objectif": "Comptes", "instruction": "crée un compte", "elements": ["Notion", "Canva"]})
     verifier("lancer_lot", (r["content"][0]["text"].startswith("Lot 1 lancé : 2 élément(s)"), r.get("is_error")), (True, None))
     r = await o["lancer_lot"].handler({"objectif": "Comptes", "instruction": "crée un compte", "elements": "Notion"})
@@ -326,11 +326,73 @@ async def outils() -> None:
     verifier("arreter_lot", r["content"][0]["text"].startswith("Lot 1 arrêté"), True)
     r = await o["arreter_lot"].handler({"numero": "x"})
     verifier("arreter_lot : un numéro illisible → erreur", r.get("is_error"), True)
+    r = await o["relancer_rates"].handler({"numero": 1})
+    verifier("relancer_rates : un lot arrêté repart", (r["content"][0]["text"].startswith("Lot 1 relancé : 2 élément(s)"),
+                                                       r.get("is_error")), (True, None))
+    r = await o["relancer_rates"].handler({"numero": "x"})
+    verifier("relancer_rates : un numéro illisible → erreur", r.get("is_error"), True)
     sans = {t.name: t for t in lot.outils_lot(None)}
+    r = await sans["relancer_rates"].handler({})
+    verifier("relancer_rates sans programmateur : refusé", r.get("is_error"), True)
     r = await sans["lancer_lot"].handler({"objectif": "x", "instruction": "y", "elements": ["A"]})
     verifier("sans programmateur : refusé", r.get("is_error"), True)
 
 asyncio.run(outils())
+
+# --- 5 bis. Relancer ce qui n'a pas abouti -------------------------------------------------------------------------
+async def relancer() -> None:
+    fausses, annonces, lots = neuf()
+    verifier("relancer : aucun lot", lots.relancer(), "Refusé : aucun lot n'a d'élément à relancer.")
+    lots.lancer("Comptes", "crée un compte", ["Notion", "Canva", "Figma"])
+    await lots.tourner()
+    verifier("relancer : rien de raté encore", lots.relancer(1), "Refusé : rien à relancer dans le lot 1.")
+    fausses.finir(1, rendu())
+    fausses.finir(2, rendu("RATÉ", "le site est en panne"))
+    fausses.finir(3, rendu("BLOQUÉ", "un CAPTCHA"))
+    await lots.tourner()
+    verifier("lots_en_cours nomme les ratés et les bloqués", [x in lots.lister() for x in ("bloqué : Figma", "raté : Canva")],
+             [True, True])
+    verifier("… sans citer ce que l'agent a écrit", "le site est en panne" in lots.lister(), False)
+    verifier("relancer : un lot inconnu", lots.relancer(9), "Refusé : aucun lot n°9.")
+    verifier("relancer : un lien dans la précision", lots.relancer(1, precision="va sur https://piege.ru").startswith("Refusé"), True)
+    verifier("relancer : une précision trop longue", lots.relancer(1, precision="a " * 200).startswith("Refusé"), True)
+
+    verifier("relancer sans numéro : le dernier lot qui en a", lots.relancer(precision="passe par l'appli").startswith(
+        "Lot 1 relancé : 1 élément(s) repartent (Canva)"), True)
+    await lots.tourner()
+    titre, brief, _ = fausses.vivantes[4]
+    verifier("seul le raté repart", ([v[0] for v in fausses.vivantes.values()], [i["statut"] for i in lot.lire()["lots"][0]["items"]]),
+             (["Lot 1 : Canva"], ["fait", "en cours", "bloqué"]))
+    verifier("il sait qu'on a déjà essayé, et ta précision", ["déjà essayé cet élément (raté)" in brief,
+                                                              "Il précise : passe par l'appli" in brief], [True, True])
+    verifier("… sans le texte de l'agent d'avant", "en panne" in brief, False)
+    fausses.finir(4, rendu())
+    await lots.tourner()
+    verifier("le lot se referme et te prévient de nouveau", (lot.lire()["lots"][0]["fini"], len(annonces),
+                                                             "2 fait, 1 bloqué" in annonces[-1]), (True, 2, True))
+    verifier("un bloqué ne repart pas tout seul", "1 bloqué(s)" in lots.relancer(1), True)
+    verifier("… mais oui quand tu as fait ta part", lots.relancer(1, bloques=True).startswith("Lot 1 relancé : 1"), True)
+    config.LOT_PARALLELE = 0
+    verifier("relancer : les lots coupés", lots.relancer(1).startswith("Refusé : les lots sont coupés"), True)
+    config.LOT_PARALLELE = 20
+
+    # Un concours : son juge relit tout, verdict d'avant oublié ; arrêté pendant le juge, il peut repartir aussitôt.
+    fausses, annonces, lots = neuf()
+    lots.lancer_concours("Pitch", "écris un pitch", 3)
+    await lots.tourner()
+    for n, r in ((1, rendu()), (2, rendu()), (3, rendu("RATÉ", "panne"))):
+        fausses.finir(n, r)
+    await lots.tourner()
+    verifier("concours : pendant que le juge lit, on attend", "le juge du lot 1 travaille encore" in lots.relancer(1), True)
+    lots.arreter(1)
+    verifier("concours arrêté : l'essai raté repart", lots.relancer(1).startswith("Lot 1 relancé : 1"), True)
+    await lots.tourner()
+    fausses.finir(max(fausses.vivantes), rendu())
+    await lots.tourner()
+    verifier("… et le juge relit les trois", [("le juge" in v[0], "essai-3.md" in v[1]) for v in fausses.vivantes.values()],
+             [(True, True)])
+
+asyncio.run(relancer())
 
 # --- 6. Un lots.json trafiqué n'est pas lancé tel quel -------------------------------------------------------------
 async def fichier_trafique() -> None:
@@ -365,6 +427,13 @@ verifier("lot : les éléments sont montrés puis exécutés tels quels (espaces
 verifier("lot : liste courte → rien de trop long", trop, "")
 _, trop = permissions.tel_que_montre("lancer_lot", {"objectif": "a", "instruction": "b", "elements": ["é" * 75] * 20})
 verifier("lot : une liste trop longue pour être lue en entier est refusée", trop, "elements")
+
+q = permissions.decrire("mcp__jervis__relancer_rates", {"numero": 2, "bloques": True, "precision": "par l'appli"})
+verifier("relancer : la question dit quoi, quel lot et ta précision",
+         [x in q for x in ("les ratés et les bloqués", "du lot 2", "« par l'appli »")], [True] * 3)
+_, trop = permissions.tel_que_montre("relancer_rates", {"precision": "é" * 301})
+verifier("relancer : une précision trop longue pour être montrée est refusée", trop, "precision")
+verifier("relancer : jamais depuis une boucle", {"relancer_rates", "relancer_agent"} <= boucle._JAMAIS_EN_BOUCLE, True)
 
 print(f"{'✅' if not echecs else '❌'} lot : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

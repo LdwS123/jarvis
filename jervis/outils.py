@@ -24,8 +24,8 @@ from urllib.parse import quote
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
 from . import (apis, appels, attente, bureau, chrome, coffre, comptes, compteur, config, cra, dev, distance, graphe, gratuit, habitudes, infos, infos2, lecons,
-               lecture, lexique, limites, noms, objectifs, obsidian, pages, permissions, proactif, processus, recherche, reponses, reunion,
-               savoir_faire, videos, vocal)
+               lecture, lexique, limites, noms, objectifs, obsidian, pages, permissions, proactif, processus, recherche, reels, reponses,
+               reunion, savoir_faire, videos, vocal)
 
 MEMOIRE = config.DOSSIER_MEMOIRE / "memoire.md"
 obsidian.FAITS[:] = obsidian.preparer()  # avant toute lecture : la mémoire est dans le coffre dès le premier tour
@@ -1348,6 +1348,7 @@ OUTILS.extend([attente.attendre_ton_geste, limites.noter_limite])
 OUTILS.extend(reponses.OUTILS_REPONSES)  # répondre à tes messages à ta place, dans ton style (reponses.py)
 OUTILS.extend(reunion.OUTILS_REUNION)  # le compte rendu de réunion, transcrit sur le Mac (reunion.py)
 OUTILS.extend(bureau.OUTILS_BUREAU)  # fenêtres, modes, musique, sélection, rangement, santé, fichiers
+OUTILS.extend(reels.OUTILS_REELS)  # ses reels : les packs relus, où en est chacun, la caption à coller (reels.py)
 OUTILS.extend(videos.OUTILS_VIDEOS)  # les vidéos qu'il retient pour de bon, avec leurs moments (videos.py)
 OUTILS.extend(vocal.OUTILS_VOCAL)  # le vrai vocal WhatsApp, dit avec sa voix (vocal.py)
 OUTILS.extend(dev.OUTILS_DEV)  # tes projets, leurs tests, ton standup, tes PR et ta CI, les ports, les serveurs (dev.py)

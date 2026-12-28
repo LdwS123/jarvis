@@ -32,7 +32,7 @@ FICHIERS = ["reglages.json", "voix_choisie.txt", "modes.json", "rangement.json",
             "alternatives.json", "mcp.json", "memoire.md", "lecons.md", "lexique.md", "objectifs.md", "habitudes.md",
             "initiative.md", "voix.npy", "voix_depart.npy", "voix_centres.npy",
             "espace/coffre.json", "espace/comptes.jsonl", "espace/apis_connues.json", "espace/programmes.json",
-            "espace/limites_sites.json"]
+            "espace/limites_sites.json", "espace/reels.json"]
 MEMOIRES = {"memoire.md", "lecons.md", "lexique.md", "objectifs.md", "habitudes.md"}
 DOSSIERS = ["espace/savoir-faire", "espace/outils_fiches"]
 MOT_D_EVEIL = "modeles/voix/hey_*"     # ton mot d'éveil entraîné (les autres modèles se retéléchargent)

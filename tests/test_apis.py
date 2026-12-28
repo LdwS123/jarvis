@@ -847,7 +847,8 @@ verifier("coller_cle_api : seul dans tous les modes, et « collé » n'est pas u
            for m in ("autonome", "confiance", "essentielles", "toutes")], permissions.lit_dehors(colle)),
          (["oui"] * 4, False))
 verifier("coller : jamais pour ses agents de fond (ils passeraient ton Chrome devant)",
-         set(fond.COLLE_PAR_STEVE), {"coller_code_recu", "coller_cle_api", "garder_code_mail"})
+         set(fond.COLLE_PAR_STEVE), {"coller_code_recu", "coller_cle_api", "garder_code_mail",
+                                      "copier_reel"})
 contient("ses consignes lui disent quand s'en servir", Path(brain.__file__).read_text(encoding="utf-8"),
          "cherche-la dans ton catalogue (chercher_api", "puis appelle-la (appeler_api", "ranger_cle_api",
          "Préfère toujours\nune API sans clé")

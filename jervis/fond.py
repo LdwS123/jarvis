@@ -29,7 +29,7 @@ from claude_agent_sdk import (AgentDefinition, AssistantMessage, ClaudeAgentOpti
                               ToolUseBlock, tool)
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-from . import apis, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, leger, lot, naturel, navigateur_visible, outils, pages, permissions, processus, progres, savoir_faire
+from . import apis, archives, attente, boucle, coffre, compteur, confiance, config, extras, infos, infos2, leger, lot, naturel, navigateur_visible, outils, pages, permissions, processus, progres, savoir_faire
 from .brain import (A_LA_DEMANDE, EXPERT, OUTILS_INTEGRES, _maintenant, avec_extras, captcha_fond, env_claude,
                     navigateur_fond, preparer_connecteurs)
 from .permissions import Gardien, est_lecture, noter_outil
@@ -149,6 +149,8 @@ class Tache:
     progres: progres.Progres = field(default_factory=progres.Progres, repr=False)  # il tourne en rond ? on le lui dit
     # Son gardien, le même d'un essai à l'autre : une session reprise garde en tête ce qu'elle a lu, lui aussi.
     garde: Any = field(default=None, repr=False)
+    rendu: str = field(default="", repr=False)   # son compte rendu, ou pourquoi il a échoué (gardé par archives.py)
+    archive: int = 0                 # son numéro de résultat, une fois gardé : de quoi le relire ou le relancer
     pause: str = ""                  # il attend tout seul avant de repartir (« la limite de l'abonnement, jusqu'à 19 h 31 »)
 
     @property
@@ -583,7 +585,8 @@ class Taches:
                           + " ; ".join(f"{t.numero}. « {t.titre} »" for t in self._file))
         if self._histoire:
             lignes.append("Terminées récemment : " + " ; ".join(
-                f"{t.numero}. « {t.titre} » ({t.statut})" for t in list(self._histoire)[:4]))
+                f"{t.numero}. « {t.titre} » ({t.statut}{f', résultat {t.archive}' if t.archive else ''})"
+                for t in list(self._histoire)[:4]))
         if coupees:
             lignes.append(coupees)
         return "\n".join(lignes)
@@ -683,6 +686,7 @@ class Taches:
         tache.noter("fin", statut)
         if statut == "finie":
             self._noter_duree(tache)
+        self._archiver(tache)
         self._taches.pop(tache.numero, None)
         with contextlib.suppress(ValueError):
             self._file.remove(tache)
@@ -690,6 +694,24 @@ class Taches:
         self._bilan[{"finie": "finies", "échec": "echecs", "annulée": "annulees"}[statut]] += 1
         self._noter_vivantes()
         self.avancer()
+
+    def _archiver(self, tache: Tache) -> None:
+        """Garde ce qu'il a rendu (archives.py). Pas sa ronde (elle regarde, elle ne produit rien), ni ce qu'une extinction
+        coupe (repris au démarrage), ni un travail de quelques secondes ou jamais parti. Un raté ou un annulé garde ses
+        derniers mots : souvent, la moitié du travail y est."""
+        if (tache.lecture_seule or self._extinction or tache.travail is None
+                or (tache.fin - tache.debut).total_seconds() < DUREE_MIN_S):
+            return
+        texte = tache.rendu
+        if tache.statut != "finie":
+            derniers = [ligne["texte"] for ligne in tache.fil if ligne["genre"] == "texte"][-5:]
+            texte = "\n".join(filter(None, [texte, "Ce qu'il avait écrit avant de s'arrêter :" if derniers else "", *derniers]))
+        genre = ("lot" if tache.titre.startswith("Lot ") else "boucle") if tache.boucle else "agent"
+        try:
+            tache.archive = archives.noter(tache.titre, tache.brief, texte, tache.statut, tache.debut, tache.fin,
+                                           tache.etapes, genre, tache.simple)
+        except Exception as e:   # un disque plein n'empêche pas un agent de finir
+            self._journal(f"   🧵 Résultat de la tâche {tache.numero} pas gardé : {e!r}")
 
     def _trouver(self, numero: int) -> Tache | None:
         """Un agent qui tourne, ou qui attend sa place."""
@@ -1045,7 +1067,7 @@ class Taches:
         if not tache.lecture_seule:
             await attente.tenir()   # l'écran reste allumé pendant qu'il agit (JERVIS_RESTER_EVEILLE)
         try:
-            compte_rendu = await self._jusqu_au_bout(tache, brief)
+            compte_rendu = tache.rendu = await self._jusqu_au_bout(tache, brief)
             self._clore(tache, "finie")
             self._journal(f"   🧵 Tâche {tache.numero} finie : {compte_rendu[:200]}")
             if tache.au_rapport is not None:  # sa ronde : il ne te dit rien s'il n'y a rien d'important
@@ -1063,14 +1085,16 @@ class Taches:
             self._journal(f"   🧵 Tâche {tache.numero} annulée.")
             raise
         except Exception as e:
+            raison = (naturel.avis_limite(str(e)) or str(e)) if isinstance(e, Coupure) else type(e).__name__
+            tache.rendu = f"Échec : {raison}"
             self._clore(tache, "échec")
             self._journal(f"   🧵 Tâche {tache.numero} en échec : {e!r}")
             if tache.au_rapport is not None:  # une ronde ratée ne vaut pas de te déranger
                 return
-            raison = (naturel.avis_limite(str(e)) or str(e)) if isinstance(e, Coupure) else type(e).__name__
             self._standard.poster(Evenement(
                 "fini", f"(tâche de fond terminée) « {tache.titre} » a échoué ({raison}). "
-                        "Dis-le-lui en une phrase et propose de réessayer."))
+                        "Dis-le-lui en une phrase et propose de réessayer"
+                        + (f" (relancer_agent, résultat {tache.archive})." if tache.archive else ".")))
         finally:
             self._clore(tache, "échec")  # sans effet si elle est déjà close ; filet si une exception rare a filé
             outils.jeter_profil(tache.profil)
@@ -1114,7 +1138,8 @@ ECRIT_PAR_STEVE = ("noter_lecon", "noter_mot", "noter_savoir_faire", "bilan_savo
                    "ranger_secret", "oublier_secret")  # son coffre : rangé ou vidé quand tu le lui dis, à lui
 # Ce qui colle un code ou une clé dans TON Chrome (comptes.py, apis.py) : Steve seulement, quand tu lui parles. Un
 # agent de fond a son propre navigateur ; il passerait ton Chrome devant et collerait dans le champ où tu tapes.
-COLLE_PAR_STEVE = ("coller_code_recu", "coller_cle_api", "garder_code_mail")
+# copier_reel (reels.py) aussi : il écraserait ce que tu viens de copier.
+COLLE_PAR_STEVE = ("coller_code_recu", "coller_cle_api", "garder_code_mail", "copier_reel")
 
 
 def outil_de_lecture(outil: str) -> bool:
@@ -1683,5 +1708,5 @@ def outils_fond(taches: Taches, programmateur: Programmateur) -> list:
         return _t("\n".join(taches.dire(n, str(args.get("texte", ""))) for n in numeros))
 
     return [*boucle.outils_boucle(programmateur.boucles), *lot.outils_lot(programmateur.lots),
-            *confiance.outils_confiance(), lancer_tache_de_fond, taches_en_cours, reprendre_taches_coupees, annuler_tache, dire_a_un_agent, programmer_annonce,
+            *confiance.outils_confiance(), *archives.outils_archives(taches), lancer_tache_de_fond, taches_en_cours, reprendre_taches_coupees, annuler_tache, dire_a_un_agent, programmer_annonce,
             lister_programmes, annuler_programme]

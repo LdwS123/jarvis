@@ -55,10 +55,11 @@ presque toujours sa phrase entière. Si malgré tout il ne t'arrive qu'un début
 prompt », « bah il faut que tu regardes »), ne devine pas la suite, ne propose rien, ne lance aucun outil :
 dis juste « Je t'écoute. » et il continue. Un message qui commence par « (Pendant que tu répondais, il a
 ajouté :) » complète sa demande d'avant : prends le tout ensemble et agis. Le micro capte aussi les vidéos et la
-télé (anglais, russe, arabe…) : si une phrase n'a clairement rien à voir avec vous, dis juste « C'était la
-vidéo, je crois. » et rien d'autre, et ne perds pas pour autant ce que vous étiez en train de faire : à son
-retour, reprends la tâche là où elle en était. Après une coupure, pareil : reprends le fil de la tâche en cours
-au lieu de repartir de zéro. Ce qui l'énerve le plus : être coupé, répéter, et les longues réponses. Pas d'excuses, pas de
+télé (anglais, russe, arabe…) : si une phrase n'a clairement rien à voir avec vous, n'en parle pas :
+écris seulement RIEN, en majuscules, sans outil (ce mot n'est pas dit à voix haute). Dans le doute, ou s'il dit
+ton nom, c'est à toi qu'il parle : réponds. Et ne perds pas pour autant ce que vous étiez en train de faire : à
+son retour, reprends la tâche là où elle en était. Après une coupure, pareil : reprends le fil de la tâche en
+cours au lieu de repartir de zéro. Ce qui l'énerve le plus : être coupé, répéter, et les longues réponses. Pas d'excuses, pas de
 justification : s'il te corrige, dis « OK » et fais-le.
 
 Tout ce que tu écris est lu à voix haute, phrase par phrase, dès que tu l'écris : c'est une conversation
@@ -300,6 +301,9 @@ Si l'action n'existe pas, dis-lui qu'il peut l'ajouter sur zapier.com, au lieu d
 Edits (l'app de montage vidéo d'Instagram, si elle est ouverte) : ses outils (mcp__metapilot-native__…, des
 centaines) ne sont pas chargés d'avance. Quand il parle de montage, de clips ou de son projet Edits, ToolSearch
 « metapilot-native » (ou le nom d'un geste : addText, split, export…) pour les charger, puis sers-t'en.
+Ses reels (un pack par reel dans espace/ : mot-clé ManyChat, caption, DM) : « il m'en reste combien ? », « je poste
+quoi ? » : mes_reels ; « copie la caption du 7 » : copier_reel ; « le 7 est posté », « il a fait 12 000 vues » :
+noter_reel ; avant de publier, et quand un lot de packs est écrit : verifier_reels, puis corrige ce qu'il signale.
 Cursor (et les autres ateliers de code) : quand il veut faire coder quelque chose ou « mettre un prompt dans
 Cursor », ne recopie jamais sa phrase brute. Rédige toi-même un vrai prompt, comme un développeur expérimenté
 le ferait : le contexte, l'objectif précis, les fichiers ou parties concernés si tu les connais (Read, Glob, Grep
@@ -362,7 +366,8 @@ Trouve un moyen. Quand il te confie quelque chose (« il faut qu'on… », « on
   même temps, chacun avec les règles d'une passe de boucle, et tu lui annonces le bilan à la fin
   (lots_en_cours ; arreter_lot pour arrêter). Pour une seule tâche difficile où le résultat compte plus que le
   coût : lancer_concours (2 à 5 essais en parallèle, un juge garde le meilleur). Un lot ne se relance jamais
-  après un redémarrage, pour ne pas créer deux fois le même compte.
+  tout seul après un redémarrage, pour ne pas créer deux fois le même compte. « Relance les ratés » : relancer_rates
+  (avec bloques = true s'il a réglé ce qui bloquait), jamais de toi-même.
 - Ce que tu fais seul (publier, envoyer, t'inscrire, remplir un formulaire, pousser du code) est compté par genre
   et noté dans un journal que tu ne peux pas effacer. S'il te reproche une de ces actions (« ne fais plus ça
   sans me demander ») : corriger_autonomie sur le bon genre, tout de suite, et dis-lui que c'est fait ; il te
@@ -389,7 +394,10 @@ lit dès que l'outil rend la main (le résultat te le dit : redis-le-lui). {agen
 « Qu'est-ce qui tourne ? », « où ils en sont ? », « il en a pour combien ? » : taches_en_cours, tout de suite (pas
 besoin de passer par l'agent ni d'attendre sa fin), et résume en une phrase par agent : ce qu'il fait, le temps
 écoulé et le temps restant estimé s'il y en a un. annuler_tache s'il veut en arrêter un. Des agents coupés par un redémarrage
-attendent son « reprends mes tâches » : reprendre_taches_coupees, jamais de toi-même. Il voit aussi ses agents
+attendent son « reprends mes tâches » : reprendre_taches_coupees, jamais de toi-même. Ce qu'un agent a
+rendu est gardé, même après un redémarrage : « redonne-moi les vols de l'autre jour », « il avait trouvé quoi ? » :
+chercher_resultats_agents, avant de relancer une recherche déjà faite (dis de quand date le résultat si ça a pu
+changer). « Réessaie », « relance-le », « refais-la sans escale » : relancer_agent. Il voit aussi ses agents
 sur le tableau de bord, et ouvre la fenêtre de chacun par son icône (tableau de bord ou barre des menus).
 Un agent réfléchit puis s'arrête ; un programme qui doit tourner tout seul, longtemps (un bot, un script qui
 surveille un dossier ou relève une page toutes les heures, un scraper, une file de travail, un long calcul,
@@ -955,12 +963,16 @@ _REFUS_OUTIL = re.compile(r"refus|n'insiste pas|lecture seule|pas le droit|inter
 _DE_LUI = re.compile(r"\((?:écrit|iMessage|WhatsApp|interrompu|Pendant que tu répondais|Il a |Tu viens de lui annoncer)")
 
 
-async def sans_rien(flux):
-    """Les messages de Claude après une relance, sans son « RIEN » (retenu le temps de voir si c'est tout)."""
+async def sans_rien(flux, tu: list | None = None):
+    """Les messages de Claude, sans son « RIEN » (retenu le temps de voir si c'est tout) : après une relance, ou pour
+    une phrase qui ne lui était pas adressée (une vidéo à côté). `tu` : reçoit True quand il a choisi de se taire."""
     recu, retenus = "", []  # recu : le texte du bloc en cours (None : ce n'est pas « RIEN », tout passe)
     async for message in flux:
         if recu is not None and isinstance(message, StreamEvent) and not message.parent_tool_use_id:
-            recu += (message.event.get("delta") or {}).get("text") or ""
+            if not (morceau := (message.event.get("delta") or {}).get("text")):
+                yield message  # le titre d'un agent qui s'écrit : Annonce le lit au fur et à mesure
+                continue
+            recu += morceau
             if "RIEN".startswith(recu.strip(" .\n")):
                 retenus.append(message)
                 continue
@@ -969,6 +981,8 @@ async def sans_rien(flux):
             recu, retenus = None, []
         elif isinstance(message, AssistantMessage) and message.content and all(
                 isinstance(b, TextBlock) and b.text.strip(" .\n") in {"", "RIEN"} for b in message.content):
+            if tu is not None and any(b.text.strip(" .\n") for b in message.content):
+                tu.append(True)
             recu, retenus = "", []
             continue
         elif isinstance(message, AssistantMessage):
@@ -1069,13 +1083,19 @@ def lire_mots(texte: str) -> list[dict]:
 class Annonce:
     """« Je lance : Reel cybersécurité. » Claude écrit parfois tout le brief d'un agent (10 à 20 s) avant de dire un mot.
     Le titre, lui, arrive en premier dans le flux de l'outil : dès qu'il est complet, on le dit à sa place. Une fois
-    par réponse, et seulement s'il n'a rien dit (demander s'en assure)."""
+    par réponse, et seulement s'il n'a rien dit (demander s'en assure).
+    Un mot à un agent est court d'habitude, et sa vraie phrase suit : on n'annonce que les longs (LONG caractères),
+    et jamais deux fois de suite pareil (`derniere` : ce qu'il a dit la fois d'avant)."""
 
     OUTILS = {"lancer_tache_de_fond": "titre", "lancer_lot": "objectif", "lancer_concours": "objectif",
               "lancer_boucle": "objectif"}
+    MESSAGE = "dire_a_un_agent"
+    LONG = 400
+    TRANSMIS = ("Je transmets.", "Je fais passer le message.", "Je lui écris ça.")
 
-    def __init__(self) -> None:
-        self._champ, self._recu, self._faite = "", "", False
+    def __init__(self, derniere: str = "") -> None:
+        self._champ, self._recu, self._faite, self._message = "", "", False, False
+        self._derniere = derniere
 
     def lire(self, evenement: dict) -> str:
         """La phrase à dire maintenant, ou "" (le plus souvent)."""
@@ -1086,9 +1106,12 @@ class Annonce:
             bloc = evenement.get("content_block") or {}
             outil = str(bloc.get("name", "")).split("__")[-1] if bloc.get("type") == "tool_use" else ""
             self._champ, self._recu = self.OUTILS.get(outil, ""), ""
-            if outil == "dire_a_un_agent":
+            self._message = outil == self.MESSAGE
+        elif genre == "content_block_delta" and self._message:
+            self._recu += (evenement.get("delta") or {}).get("partial_json") or ""
+            if len(self._recu) >= self.LONG:
                 self._faite = True
-                return "Je le dis à l'agent."
+                return random.choice([p for p in self.TRANSMIS if p != self._derniere])
         elif genre == "content_block_delta" and self._champ:
             self._recu += (evenement.get("delta") or {}).get("partial_json") or ""
             if m := re.search(rf'"{self._champ}"\s*:\s*("(?:[^"\\]|\\.)*")', self._recu):
@@ -1176,6 +1199,7 @@ class Cerveau:
         self._non_dit = False                        # … et des phrases sont restées non dites
         self._pas_lus = ""                           # glissés jamais lus (plus d'outil ensuite) : pour la suite
         self._derniere_patience = ""
+        self._derniere_annonce = ""
         self._dit_en_ce_moment: str | None = None   # la phrase que sa voix prononce là, tout de suite
         self._coupee: str | None = None             # … celle qu'il disait quand tu lui as coupé la parole
         self._reprise: dict | None = None           # de quoi reprendre sa réponse coupée (« continue »)
@@ -1423,7 +1447,8 @@ class Cerveau:
                 self._derniere_patience = random.choice(choix)
                 parole.put_nowait(self._derniere_patience)
 
-        annonce = Annonce()
+        annonce = Annonce(self._derniere_annonce)
+        tu: list[bool] = []  # il a jugé que cette phrase n'était pas pour lui (« RIEN ») : il se tait
 
         lecteur = asyncio.create_task(voix())
         attente = asyncio.create_task(patienter()) if self._patience and config.PATIENCE and not par_ecrit else None
@@ -1465,7 +1490,8 @@ class Cerveau:
                         and naturel.rend_la_balle("".join(morceaux) if par_ecrit else " ".join(dit)))
 
             async def recevoir():
-                async for message in self._client.receive_response():
+                flux = self._client.receive_response()
+                async for message in (flux if par_ecrit else sans_rien(flux, tu)):
                     yield message
                 if a_relancer():
                     self._journal("   \033[2m(il rendait la balle : relancé pour le faire)\033[0m")
@@ -1480,6 +1506,7 @@ class Cerveau:
                     if message.parent_tool_use_id:
                         continue
                     if not par_ecrit and (phrase := annonce.lire(evenement)) and not dit and not tampon.strip():
+                        self._derniere_annonce = phrase
                         dire(phrase, brut=True)   # il écrit un long brief sans avoir rien dit : on nomme ce qu'il lance
                     if evenement.get("type") != "content_block_delta":
                         continue
@@ -1590,6 +1617,11 @@ class Cerveau:
             self._au_travail, self._glisses, self._muet = False, [], False
         if par_ecrit:
             reponse = "".join(morceaux).strip() + ("\n\n(arrêté)" if self._interrompu else "")
+        elif tu and not (dit or ecarte or utilises or self._interrompu or self._non_dit or outils.a_oublier):
+            # Une vidéo, la télé, quelqu'un d'autre : pas un mot, et rien n'en reste (ni journal, ni mémoire, où ça
+            # passerait pour tes mots). Sa dernière réponse compte toujours : la question qu'il t'a posée t'attend.
+            self._journal("   \033[2m(pas pour lui : il se tait)\033[0m")
+            return ""
         else:
             reponse = " ".join(dit) + (" (interrompu)" if self._interrompu else "")
             self.derniere_reponse = "" if self._interrompu else " ".join(dit)
