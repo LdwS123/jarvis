@@ -17,7 +17,7 @@ threading.Timer(30, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).sta
 from claude_agent_sdk import AssistantMessage, RateLimitEvent, ResultMessage, TextBlock, ToolUseBlock  # noqa: E402
 from claude_agent_sdk.types import RateLimitInfo  # noqa: E402
 
-from jervis import compteur, config, fond, savoir_faire, tableau  # noqa: E402
+from jervis import archives, compteur, config, fond, savoir_faire, tableau  # noqa: E402
 
 echecs: list[str] = []
 total = 0
@@ -84,6 +84,7 @@ fond.lot.memoire_libre_go = lambda: 16.0                # la mémoire du Mac qui
 _bac = Path(tempfile.mkdtemp())
 fond.TACHES_VIVANTES = _bac / "taches_vivantes.json"   # jamais la vraie liste des agents de Steve qui tournent
 fond.DUREES = _bac / "durees_agents.json"               # ni ses vraies durées d'agents
+archives.FICHIER = _bac / "agents_finis.jsonl"          # ni ses vrais comptes rendus
 
 
 async def main() -> None:

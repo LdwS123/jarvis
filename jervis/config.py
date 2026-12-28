@@ -153,6 +153,9 @@ CONFIANCE_REPRISE_H = float(_env("CONFIANCE_REPRISE_H", "24"))
 # Agents de fond en même temps (un reste libre pour toi). Ceux que tu demandes en plus, ou quand il reste moins de
 # LOT_MEMOIRE_GO Go de mémoire libre, attendent leur place et partent tout seuls (fond.Taches.avancer).
 TACHES_MAX = max(int(_env("TACHES_MAX", "12")), LOT_PARALLELE + 1)
+# Ce que ses agents ont rendu (archives.py), gardé pour « redonne-moi les vols de l'autre jour » : les ARCHIVES_AGENTS
+# derniers, dans espace/agents_finis.jsonl (0 : il n'en garde aucun de plus).
+ARCHIVES_AGENTS = int(_env("ARCHIVES_AGENTS", "200"))
 # Les agents qu'un redémarrage de Steve a coupés : « demande » (par défaut) les garde de côté sans les relancer,
 # ils repartent quand tu le dis (« reprends mes tâches ») ; « oui » les relance tout seuls au démarrage (avant :
 # trois agents repartaient d'un coup pendant que tu lui parlais) ; « non » les abandonne.
@@ -385,6 +388,8 @@ RECETTE_ETAPES = int(_env("RECETTE_ETAPES", "12"))
 # Oko »), où il en est et la prochaine étape. Relus à chaque session, par lui et ses agents ; au plus OBJECTIFS_MAX.
 FICHIER_OBJECTIFS = DOSSIER_MEMOIRE / "objectifs.md"
 OBJECTIFS_MAX = int(_env("OBJECTIFS_MAX", "12"))
+# Ses reels (reels.py) : au-delà de REELS_HASHTAGS_MAX hashtags dans une caption, verifier_reels le signale.
+REELS_HASHTAGS_MAX = int(_env("REELS_HASHTAGS_MAX", "5"))
 # Ses boucles (boucle.py) : tu lui donnes un objectif, il s'y remet tout seul, passe après passe (un agent de fond par
 # passe, qui choisit lui-même quand repasser), jusqu'à ce que ce soit fini, bloqué ou que tu dises stop. Au plus
 # BOUCLES_MAX boucles en route, BOUCLE_PASSES_JOUR passes par jour et BOUCLE_PASSES_MAX en tout pour chacune, entre

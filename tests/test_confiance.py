@@ -235,5 +235,9 @@ remettre_a_zero()
 verifier("lots.json est un registre que seul le code écrit", permissions.vise_approbations(str(config.ESPACE / "lots.json")), True)
 verifier("… et la cage le ferme aussi", "espace/lots.json" in permissions._STEVE_FICHIERS, True)
 
+verifier("agents_finis.jsonl aussi : un brief glissé là repartirait avec relancer_agent",
+         (permissions.vise_approbations(str(config.ESPACE / "agents_finis.jsonl")),
+          "espace/agents_finis.jsonl" in permissions._STEVE_FICHIERS), (True, True))
+
 print(f"{'✅' if not echecs else '❌'} confiance : {total - len(echecs)}/{total} vérifications OK", flush=True)
 os._exit(0 if not echecs else 1)

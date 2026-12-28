@@ -6,7 +6,7 @@ import asyncio
 import json
 import sys
 
-from claude_agent_sdk import AssistantMessage, StreamEvent, ToolUseBlock
+from claude_agent_sdk import AssistantMessage, StreamEvent, TextBlock, ToolUseBlock
 
 from jervis import brain
 
@@ -69,14 +69,17 @@ def ev(event):
     return StreamEvent(uuid="u", session_id="s", parent_tool_use_id=None, event=event)
 
 
-def bash(description, commande="ls"):
+def outil(nom, entree):
     """L'outil tel qu'il arrive : en petits morceaux, puis entier."""
-    entree = json.dumps({"command": commande, "description": description})
-    return [ev({"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "name": "Bash"}}),
+    ecrit = json.dumps(entree)
+    return [ev({"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "name": nom}}),
             *(ev({"type": "content_block_delta", "index": 1,
-                  "delta": {"type": "input_json_delta", "partial_json": entree[i:i + 7]}}) for i in range(0, len(entree), 7)),
-            AssistantMessage(content=[ToolUseBlock("t", "Bash", {"command": commande, "description": description})],
-                             model="m", parent_tool_use_id=None)]
+                  "delta": {"type": "input_json_delta", "partial_json": ecrit[i:i + 7]}}) for i in range(0, len(ecrit), 7)),
+            AssistantMessage(content=[ToolUseBlock("t", nom, entree)], model="m", parent_tool_use_id=None)]
+
+
+def bash(description, commande="ls"):
+    return outil("Bash", {"command": commande, "description": description})
 
 
 def texte(t):
@@ -105,6 +108,7 @@ async def reponse(flux, demande="regarde mes vidéos", ecrit=None):
 
 
 LIRE = bash("Lire le journal")
+RIEN = [texte("RI"), texte("EN"), AssistantMessage(content=[TextBlock("RIEN")], model="m", parent_tool_use_id=None)]
 for nom, flux, demande, attendu in [
     ("dite, même en morceaux", LIRE, "regarde", (["Je vais lire le journal."], False)),
     ("une seule fois par réponse", LIRE + bash("Compter les lignes"), "regarde", (["Je vais lire le journal."], False)),
@@ -123,6 +127,11 @@ for nom, flux, demande, attendu in [
      (["Je vais lire le journal.", "OK."], False)),
     ("de l'anglais derrière une note en français", LIRE,
      "(Pendant que tu répondais, il a ajouté :) what is in the log of this morning", ([], True)),
+    ("un mot court à un agent (muet), puis une commande : elle est dite",
+     outil("mcp__jervis__dire_a_un_agent", {"numero": 6, "texte": "Ajoute Lyon."}) + LIRE, "regarde", (["Je vais lire le journal."], True)),
+    ("pas pour lui (« RIEN ») : pas un mot", RIEN, "et maintenant la météo", ([], False)),
+    ("une commande annoncée, puis « RIEN » : le mot n'est jamais dit", LIRE + RIEN, "regarde",
+     (["Je vais lire le journal."], False)),
     ("tu lui parles anglais : pas de « Je vais »", LIRE, "what is in the log of this morning please", ([], True)),
 ]:
     verifier(nom, asyncio.run(reponse(flux, demande)), attendu)

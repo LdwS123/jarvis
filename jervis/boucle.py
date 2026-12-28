@@ -566,7 +566,7 @@ _GIT_PUSH = re.compile(r"[ \t]*(?:cd[ \t]+[\w./~][\w./~-]*[ \t]*&&[ \t]*)?git[ \
 
 # Ce qu'une passe ne fait jamais seule, même en mode libre : se rendre la main que tu lui as reprise, ou lancer d'autres
 # agents (un lot qui lance un lot, c'est vingt agents qui en lancent vingt). C'est à toi de le dire.
-_JAMAIS_EN_BOUCLE = {"redonner_confiance", "lancer_lot", "lancer_concours"}
+_JAMAIS_EN_BOUCLE = {"redonner_confiance", "lancer_lot", "lancer_concours", "relancer_rates", "relancer_agent"}
 
 
 def _permis_en_boucle_libre(outil: str, entree: dict[str, Any]) -> bool:

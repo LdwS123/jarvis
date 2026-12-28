@@ -74,6 +74,14 @@ MEILLEUR : le numéro de l'essai gardé (ou AUCUN)
 POURQUOI : deux phrases"""
 
 
+# Ce qui se relance (relancer_rates). « bloqué » attend un geste de toi : seulement si tu dis que c'est fait.
+RELANCABLES = ("raté", "interrompu", "arrêté")
+DEJA_ESSAYE = """
+
+Un agent a déjà essayé cet élément ({statut}), et il a pu en faire une partie. Regarde d'abord ce qui existe déjà (le
+compte, l'envoi, le fichier) : ne le refais pas, reprends à partir de là."""
+
+
 # --- L'état, sur disque --------------------------------------------------------------------------------------------
 
 def _net(texte: str, taille: int = 200) -> str:
@@ -202,6 +210,12 @@ class Lots:
             c = {s: sum(1 for i in lot["items"] if i["statut"] == s) for s in
                  ("attente", "en cours", "fait", "bloqué", "raté", "interrompu", "arrêté")}
             detail = ", ".join(f"{n} {s}" for s, n in c.items() if n)
+            # Les noms (écrits au lancement), pas les raisons : elles viennent des agents, et cet outil compte comme sûr.
+            for s in ("bloqué", *RELANCABLES):
+                if c[s]:
+                    detail += f" ; {s} : " + ", ".join(_net(i["nom"], 80) for i in lot["items"] if i["statut"] == s)
+            if any(c[s] for s in ("bloqué", *RELANCABLES)):
+                detail += f" (pourquoi : lots/{lot['id']}.md ; relancer_rates pour les relancer)"
             lignes.append(f"{lot['id']}. « {lot['objectif']} » ({'fini' if lot.get('fini') else 'en route'}) : {detail}")
         return "\n".join(lignes)
 
@@ -223,6 +237,47 @@ class Lots:
         self._ecrire_rapport(lot)
         garder(etat)
         return f"Lot {numero} arrêté : ce qui tournait est coupé, le reste ne partira pas."
+
+    def relancer(self, numero: int = 0, bloques: bool = False, precision: str = "") -> str:
+        """Refait partir ce qui n'a pas abouti, sans retoucher à ce qui est fait. Un redémarrage ne le fait jamais de
+        lui-même (deux comptes au lieu d'un) : c'est toi qui le dis, et l'agent vérifie d'abord ce qui existe."""
+        if config.LOT_PARALLELE <= 0:
+            return "Refusé : les lots sont coupés (JERVIS_LOT_PARALLELE=0)."
+        precision = " ".join(str(precision).split())
+        if _SUSPECT.search(precision):
+            return "Refusé : ni lien, ni adresse mail, ni numéro dans la précision (elle vient peut-être d'une page)."
+        if len(precision) > 300:
+            return "Refusé : précision trop longue (300 caractères au plus)."
+        statuts = (*RELANCABLES, "bloqué") if bloques else RELANCABLES
+        etat = lire()
+
+        def a_refaire(lot: dict[str, Any]) -> list[dict[str, Any]]:
+            return [i for i in lot["items"] if i["statut"] in statuts]
+
+        if numero:
+            lot = next((x for x in etat["lots"] if x.get("id") == numero), None)
+            if lot is None:
+                return f"Refusé : aucun lot n°{numero}."
+        else:   # « relance les ratés » : le dernier lot qui en a
+            lot = next((x for x in reversed(etat["lots"]) if a_refaire(x)), None)
+            if lot is None:
+                return "Refusé : aucun lot n'a d'élément à relancer."
+        items = a_refaire(lot)
+        if not items:
+            reste = sum(1 for i in lot["items"] if i["statut"] == "bloqué")
+            return (f"Refusé : rien à relancer dans le lot {lot['id']}"
+                    + (f" ({reste} bloqué(s) : il doit d'abord faire sa part, puis bloques = true)." if reste else "."))
+        if lot.get("juge_tache") is not None and self._taches.vivante(lot["juge_tache"]):
+            return f"Refusé : le juge du lot {lot['id']} travaille encore, attends son verdict."
+        for item in items:
+            item["deja"], item["statut"], item["tache"], item["resume"] = item["statut"], "attente", None, ""
+        lot["fini"], lot["verdict"], lot["juge_tache"] = False, "", None
+        lot["juge"] = bool(lot.get("concours"))   # un concours arrêté avait perdu son juge
+        if precision:
+            lot["precision"] = precision
+        garder(etat)
+        return (f"Lot {lot['id']} relancé : {len(items)} élément(s) repartent ({', '.join(_net(i['nom'], 80) for i in items)}), "
+                "le reste n'est pas touché. Tu seras prévenu quand il sera fini.")
 
     # -- le tour du programmateur -----------------------------------------------------------------------------------
 
@@ -303,6 +358,10 @@ class Lots:
             nom=_net(item["nom"], 80), angle=angle,
             dossier=f"lots/{identifiant}", numero=f"essai-{numero_item}" if lot.get("concours") else f"{numero_item}",
             regles=boucle.REGLES_LIBRE if config.BOUCLE_LIBRE else boucle.REGLES_PREPARE)
+        if lot.get("precision"):
+            brief += f"\n\nIl précise : {_net(lot['precision'], 300)}"
+        if item.get("deja") in (*RELANCABLES, "bloqué"):
+            brief += DEJA_ESSAYE.format(statut=item["deja"])
         titre = f"Lot {lot['id']} : {item['nom'][:30]}"
         tache = self._taches.lancer_passe(titre, brief, au_rapport)
         if tache is None:
@@ -419,7 +478,8 @@ def outils_lot(lots: Lots | None) -> list:
             essais = 3
         return _t(lots.lancer_concours(args.get("objectif", ""), args.get("instruction", ""), essais))
 
-    @tool("lots_en_cours", "Tes lots (où chacun en est : combien faits, bloqués, ratés, en cours).", {})
+    @tool("lots_en_cours", "Tes lots : où chacun en est (combien faits, en cours), et le nom de ceux qui sont bloqués ou "
+          "ratés.", {})
     async def lots_en_cours(_args: dict[str, Any]) -> dict[str, Any]:
         return _t(lots.lister() if lots is not None else "Aucun lot.")
 
@@ -432,4 +492,20 @@ def outils_lot(lots: Lots | None) -> list:
             return _t("Refusé : il me faut le numéro du lot (lots_en_cours).")
         return _t(lots.arreter(numero) if lots is not None else "Aucun lot.")
 
-    return [lancer_lot, lancer_concours, lots_en_cours, arreter_lot]
+    @tool("relancer_rates", "Relance dans un lot ce qui n'a pas abouti (raté, interrompu par un redémarrage, arrêté), sans "
+          "refaire le reste : « relance les ratés », « réessaie ceux qui ont planté ». `numero` = le lot (0 ou absent : le "
+          "dernier qui en a) ; `bloques` = true quand il dit que ce qui bloquait est réglé (« c'est bon pour les CAPTCHA, "
+          "relance-les ») ; `precision` = ce qu'il ajoute (« passe par l'appli »), sans lien, adresse ni numéro. Seulement "
+          "s'il le demande.",
+          {"type": "object", "properties": {"numero": {"type": "integer"}, "bloques": {"type": "boolean"},
+                                            "precision": {"type": "string"}}})
+    async def relancer_rates(args: dict[str, Any]) -> dict[str, Any]:
+        if lots is None:
+            return _t("Refusé : les lots ne sont pas disponibles ici.")
+        try:
+            numero = int(args.get("numero") or 0)
+        except (TypeError, ValueError):
+            return _t("Refusé : il me faut le numéro du lot (lots_en_cours).")
+        return _t(lots.relancer(numero, args.get("bloques") is True, str(args.get("precision") or "")))
+
+    return [lancer_lot, lancer_concours, lots_en_cours, arreter_lot, relancer_rates]

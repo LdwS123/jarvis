@@ -22,7 +22,7 @@ from typing import Any, Awaitable, Callable, Iterable
 from claude_agent_sdk import tool
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny, ToolPermissionContext
 
-from . import appels, attente, coffre, comptes, config, cra, extras, proprio
+from . import appels, archives, attente, coffre, comptes, config, cra, extras, proprio
 
 
 class Decision(Enum):
@@ -866,6 +866,11 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
     if action == "dire_a_un_agent":
         a = ", ".join(str(n) for n in [entree.get("numero") or "?", *(entree.get("aussi") or [])])
         return f"Je dis à l'agent {a} : « {entree.get('texte') or ''} ». Je peux ?"
+    if action == "relancer_agent":
+        fiche = archives.trouver(entree["resultat"]) if isinstance(entree.get("resultat"), int) else None
+        quoi = (f"l'agent « {fiche.get('titre', '')} » avec le même brief (« {' '.join(str(fiche.get('brief', '')).split())[:300]} »)"
+                if fiche else f"l'agent du résultat {entree.get('resultat') or '?'}")
+        return f"Je relance {quoi}{_en_precisant(entree)}. Je peux ?"
     if action == "demander_accord":
         return f"{entree.get('action', 'Je continue').strip().rstrip('.')}. Je peux ?"
     if action == "attendre_validation":  # la phrase vient du code (comptes.GESTES_A_VALIDER), jamais de Claude
@@ -895,6 +900,10 @@ def decrire(outil: str, entree: dict[str, Any], apps: Iterable[str] = ()) -> str
             essais = 3
         return (f"Je lance un concours « {objectif} » : {essais} essai(s) en même temps, chacun avec cette consigne : "
                 f"« {consigne} », puis un juge. Je peux ?")
+    if action == "relancer_rates":
+        lequel = f"du lot {entree['numero']}" if entree.get("numero") else "du dernier lot qui en a"
+        quoi = "les ratés et les bloqués" if entree.get("bloques") is True else "les ratés"
+        return f"Je relance {quoi} {lequel}, un agent par élément{_en_precisant(entree)}. Je peux ?"
     if action == "redonner_confiance":
         return f"Je peux de nouveau « {str(entree.get('genre') or '').strip()} » tout seul, sans te demander. Je peux ?"
     if action == "noter_objectif":
@@ -1186,7 +1195,7 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        # Répondre dans une conversation : « ENVOYÉ : 2 message(s) », sans nom (reponses.py).
                        r"repondre|"
                        r"mettre_a_la_corbeille|verifier_autorisations|memoire_du_mac|depenses|tableau_de_bord|fenetre_agent|"
-                       r"lancer_tache_de_fond|annuler_tache|reprendre_taches_coupees|dire_a_un_agent|programmer_annonce|annuler_programme|"
+                       r"lancer_tache_de_fond|annuler_tache|reprendre_taches_coupees|dire_a_un_agent|relancer_agent|programmer_annonce|annuler_programme|"
                        # Un bouton posé sur son téléphone : « c'est posé », écrit par le code (poche.py).
                        r"sur_le_telephone|"
                        # Le graphe ne contient que les faits de sa mémoire (graphe.py), déjà dans ses consignes.
@@ -1204,8 +1213,11 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
                        r"chercher_alternative_gratuite|noter_alternative|noter_objectif|lancer_boucle|arreter_boucle|"
                        # Ses lots, sa confiance et son journal d'audit : des phrases écrites par le code (lot.py,
                        # confiance.py).
-                       r"lancer_lot|lancer_concours|lots_en_cours|arreter_lot|autonomie|corriger_autonomie|"
+                       r"lancer_lot|lancer_concours|lots_en_cours|arreter_lot|relancer_rates|autonomie|corriger_autonomie|"
                        r"redonner_confiance|"
+                       # Un reel noté ou copié : « Noté : lot21/reel07 », « Copié », jamais le texte du pack (reels.py ;
+                       # verifier_reels et mes_reels en citent, eux : ils n'y sont pas).
+                       r"noter_reel|copier_reel|"
                        # Son lexique et ses recettes : ce qu'il a écrit lui-même (lexique.py, savoir_faire.py).
                        r"mes_habitudes|noter_mot|noter_savoir_faire|bilan_savoir_faire|chercher_savoir_faire|"
                        # Une clé d'API rangée dans le Trousseau, ou mise dans un projet : il ne lit que « c'est
@@ -1234,7 +1246,8 @@ _INTERNES = re.compile(r"^(?:ToolSearch|TodoWrite|mcp__jervis__(?:retenir|oublie
 ECRIT_POUR_PLUS_TARD = {"retenir", "oublier", "noter_lecon", "programmer_annonce", "lancer_tache_de_fond", "dire_a_un_agent",
                          "noter_publication", "noter_mot", "noter_savoir_faire", "bilan_savoir_faire", "definir_mode",
                          "noter_regle_rangement", "noter_alternative", "noter_objectif", "noter_mon_compte", "lancer_boucle",
-                         "lancer_lot", "lancer_concours", "redonner_confiance", "changer_reglage"}
+                         "lancer_lot", "lancer_concours", "redonner_confiance", "changer_reglage", "relancer_agent",
+                         "relancer_rates"}
 # (noter_video n'y est pas : une note de vidéo reste un texte venu d'ailleurs à chaque relecture, jamais une consigne.)
 # Ce qu'il te lit de ces outils avant de dire oui, et jusqu'où. Ce qui s'exécute est ce texte-là, mot pour mot :
 # au-delà de la limite, il ne coupe pas en douce, il refuse et redit plus court.
@@ -1245,6 +1258,8 @@ A_MONTRER: dict[str, dict[str, int]] = {
     "programmer_annonce": {"faire": 200, "dire": 200, "quand": 20},
     "lancer_tache_de_fond": {"titre": 60, "brief": 500},
     "dire_a_un_agent": {"texte": 300},
+    "relancer_agent": {"precision": 300},
+    "relancer_rates": {"precision": 300},
     "noter_publication": {"projet": 60, "site": 100, "lien": 300, "resume": 200},
     "noter_mot": {"entendu": 40, "voulu": 40},
     "noter_savoir_faire": {"titre": 80, "quand": 200, "etapes": 1500, "verifier": 200},
@@ -1263,6 +1278,11 @@ A_MONTRER: dict[str, dict[str, int]] = {
     "noter_mon_compte": {"service": 100, "identifiant": 120, "usage": 40, "connexion": 20, "via": 120},
     "changer_reglage": {"nom": 30, "valeur": 120, "pourquoi": 200},
 }
+
+
+def _en_precisant(entree: dict[str, Any]) -> str:
+    """« , en précisant : … » : ce qui s'ajoute au brief d'une relance (relancer_agent, relancer_rates)."""
+    return f", en précisant : « {entree['precision']} »" if entree.get("precision") else ""
 
 
 def _a_la_place(entree: dict[str, Any]) -> str:
@@ -1530,7 +1550,9 @@ _STEVE_FICHIERS: tuple[str, ...] = ("autorisations.json", "autorisations.tmp",  
                                     # son journal d'audit et sa confiance : que le code les écrit (confiance.py)
                                     "espace/audit.jsonl", "espace/confiance.json",
                                     # ses lots : une entrée glissée là serait lancée comme un agent de plus
-                                    "espace/lots.json")
+                                    "espace/lots.json",
+                                    # ce que ses agents ont rendu : un brief glissé là repartirait avec relancer_agent
+                                    "espace/agents_finis.jsonl")
 # Dans la cage, ~/Jervis/.git est fermé en entier (objets, branches, index compris : rien d'y glisser pour plus tard)
 # et git y lit sans rien écrire (GIT_OPTIONAL_LOCKS=0 : git status marche). Tes commits se font hors cage.
 # Partout, dans tout dépôt, à toute profondeur (sous-modules, worktrees) : la config (core.fsmonitor, core.hooksPath
@@ -2176,7 +2198,7 @@ def vise_approbations(chemin: str) -> bool:
         return any(vrai == _plie(str(p.resolve()))
                    for p in (comptes.SITES_POUR_CODES, comptes.PAGES_POUR_CLES, comptes.REGISTRE,
                              config.ESPACE / "audit.jsonl", config.ESPACE / "confiance.json",
-                             config.ESPACE / "lots.json"))
+                             config.ESPACE / "lots.json", config.ESPACE / "agents_finis.jsonl"))
     except (OSError, RuntimeError, ValueError):
         return False
 

@@ -14,7 +14,7 @@ import sys
 import types
 from datetime import datetime
 
-threading.Timer(80, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
+threading.Timer(150, lambda: (print("⏰ bloqué", flush=True), os._exit(2))).start()
 
 from claude_agent_sdk import AssistantMessage, StreamEvent, TextBlock  # noqa: E402
 
@@ -238,6 +238,66 @@ a = brain.Annonce()
 verifier("il parle d'abord : un lot dit son objectif",
          [a.lire(e.event) for e in appel("mcp__jervis__lancer_lot", '{"objectif": "Trouver 30 mails. Puis trier"}')][-1],
          "Je lance : Trouver 30 mails.")
+# Un mot à un agent : court, sa vraie phrase suit, on n'annonce rien ; long, une phrase, jamais la même deux fois de suite.
+MOT = "mcp__jervis__dire_a_un_agent"
+COURT = appel(MOT, '{"numero": 6, ', '"texte": "Ajoute aussi Lyon."}')
+LONG = appel(MOT, '{"numero": 6, "texte": "', *["Refais la fin du reel. " * 5] * 6, '"}')
+verifier("un mot court à un agent : seule sa vraie phrase est dite",
+         asyncio.run(dite_avec_outils([*COURT, delta("C'est passé. ")])), ["C'est passé."])
+verifier("un long message à un agent : annoncé une fois",
+         [p in brain.Annonce.TRANSMIS for p in asyncio.run(dite_avec_outils(LONG))], [True])
+verifier("un long message à un agent, par écrit : rien n'est dit",
+         asyncio.run(dite_avec_outils(LONG, ecrit=lambda _t: None)), [])
+
+
+async def annonces_de_suite(fois: int) -> list[str]:
+    dit = []
+
+    async def parler(p): dit.append(p)
+    async def confirmer(q): return True
+    c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None, patience=False)
+    c._client = FauxClaudeOutils(LONG)
+    for _ in range(fois):
+        await c.demander("dis-le à l'agent")
+    return dit
+
+suite_annonces = asyncio.run(annonces_de_suite(12))
+verifier("douze longs messages : jamais deux fois de suite la même annonce",
+         (len(suite_annonces), any(a == b for a, b in zip(suite_annonces, suite_annonces[1:]))), (12, False))
+
+
+# Une vidéo à côté : il répond « RIEN », qui ne se dit pas, ne s'écrit nulle part, et ne lui fait pas perdre le fil.
+async def une_video_a_cote(silence: list, ecrit=None) -> tuple:
+    dit, notes, chat = [], [], []
+
+    async def parler(p): dit.append(p)
+    async def confirmer(q): return True
+    c = brain.Cerveau(parler, confirmer, journal=lambda *_: None, anticiper=None, patience=False)
+    muet, outils.noter_echange = outils.noter_echange, lambda toi, *_a, **_k: notes.append(toi)
+    try:
+        c._client = FauxClaude(["Je le mets ", "dans quel dossier ?"])
+        await c.demander("la facture")
+        c._client = FauxClaudeOutils(silence)
+        rendu = await c.demander("and now let's cook the pasta", **({"ecrit": chat.append} if ecrit else {}))
+    finally:
+        outils.noter_echange = muet
+    return dit[1:], rendu, notes, c.derniere_reponse, len(c._recents), "".join(chat)
+
+DIT = AssistantMessage(content=[TextBlock("RIEN")], model="m", parent_tool_use_id=None)
+FIL = (["la facture"], "Je le mets dans quel dossier ?", 1, "")
+for nom, silence in [("mot à mot", [delta("RI"), delta("EN"), DIT]), ("d'un bloc", [DIT]),
+                     ("avec un point", [delta("RIEN."), AssistantMessage(content=[TextBlock("RIEN.")], model="m",
+                                                                         parent_tool_use_id=None)])]:
+    verifier(f"une vidéo à côté ({nom}) : pas un mot, rien de noté, sa question attend toujours",
+             asyncio.run(une_video_a_cote(silence)), ([], "", *FIL))
+verifier("tu l'as tapé : ce n'est pas une vidéo, sa réponse s'affiche",
+         asyncio.run(une_video_a_cote([delta("RIEN"), DIT], ecrit=True))[-1], "RIEN")
+verifier("« Rien de prévu. » est une vraie réponse", asyncio.run(reponse_dite("j'ai quoi demain", ["Ri", "en de prévu."])),
+         ["Rien de prévu."])
+verifier("« Rien. » aussi", asyncio.run(reponse_dite("j'ai quoi demain", ["Rien."])), ["Rien."])
+verifier("ses consignes ne lui font plus commenter la vidéo", "C'était la" in " ".join(brain.CONSIGNES.split()), False)
+
+
 verifier("une annonce est courte et sans lien", brain._abreger("Regarder https://a.fr/x " + "mot " * 30),
          "Regarder " + " ".join(["mot"] * 11))
 

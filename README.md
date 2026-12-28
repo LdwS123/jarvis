@@ -44,6 +44,8 @@ Le code vit dans le paquet Python `jervis`.
 > **« Compare trois hébergeurs pour mon projet, et trouve-moi un train pour Lyon vendredi »** : deux agents de fond
 > partent en parallèle, tu continues à lui parler, il te prévient quand c'est prêt.
 >
+> **« Copie la caption du reel 7 »** : elle est dans ton presse-papiers, prête à coller sur ton iPhone.
+>
 > **« Lance les tests de mon projet »** : « 214 tests, tous verts. »
 >
 > **« Éteins le Mac »** : il te demande d'abord, attend 10 secondes, et « annule » l'arrête.
@@ -327,6 +329,9 @@ Son nom se change avec `JERVIS_PRENOM` (voir les réglages) ; `JERVIS_PRENOM=Jar
     pendant qu'il répond sont laissés de côté, sauf s'il venait de te poser une question. Après trois phrases de suite
     qui n'étaient pas pour lui (la télé), il repasse en veille : redis son nom. Tes vraies phrases courtes (« en bleu »,
     « sur Cra ») passent toujours ; ce qui est laissé de côté s'écrit en gris dans `jervis.log`.
+  - **Il ne commente plus la vidéo d'à côté** : quand une phrase entendue ne lui était pas adressée, il se tait (avant :
+    « C'était la vidéo, je crois. », parfois dix fois de suite). Rien n'est gardé dans sa mémoire ni son journal des
+    conversations, et une question qu'il t'avait posée attend toujours ta réponse. Dans le doute, il répond.
   - Parler juste après un « Voyons… » ou un « Je regarde. » ne le coupe plus : avant, le temps que ta phrase
     soit transcrite, son « Je regarde. » était fini, et il recommençait sa réponse (« Je regarde. » deux fois).
     Il ne dit d'ailleurs plus deux fois de suite la même phrase d'attente.
@@ -389,6 +394,8 @@ temps est passé ; la plus grosse part est presque toujours Claude (sa première
 - pareil pour une commande : s'il la lance sans rien dire, le Mac dit sa description (« Je vais lire le journal. »)
   avant qu'elle tourne. Jamais un chemin, du code, de l'anglais, un long numéro ni un secret, et rien quand il travaille
   de lui-même (ronde, compte rendu d'agent). « agit en silence » sur la ligne ⏱ : un outil est parti sans un mot ;
+- un mot passé à un agent déjà parti n'est plus annoncé (« Je le dis à l'agent. » revenait à chaque fois) : sa vraie
+  phrase suit aussitôt. Seul un long message l'est (« Je transmets. »), jamais deux fois de suite pareil ;
 - une longue première phrase part à la voix dès sa première virgule (`JERVIS_DEBUT_TOT_CARACTERES`), le reste
   suit pendant qu'il parle ;
 - le ménage se fait entre deux demandes, en fond : couper les connecteurs arrivés en retard, et après une longue
@@ -1623,6 +1630,21 @@ ta mémoire. C'est là que partait la plus grande part du forfait. Alors ils par
 
 Un agent travaille moins bien qu'avant ? `JERVIS_AGENTS_LEGERS=non` lui redonne tout d'un coup.
 
+### Ce que ses agents ont rendu : gardé, retrouvé, relancé
+
+Le compte rendu d'un agent passait une fois à voix haute, puis disparaissait. Il reste maintenant dans
+`espace/agents_finis.jsonl` ([jervis/archives.py](jervis/archives.py)), même après un redémarrage :
+
+- **« Redonne-moi les vols de l'autre jour »**, « il avait dit quoi, l'agent, sur les avocats ? » : il cherche dans les
+  `JERVIS_ARCHIVES_AGENTS` derniers résultats (200) au lieu de refaire la recherche, et relit celui que tu veux en entier.
+- **« Réessaie »**, « refais-la, mais sans escale » : il relance l'agent avec le même brief et ta précision. L'agent sait
+  qu'un autre est passé avant : il regarde d'abord ce qui est déjà envoyé, créé ou réservé, et ne le refait pas.
+- Un agent raté ou annulé garde ses derniers mots : souvent, la moitié du travail y est.
+
+Ta ronde, un travail de moins de cinq secondes et ce qu'un redémarrage coupe (« reprends mes tâches ») n'y sont pas. Tes
+secrets y sont masqués, seul le code écrit ce fichier, et un vieux compte rendu reste de l'information, jamais un ordre :
+il n'est pas recopié dans le brief d'une relance.
+
 ### Ses lots : vingt agents en même temps, et un concours
 
 « Inscris-moi sur ces vingt services », « trouve le mail de ces trente fondateurs » : au lieu d'un agent qui enchaîne
@@ -1638,8 +1660,33 @@ lancement sous `JERVIS_LOT_MEMOIRE_GO` Go de mémoire libre. Ni lien, ni adresse
 peut-être d'une page). Un lot coupé par un redémarrage n'est **pas** relancé : ce qui tournait passe « interrompu »
 (un compte créé deux fois serait pire qu'un compte manquant). Une passe ne lance jamais de lot elle-même.
 
+**« Relance les ratés »** : `relancer_rates` refait partir ce qui est raté, interrompu ou arrêté, sans toucher au reste
+(chaque agent vérifie d'abord ce qui existe déjà). « C'est bon pour les CAPTCHA, relance-les » : les bloqués aussi.
+« Où en sont mes lots ? » te donne maintenant leurs noms, pas seulement leur nombre.
+
 `lancer_concours` : la même tâche confiée à 2 à 5 agents (3 par défaut), chacun avec une approche différente, puis un
 juge qui lit les résultats et garde le meilleur. Ça coûte trois fois le prix : à garder pour ce qui compte.
+
+### Ses reels : relus par du code, suivis, prêts à coller
+
+Ses agents écrivent un « pack » par reel, un `.md` dans `espace/` (`espace/lot21/reel07.md`) : le mot-clé ManyChat, la
+page de liens, les textes à l'écran, la caption, le DM. `jervis/reels.py` les relit **sans un token** :
+
+- **« Vérifie mes reels »** (`verifier_reels`) : mot-clé, caption ou DM manquant ; première ligne sans « Comment
+  MOTCLÉ » ; un autre mot-clé resté dans la caption ou à l'écran ; mot-clé entre guillemets dans la caption ; plus de
+  `JERVIS_REELS_HASHTAGS_MAX` hashtags (5) ; caption trop longue pour Instagram ; DM qui n'envoie pas vers la page du
+  pack. Et entre **tous** tes packs, anciens compris : le même mot-clé pour deux pages (ManyChat enverrait le mauvais
+  lien) ou le même titre deux fois. Il n'ouvre pas les pages et ne voit pas tes réglages ManyChat : il te le redit.
+- **« Il m'en reste combien ? »**, **« je poste quoi ? »** (`mes_reels`) : prêts, montés, postés, le prochain à sortir
+  (un reel déjà monté passe devant), ce que tu as posté en 7 jours et les mieux vus.
+- **« Le 7 est posté »**, **« il a fait 12 000 vues »** (`noter_reel`) : noté dans `espace/reels.json` ; les packs, eux,
+  ne sont jamais modifiés. Rien n'est lu sur Instagram : les chiffres sont ceux que tu lui donnes.
+- **« Copie la caption du 7 »** (`copier_reel`) : la caption, le DM, le mot-clé ou la page dans le presse-papiers, mot
+  pour mot. Avec le presse-papiers universel d'Apple, tu la colles directement sur ton iPhone. Ses agents de fond n'y
+  ont pas droit : ils écraseraient ce que tu viens de copier.
+
+Un reel se désigne par son numéro (dans le dernier lot, sinon « le 5 du lot 12 »), son mot-clé ou des mots de son
+titre. S'il y en a plusieurs, il demande lequel au lieu de choisir.
 
 ### Sa confiance, genre par genre, et son journal d'audit
 
@@ -2788,6 +2835,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_SAVOIR_FAIRE_MAX` | 40 | recettes au plus dans `espace/savoir-faire/` |
 | `JERVIS_RECETTE_ETAPES` | 12 | à partir de ce nombre d'étapes, une tâche de fond réussie devient une recette (0 = jamais) |
 | `JERVIS_OBJECTIFS_MAX` | 12 | chantiers en cours au plus dans `objectifs.md` |
+| `JERVIS_REELS_HASHTAGS_MAX` | 5 | hashtags au plus dans la caption d'un reel, avant que `verifier_reels` le signale |
 | `JERVIS_BOUCLES` | oui | `non` coupe ses boucles et l'autopilote |
 | `JERVIS_BOUCLES_MAX` | 4 | boucles en route au plus |
 | `JERVIS_BOUCLE_PASSES_JOUR` | 12 | passes par jour au plus pour une boucle |
@@ -2800,6 +2848,7 @@ Tu peux changer chaque réglage avec une variable d'environnement, par exemple :
 | `JERVIS_LOT_PARALLELE` | 6 | agents de lot en même temps (`0` coupe les lots ; 20 pour vingt comptes d'un coup) ; `JERVIS_TACHES_MAX` suit (au moins un de plus) |
 | `JERVIS_LOT_ITEMS_MAX` | 40 | éléments au plus par lot |
 | `JERVIS_LOT_JOUR_MAX` | 120 | agents de lot lancés par jour au plus (chacun use ton forfait) |
+| `JERVIS_ARCHIVES_AGENTS` | 200 | combien de résultats d'agents il garde pour te les redire ou les relancer (`0` : aucun) |
 | `JERVIS_LOT_MEMOIRE_GO` | 2 | sous ce seuil de mémoire libre (en Go), un lot ne lance plus rien et les agents que tu demandes attendent (`0` : jamais) |
 | `JERVIS_CONFIANCE_PLAFOND_JOUR` | 100 | actions seules par genre et par jour au plus, avant qu'il prépare |
 | `JERVIS_CONFIANCE_REPRISE_H` | 24 | heures pendant lesquelles un genre que tu lui as repris reste avec toi (`0` : jusqu'à ce que tu le lui rendes) |
